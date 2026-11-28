@@ -11,7 +11,9 @@ import 'features/booking/domain/models/booking_modifier.dart';
 import 'features/booking/domain/models/booking_venue_models.dart';
 import 'features/booking/domain/services/appointment_completion_lock_service.dart';
 import 'features/booking/domain/services/appointment_start_lock_service.dart';
+import 'features/booking/presentation/screens/client_bookings_screen.dart';
 import 'features/booking/presentation/screens/tech_complete_appointment_screen.dart';
+import 'features/booking/presentation/screens/tech_jobs_screen.dart';
 import 'features/booking/presentation/screens/tech_start_appointment_screen.dart';
 import 'features/booking/presentation/screens/visual_contract_detail_screen.dart';
 import 'features/calendar/domain/models/calendar_models.dart';
@@ -24,6 +26,7 @@ import 'features/portfolio/data/repositories/visual_contract_repository.dart';
 import 'features/portfolio/domain/models/visual_contract_item.dart';
 import 'features/portfolio/presentation/screens/discovery_feed_screen.dart';
 import 'features/portfolio/presentation/screens/tech_portfolio_upload_screen.dart';
+import 'features/profile/presentation/screens/account_profile_screen.dart';
 import 'features/salon_partner/domain/services/salon_partner_portal_service.dart';
 import 'features/salon_partner/presentation/screens/salon_partner_portal_screen.dart';
 import 'features/store/domain/services/hybrid_inventory_and_store_service.dart';
@@ -39,32 +42,32 @@ void main() {
   runApp(const AbeApp());
 }
 
-enum _AbePrototypeRoute {
-  discoveryFeed,
+enum _AbeOverlayRoute {
   visualContractDetail,
   checkoutPayment,
-  clientWallet,
-  techDashboard,
-  techPortfolioUpload,
-  techCalendarSetup,
-  techStartAppointment,
-  techCompleteAppointment,
-  techEarnings,
-  stockUpStore,
-  warehousePortal,
-  salonPartnerPortal,
-  disputeSupportQueue,
-  masterAdminCommandCentre,
   welcomeAuth,
   onboarding,
+  techCalendarSetup,
+  techPortfolioUpload,
+  techStartAppointment,
+  techCompleteAppointment,
+  stockUpStore,
 }
 
 /// Root application widget for Aqeelah's Beauty Empire (ABE).
 ///
-/// Connects all 16 Stage 1 to Stage 5 screens into a unified interactive
-/// prototype with shared in-memory services and a Workspace Hub switcher.
+/// Provides role-based navigation shells for Client, Nail Tech, Partner Salon,
+/// and Admin portals, plus a focused Founder Preview Mode (`?preview=true`).
 class AbeApp extends StatefulWidget {
-  const AbeApp({super.key});
+  const AbeApp({
+    super.key,
+    this.previewMode,
+  });
+
+  /// When true, hides Admin, Warehouse, and Partner Salon views so Aqeelah
+  /// can test the Client and Nail Tech experience without backend clutter.
+  /// Defaults to `Uri.base.queryParameters['preview'] == 'true'`.
+  final bool? previewMode;
 
   @override
   State<AbeApp> createState() => _AbeAppState();
@@ -83,15 +86,26 @@ class _AbeAppState extends State<AbeApp> {
   late final SalonPartnerPortalService _salonPortalService;
   late TechAvailabilitySchedule _techSchedule;
 
-  _AbePrototypeRoute _currentRoute = _AbePrototypeRoute.discoveryFeed;
+  AbeAppRole _activeRole = AbeAppRole.client;
+  int _clientTabIndex = 0;
+  int _techTabIndex = 0;
+  int _salonTabIndex = 0;
+  int _adminTabIndex = 0;
+  _AbeOverlayRoute? _overlayRoute;
+
   String _activeCityFilter = 'ALL';
   String _userFullName = 'Aqeelah';
   String _userEmail = 'aqeelah@abe.co.za';
   VisualContractItem? _selectedContract;
   BookingPriceQuote? _selectedQuote;
-  String _activeBookingId = 'bk_demo_01';
-  String _activeDemoPin = '0000';
+  late List<ActiveBookingSummary> _bookings;
+  late ActiveBookingSummary _focusedBooking;
   int _catalogVersion = 0;
+  int _bookingCounter = 2;
+
+  bool get _isPreviewMode =>
+      widget.previewMode ??
+      (Uri.base.queryParameters['preview']?.toLowerCase() == 'true');
 
   @override
   void initState() {
@@ -112,12 +126,27 @@ class _AbeAppState extends State<AbeApp> {
     );
 
     _startLockService = AppointmentStartLockService();
+    final seededContract = _repository.items.first;
     final seededPin = _startLockService.generatePinForConfirmedBooking(
-      bookingId: _activeBookingId,
+      bookingId: 'bk_demo_01',
       clientId: 'client_demo_01',
-      techId: 'tech_cpt_01',
+      techId: seededContract.techId,
     );
-    _activeDemoPin = seededPin.pinCode;
+
+    _focusedBooking = ActiveBookingSummary(
+      bookingId: 'bk_demo_01',
+      lookTitle: seededContract.title,
+      techId: seededContract.techId,
+      techName: seededContract.techDisplayName,
+      clientName: 'Zara Naidoo',
+      venueName: seededContract.venueName,
+      city: seededContract.city,
+      totalPriceZar: seededContract.basePriceZar,
+      durationMinutes: seededContract.baseDurationMinutes,
+      clientStartPin: seededPin.pinCode,
+      scheduledLabel: 'Today, 14:30',
+    );
+    _bookings = <ActiveBookingSummary>[_focusedBooking];
 
     _completionLockService = AppointmentCompletionLockService();
     _paymentService = CheckoutPaymentService(
@@ -182,210 +211,84 @@ class _AbeAppState extends State<AbeApp> {
     );
   }
 
-  void _goTo(_AbePrototypeRoute route) {
+  void _openOverlay(_AbeOverlayRoute route) {
     setState(() {
-      _currentRoute = route;
+      _overlayRoute = route;
     });
   }
 
-  void _openWorkspaceHub(BuildContext sheetContext) {
-    showModalBottomSheet<void>(
-      context: sheetContext,
-      isScrollControlled: true,
-      backgroundColor: BrandConfig.surfaceCard,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (modalContext) {
-        return DraggableScrollableSheet(
-          expand: false,
-          initialChildSize: 0.72,
-          minChildSize: 0.45,
-          maxChildSize: 0.92,
-          builder: (_, scrollController) {
-            return ListView(
-              controller: scrollController,
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-              children: <Widget>[
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: BrandConfig.borderWarm,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'ABE Workspace Switcher',
-                  style: TextStyle(
-                    fontFamily: BrandConfig.headingFontFamily,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    color: BrandConfig.espresso,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Jump directly to any Client, Nail Tech, Salon Partner, Support, or Master Admin screen.',
-                  style: TextStyle(
-                    fontFamily: BrandConfig.bodyFontFamily,
-                    fontSize: 13,
-                    color: BrandConfig.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _HubSection(
-                  title: 'Client Experience',
-                  items: <_HubItem>[
-                    _HubItem(
-                      label: 'Discovery Feed (CPT & JHB)',
-                      icon: Icons.grid_view_rounded,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.discoveryFeed);
-                      },
-                    ),
-                    _HubItem(
-                      label: 'Visual Contract Booking Detail',
-                      icon: Icons.calendar_today_outlined,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.visualContractDetail);
-                      },
-                    ),
-                    _HubItem(
-                      label: 'Secure ZAR Checkout & BNPL',
-                      icon: Icons.payments_outlined,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.checkoutPayment);
-                      },
-                    ),
-                    _HubItem(
-                      label: 'Client Closed-Loop Wallet',
-                      icon: Icons.account_balance_wallet_outlined,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.clientWallet);
-                      },
-                    ),
-                  ],
-                ),
-                _HubSection(
-                  title: 'Nail Tech Studio',
-                  items: <_HubItem>[
-                    _HubItem(
-                      label: 'Tech Studio Hub (Dashboard)',
-                      icon: Icons.dashboard_outlined,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.techDashboard);
-                      },
-                    ),
-                    _HubItem(
-                      label: 'Publish Visual Contract Set',
-                      icon: Icons.add_a_photo_outlined,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.techPortfolioUpload);
-                      },
-                    ),
-                    _HubItem(
-                      label: 'Availability Calendar Setup',
-                      icon: Icons.schedule_outlined,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.techCalendarSetup);
-                      },
-                    ),
-                    _HubItem(
-                      label: 'Start Appointment (PIN: $_activeDemoPin)',
-                      icon: Icons.lock_open_outlined,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.techStartAppointment);
-                      },
-                    ),
-                    _HubItem(
-                      label: 'Complete Appointment (Live Camera)',
-                      icon: Icons.camera_alt_outlined,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.techCompleteAppointment);
-                      },
-                    ),
-                    _HubItem(
-                      label: 'Tech Earnings & Payout Ledger',
-                      icon: Icons.receipt_long_outlined,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.techEarnings);
-                      },
-                    ),
-                    _HubItem(
-                      label: 'Stock-Up Supply Store',
-                      icon: Icons.shopping_bag_outlined,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.stockUpStore);
-                      },
-                    ),
-                  ],
-                ),
-                _HubSection(
-                  title: 'Salons, Operations & Admin',
-                  items: <_HubItem>[
-                    _HubItem(
-                      label: 'Partner Salon Empty Chair Portal',
-                      icon: Icons.storefront_outlined,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.salonPartnerPortal);
-                      },
-                    ),
-                    _HubItem(
-                      label: 'Dispute & Support Queue',
-                      icon: Icons.support_agent_outlined,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.disputeSupportQueue);
-                      },
-                    ),
-                    _HubItem(
-                      label: 'Warehouse Fulfilment Portal',
-                      icon: Icons.inventory_2_outlined,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.warehousePortal);
-                      },
-                    ),
-                    _HubItem(
-                      label: 'Master Admin Command Centre',
-                      icon: Icons.admin_panel_settings_outlined,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.masterAdminCommandCentre);
-                      },
-                    ),
-                    _HubItem(
-                      label: 'Auth & City Onboarding',
-                      icon: Icons.person_outline,
-                      onTap: () {
-                        Navigator.pop(modalContext);
-                        _goTo(_AbePrototypeRoute.welcomeAuth);
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            );
-          },
-        );
-      },
+  void _closeOverlay() {
+    setState(() {
+      _overlayRoute = null;
+    });
+  }
+
+  void _switchRole(AbeAppRole role) {
+    if (_isPreviewMode &&
+        (role == AbeAppRole.salonPartner || role == AbeAppRole.admin)) {
+      return;
+    }
+    setState(() {
+      _activeRole = role;
+      _overlayRoute = null;
+      _clientTabIndex = 0;
+      _techTabIndex = 0;
+      _salonTabIndex = 0;
+      _adminTabIndex = 0;
+    });
+  }
+
+  void _updateBooking(ActiveBookingSummary updated) {
+    _bookings = _bookings
+        .map((b) => b.bookingId == updated.bookingId ? updated : b)
+        .toList();
+    if (_focusedBooking.bookingId == updated.bookingId) {
+      _focusedBooking = updated;
+    }
+  }
+
+  void _handleClientLateCancel(ActiveBookingSummary booking) {
+    if (booking.stage != BookingLifecycleStage.confirmed) {
+      return;
+    }
+    final outcome = _walletService.processCancellationSplit(
+      bookingId: booking.bookingId,
+      clientId: 'client_demo_01',
+      techId: booking.techId,
+      paidAmountCents: booking.totalPriceZar * 100,
+      cancelledByTech: false,
+      idempotencyKey: 'client_late_cancel_${booking.bookingId}',
     );
+    setState(() {
+      _updateBooking(
+        booking.copyWith(
+          stage: BookingLifecycleStage.cancelledByClient,
+          statusNote: outcome.message,
+        ),
+      );
+    });
+  }
+
+  void _handleTechCancel(ActiveBookingSummary booking) {
+    if (booking.stage != BookingLifecycleStage.confirmed) {
+      return;
+    }
+    final outcome = _walletService.processCancellationSplit(
+      bookingId: booking.bookingId,
+      clientId: 'client_demo_01',
+      techId: booking.techId,
+      paidAmountCents: booking.totalPriceZar * 100,
+      cancelledByTech: true,
+      idempotencyKey: 'tech_cancel_${booking.bookingId}',
+    );
+    setState(() {
+      _updateBooking(
+        booking.copyWith(
+          stage: BookingLifecycleStage.cancelledByTech,
+          statusNote: outcome.message,
+        ),
+      );
+    });
   }
 
   @override
@@ -394,46 +297,326 @@ class _AbeAppState extends State<AbeApp> {
       title: BrandConfig.appName,
       debugShowCheckedModeBanner: false,
       theme: AbeTheme.lightTheme,
-      home: Builder(
-        builder: (innerContext) {
-          return Stack(
-            children: <Widget>[
-              _buildCurrentScreen(),
-              Positioned(
-                right: 16,
-                bottom: 16,
-                child: SafeArea(
-                  child: FloatingActionButton.extended(
-                    key: const Key('prototype_hub_button'),
-                    backgroundColor: BrandConfig.espresso,
-                    foregroundColor: BrandConfig.surfaceCard,
-                    onPressed: () => _openWorkspaceHub(innerContext),
-                    icon: const Icon(
-                      Icons.apps_rounded,
-                      color: BrandConfig.champagne,
-                    ),
-                    label: const Text(
-                      'Workspaces',
-                      style: TextStyle(
-                        fontFamily: BrandConfig.bodyFontFamily,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
+      home: _overlayRoute != null
+          ? _buildOverlayScreen(_overlayRoute!)
+          : _buildRoleShell(),
+    );
+  }
+
+  Widget _buildRoleShell() {
+    switch (_activeRole) {
+      case AbeAppRole.client:
+        return _buildClientShell();
+      case AbeAppRole.tech:
+        return _buildTechShell();
+      case AbeAppRole.salonPartner:
+        return _buildSalonPartnerShell();
+      case AbeAppRole.admin:
+        return _buildAdminShell();
+    }
+  }
+
+  Widget _buildClientShell() {
+    final List<Widget> pages = <Widget>[
+      DiscoveryFeedScreen(
+        key: ValueKey<String>('feed_${_activeCityFilter}_$_catalogVersion'),
+        initialCityFilter: _activeCityFilter,
+        seedItems: _repository.items,
+        onOpenAuthOrSwitchRole: () => _openOverlay(_AbeOverlayRoute.welcomeAuth),
+        onSelectContract: (contract) {
+          setState(() {
+            _selectedContract = contract;
+            _overlayRoute = _AbeOverlayRoute.visualContractDetail;
+          });
         },
+        onOpenTechPortfolioUpload: () =>
+            _openOverlay(_AbeOverlayRoute.techPortfolioUpload),
+      ),
+      ClientBookingsScreen(
+        bookings: _bookings,
+        onBrowseLooks: () => setState(() => _clientTabIndex = 0),
+        onOpenWallet: () => setState(() => _clientTabIndex = 2),
+        onClientLateCancel: _handleClientLateCancel,
+      ),
+      ClientWalletScreen(
+        clientId: 'client_demo_01',
+        walletService: _walletService,
+        onBrowseLooks: () => setState(() => _clientTabIndex = 0),
+      ),
+      _buildProfileScreen(),
+    ];
+
+    return Scaffold(
+      backgroundColor: BrandConfig.bgCream,
+      body: pages[_clientTabIndex],
+      bottomNavigationBar: _AbeBottomNavBar(
+        key: const Key('client_bottom_nav'),
+        selectedIndex: _clientTabIndex,
+        onDestinationSelected: (index) => setState(() => _clientTabIndex = index),
+        destinations: const <NavigationDestination>[
+          NavigationDestination(
+            icon: Icon(Icons.grid_view_outlined),
+            selectedIcon: Icon(Icons.grid_view_rounded),
+            label: 'Explore',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.calendar_today_outlined),
+            selectedIcon: Icon(Icons.calendar_today_rounded),
+            label: 'Bookings',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.account_balance_wallet_outlined),
+            selectedIcon: Icon(Icons.account_balance_wallet_rounded),
+            label: 'Wallet',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded),
+            label: 'Profile',
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildCurrentScreen() {
+  Widget _buildTechShell() {
+    final List<Widget> pages = <Widget>[
+      NailTechDashboardScreen(
+        snapshot: TechDashboardSnapshot.demo(),
+        onOpenCalendarSetup: () =>
+            _openOverlay(_AbeOverlayRoute.techCalendarSetup),
+        onOpenPortfolioUpload: () =>
+            _openOverlay(_AbeOverlayRoute.techPortfolioUpload),
+      ),
+      TechJobsScreen(
+        bookings: _bookings,
+        onStartAppointment: (booking) {
+          setState(() {
+            _focusedBooking = booking;
+            _overlayRoute = _AbeOverlayRoute.techStartAppointment;
+          });
+        },
+        onCompleteAppointment: (booking) {
+          setState(() {
+            _focusedBooking = booking;
+            _overlayRoute = _AbeOverlayRoute.techCompleteAppointment;
+          });
+        },
+        onTechCancelBooking: _handleTechCancel,
+      ),
+      TechPortfolioUploadScreen(
+        repository: _repository,
+        initialCity: _activeCityFilter == 'JHB' ? 'JHB' : 'CPT',
+        onContractPublished: (createdContract) {
+          setState(() {
+            _catalogVersion++;
+            _selectedContract = createdContract;
+            _techTabIndex = 0;
+          });
+        },
+      ),
+      _TechEarningsHubTab(
+        walletService: _walletService,
+        onOpenStockUpStore: () => _openOverlay(_AbeOverlayRoute.stockUpStore),
+      ),
+      _buildProfileScreen(),
+    ];
+
+    return Scaffold(
+      backgroundColor: BrandConfig.bgCream,
+      body: pages[_techTabIndex],
+      bottomNavigationBar: _AbeBottomNavBar(
+        key: const Key('tech_bottom_nav'),
+        selectedIndex: _techTabIndex,
+        onDestinationSelected: (index) => setState(() => _techTabIndex = index),
+        destinations: const <NavigationDestination>[
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard_rounded),
+            label: 'Studio',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.work_outline_rounded),
+            selectedIcon: Icon(Icons.work_rounded),
+            label: 'Jobs',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.add_a_photo_outlined),
+            selectedIcon: Icon(Icons.add_a_photo_rounded),
+            label: 'Portfolio',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long_rounded),
+            label: 'Earnings',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded),
+            label: 'Profile',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSalonPartnerShell() {
+    final List<Widget> pages = <Widget>[
+      SalonPartnerPortalScreen(
+        portalService: _salonPortalService,
+        initialCity: _activeCityFilter,
+      ),
+      _buildProfileScreen(),
+    ];
+
+    return Scaffold(
+      backgroundColor: BrandConfig.bgCream,
+      body: pages[_salonTabIndex],
+      bottomNavigationBar: _AbeBottomNavBar(
+        key: const Key('salon_bottom_nav'),
+        selectedIndex: _salonTabIndex,
+        onDestinationSelected: (index) => setState(() => _salonTabIndex = index),
+        destinations: const <NavigationDestination>[
+          NavigationDestination(
+            icon: Icon(Icons.storefront_outlined),
+            selectedIcon: Icon(Icons.storefront_rounded),
+            label: 'Empty Chairs',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline_rounded),
+            selectedIcon: Icon(Icons.person_rounded),
+            label: 'Switch Role',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAdminShell() {
+    final List<Widget> pages = <Widget>[
+      MasterAdminCommandCentreScreen(
+        actorId: 'admin_rio',
+        adminService: _adminService,
+        onOpenDisputeQueue: () => setState(() => _adminTabIndex = 1),
+      ),
+      DisputeSupportQueueScreen(
+        actorId: 'staff_support_01',
+        actorUacGroup: AbeUacGroupId.supportAgent.code,
+        disputeService: _disputeService,
+      ),
+      StockUpStoreAndWarehouseScreen(
+        actorId: 'supplier_01',
+        actorUacGroup: AbeUacGroupId.supplierPartner.code,
+        storeService: _storeService,
+        initialShowWarehousePortal: true,
+      ),
+      _buildProfileScreen(),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final bool useRail = constraints.maxWidth >= 840;
+        if (useRail) {
+          return Scaffold(
+            backgroundColor: BrandConfig.bgCream,
+            body: Row(
+              children: <Widget>[
+                NavigationRail(
+                  key: const Key('admin_nav_rail'),
+                  backgroundColor: BrandConfig.surfaceCard,
+                  indicatorColor: BrandConfig.blushSoft,
+                  selectedIndex: _adminTabIndex,
+                  labelType: NavigationRailLabelType.all,
+                  onDestinationSelected: (index) =>
+                      setState(() => _adminTabIndex = index),
+                  destinations: const <NavigationRailDestination>[
+                    NavigationRailDestination(
+                      icon: Icon(Icons.admin_panel_settings_outlined),
+                      selectedIcon: Icon(Icons.admin_panel_settings_rounded),
+                      label: Text('Command'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.support_agent_outlined),
+                      selectedIcon: Icon(Icons.support_agent_rounded),
+                      label: Text('Disputes'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.inventory_2_outlined),
+                      selectedIcon: Icon(Icons.inventory_2_rounded),
+                      label: Text('Warehouse'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.swap_horiz_rounded),
+                      selectedIcon: Icon(Icons.swap_horiz_rounded),
+                      label: Text('Roles'),
+                    ),
+                  ],
+                ),
+                const VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: BrandConfig.borderWarm,
+                ),
+                Expanded(child: pages[_adminTabIndex]),
+              ],
+            ),
+          );
+        }
+
+        return Scaffold(
+          backgroundColor: BrandConfig.bgCream,
+          body: pages[_adminTabIndex],
+          bottomNavigationBar: _AbeBottomNavBar(
+            key: const Key('admin_bottom_nav'),
+            selectedIndex: _adminTabIndex,
+            onDestinationSelected: (index) =>
+                setState(() => _adminTabIndex = index),
+            destinations: const <NavigationDestination>[
+              NavigationDestination(
+                icon: Icon(Icons.admin_panel_settings_outlined),
+                selectedIcon: Icon(Icons.admin_panel_settings_rounded),
+                label: 'Command',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.support_agent_outlined),
+                selectedIcon: Icon(Icons.support_agent_rounded),
+                label: 'Disputes',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.inventory_2_outlined),
+                selectedIcon: Icon(Icons.inventory_2_rounded),
+                label: 'Warehouse',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.swap_horiz_rounded),
+                selectedIcon: Icon(Icons.swap_horiz_rounded),
+                label: 'Roles',
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildProfileScreen() {
+    return AccountProfileScreen(
+      userFullName: _userFullName,
+      userEmail: _userEmail,
+      activeCityFilter: _activeCityFilter,
+      activeRole: _activeRole,
+      previewMode: _isPreviewMode,
+      onCityChanged: (city) => setState(() => _activeCityFilter = city),
+      onRoleSelected: _switchRole,
+      onOpenAuth: () => _openOverlay(_AbeOverlayRoute.welcomeAuth),
+    );
+  }
+
+  Widget _buildOverlayScreen(_AbeOverlayRoute route) {
     final activeContract = _selectedContract ?? _repository.items.first;
 
-    switch (_currentRoute) {
-      case _AbePrototypeRoute.welcomeAuth:
+    switch (route) {
+      case _AbeOverlayRoute.welcomeAuth:
         return WelcomeAuthScreen(
           onAuthenticated: ({
             required String fullName,
@@ -443,14 +626,13 @@ class _AbeAppState extends State<AbeApp> {
             setState(() {
               _userFullName = fullName;
               _userEmail = email;
-              _currentRoute = isNewRegistration
-                  ? _AbePrototypeRoute.onboarding
-                  : _AbePrototypeRoute.discoveryFeed;
+              _overlayRoute =
+                  isNewRegistration ? _AbeOverlayRoute.onboarding : null;
             });
           },
-          onBrowseFeedDirectly: () => _goTo(_AbePrototypeRoute.discoveryFeed),
+          onBrowseFeedDirectly: _closeOverlay,
         );
-      case _AbePrototypeRoute.onboarding:
+      case _AbeOverlayRoute.onboarding:
         return RoleCityOnboardingScreen(
           userFullName: _userFullName,
           userEmail: _userEmail,
@@ -461,29 +643,34 @@ class _AbeAppState extends State<AbeApp> {
           }) {
             setState(() {
               _activeCityFilter = selectedCity;
+              _overlayRoute = null;
               if (selectedRole == AbeUacGroupId.tech) {
-                _currentRoute = _AbePrototypeRoute.techPortfolioUpload;
-              } else if (selectedRole == AbeUacGroupId.salonPartner) {
-                _currentRoute = _AbePrototypeRoute.salonPartnerPortal;
+                _activeRole = AbeAppRole.tech;
+                _techTabIndex = 2;
+              } else if (selectedRole == AbeUacGroupId.salonPartner &&
+                  !_isPreviewMode) {
+                _activeRole = AbeAppRole.salonPartner;
+                _salonTabIndex = 0;
               } else {
-                _currentRoute = _AbePrototypeRoute.discoveryFeed;
+                _activeRole = AbeAppRole.client;
+                _clientTabIndex = 0;
               }
             });
           },
         );
-      case _AbePrototypeRoute.visualContractDetail:
+      case _AbeOverlayRoute.visualContractDetail:
         return VisualContractDetailScreen(
           key: ValueKey<String>('detail_${activeContract.id}'),
           contract: activeContract,
-          onBack: () => _goTo(_AbePrototypeRoute.discoveryFeed),
+          onBack: _closeOverlay,
           onConfirmBooking: (quote) {
             setState(() {
               _selectedQuote = quote;
-              _currentRoute = _AbePrototypeRoute.checkoutPayment;
+              _overlayRoute = _AbeOverlayRoute.checkoutPayment;
             });
           },
         );
-      case _AbePrototypeRoute.checkoutPayment:
+      case _AbeOverlayRoute.checkoutPayment:
         final quote = _selectedQuote ??
             BookingPriceQuote(
               basePriceZar: activeContract.basePriceZar,
@@ -499,213 +686,213 @@ class _AbeAppState extends State<AbeApp> {
                   (activeContract.basePriceZar * 0.15).round(),
               selectedLineItems: const [],
             );
+        final nextBookingId =
+            'bk_demo_${_bookingCounter.toString().padLeft(2, '0')}';
         return CheckoutPaymentScreen(
-          bookingId: _activeBookingId,
+          bookingId: nextBookingId,
           clientId: 'client_demo_01',
           clientEmail: _userEmail,
           contract: activeContract,
           quote: quote,
           venueSelection: _venueSelectionFor(activeContract),
           paymentService: _paymentService,
-          onBack: () => _goTo(_AbePrototypeRoute.visualContractDetail),
+          onBack: () => _openOverlay(_AbeOverlayRoute.visualContractDetail),
           onCheckoutConfirmed: (receipt) {
+            final pinRecord = _startLockService.getPinForClient(
+              bookingId: receipt.bookingId,
+              requesterId: 'client_demo_01',
+            );
+            final newSummary = ActiveBookingSummary(
+              bookingId: receipt.bookingId,
+              lookTitle: activeContract.title,
+              techId: activeContract.techId,
+              techName: activeContract.techDisplayName,
+              clientName: _userFullName,
+              venueName: activeContract.venueName,
+              city: activeContract.city,
+              totalPriceZar: quote.totalPayableZar,
+              durationMinutes: quote.totalDurationMinutes,
+              clientStartPin: pinRecord.pinCode,
+              scheduledLabel: 'Upcoming Studio Slot',
+            );
             setState(() {
-              _activeBookingId = receipt.bookingId;
-              _activeDemoPin = _startLockService
-                  .getPinForClient(
-                    bookingId: receipt.bookingId,
-                    requesterId: 'client_demo_01',
-                  )
-                  .pinCode;
+              _bookingCounter++;
+              _bookings = <ActiveBookingSummary>[newSummary, ..._bookings];
+              _focusedBooking = newSummary;
+              _activeRole = AbeAppRole.client;
+              _clientTabIndex = 1;
+              _overlayRoute = null;
             });
           },
         );
-      case _AbePrototypeRoute.clientWallet:
-        return ClientWalletScreen(
-          clientId: 'client_demo_01',
-          walletService: _walletService,
-          onBack: () => _goTo(_AbePrototypeRoute.discoveryFeed),
-          onBrowseLooks: () => _goTo(_AbePrototypeRoute.discoveryFeed),
-        );
-      case _AbePrototypeRoute.techDashboard:
-        return NailTechDashboardScreen(
-          snapshot: TechDashboardSnapshot.demo(),
-          onOpenCalendarSetup: () =>
-              _goTo(_AbePrototypeRoute.techCalendarSetup),
-          onOpenPortfolioUpload: () =>
-              _goTo(_AbePrototypeRoute.techPortfolioUpload),
-          onBack: () => _goTo(_AbePrototypeRoute.discoveryFeed),
-        );
-      case _AbePrototypeRoute.techPortfolioUpload:
+      case _AbeOverlayRoute.techPortfolioUpload:
         return TechPortfolioUploadScreen(
           repository: _repository,
           initialCity: _activeCityFilter == 'JHB' ? 'JHB' : 'CPT',
-          onBack: () => _goTo(_AbePrototypeRoute.discoveryFeed),
+          onBack: _closeOverlay,
           onContractPublished: (createdContract) {
             setState(() {
               _catalogVersion++;
               _selectedContract = createdContract;
-              _currentRoute = _AbePrototypeRoute.discoveryFeed;
+              _overlayRoute = null;
             });
           },
         );
-      case _AbePrototypeRoute.techCalendarSetup:
+      case _AbeOverlayRoute.techCalendarSetup:
         return TechCalendarSetupScreen(
           initialSchedule: _techSchedule,
           onSave: (updated) {
             setState(() {
               _techSchedule = updated;
-              _currentRoute = _AbePrototypeRoute.techDashboard;
+              _overlayRoute = null;
             });
           },
-          onBack: () => _goTo(_AbePrototypeRoute.techDashboard),
+          onBack: _closeOverlay,
         );
-      case _AbePrototypeRoute.techStartAppointment:
+      case _AbeOverlayRoute.techStartAppointment:
         return TechStartAppointmentScreen(
-          bookingId: _activeBookingId,
-          techId: 'tech_cpt_01',
-          clientName: 'Zara Naidoo',
-          lookTitle: activeContract.title,
-          venueName: activeContract.venueName,
-          priceZar: activeContract.basePriceZar,
-          durationMinutes: activeContract.baseDurationMinutes,
+          bookingId: _focusedBooking.bookingId,
+          techId: _focusedBooking.techId,
+          clientName: _focusedBooking.clientName,
+          lookTitle: _focusedBooking.lookTitle,
+          venueName: _focusedBooking.venueName,
+          priceZar: _focusedBooking.totalPriceZar,
+          durationMinutes: _focusedBooking.durationMinutes,
           lockService: _startLockService,
-          onBack: () => _goTo(_AbePrototypeRoute.techDashboard),
-          onAppointmentStarted: (_) =>
-              _goTo(_AbePrototypeRoute.techCompleteAppointment),
+          onBack: _closeOverlay,
+          onAppointmentStarted: (_) {
+            _completionLockService.setBookingStatus(
+              _focusedBooking.bookingId,
+              'in_progress',
+              techId: _focusedBooking.techId,
+            );
+            setState(() {
+              _updateBooking(
+                _focusedBooking.copyWith(
+                  stage: BookingLifecycleStage.inProgress,
+                ),
+              );
+              _overlayRoute = _AbeOverlayRoute.techCompleteAppointment;
+            });
+          },
         );
-      case _AbePrototypeRoute.techCompleteAppointment:
+      case _AbeOverlayRoute.techCompleteAppointment:
         return TechCompleteAppointmentScreen(
-          bookingId: _activeBookingId,
-          techId: 'tech_cpt_01',
-          clientName: 'Zara Naidoo',
-          lookTitle: activeContract.title,
-          netEarningsZar: (activeContract.basePriceZar * 0.85).round(),
+          bookingId: _focusedBooking.bookingId,
+          techId: _focusedBooking.techId,
+          clientName: _focusedBooking.clientName,
+          lookTitle: _focusedBooking.lookTitle,
+          netEarningsZar: _focusedBooking.totalPriceZar -
+              (_focusedBooking.totalPriceZar * 0.15).round(),
           completionService: _completionLockService,
-          onBack: () => _goTo(_AbePrototypeRoute.techDashboard),
-          onAppointmentCompleted: (_) =>
-              _goTo(_AbePrototypeRoute.techEarnings),
+          onBack: _closeOverlay,
+          onAppointmentCompleted: (record) {
+            final photoUrl = record.completionPhotoUrl;
+            if (photoUrl != null &&
+                photoUrl.isNotEmpty &&
+                !_walletService.isBookingSettled(_focusedBooking.bookingId)) {
+              _walletService.recordCompletedBookingSettlement(
+                bookingId: _focusedBooking.bookingId,
+                techId: _focusedBooking.techId,
+                grossAmountCents: _focusedBooking.totalPriceZar * 100,
+                completionPhotoUrl: photoUrl,
+                idempotencyKey: 'settle_${_focusedBooking.bookingId}',
+              );
+            }
+            setState(() {
+              _updateBooking(
+                _focusedBooking.copyWith(
+                  stage: BookingLifecycleStage.completed,
+                  statusNote:
+                      'Live completion photo verified. 85% net earnings credited to pending payout ledger.',
+                ),
+              );
+              _overlayRoute = null;
+              _techTabIndex = 3;
+            });
+          },
         );
-      case _AbePrototypeRoute.techEarnings:
-        return TechEarningsScreen(
-          techId: 'tech_cpt_01',
-          walletService: _walletService,
-          onBack: () => _goTo(_AbePrototypeRoute.techDashboard),
-        );
-      case _AbePrototypeRoute.stockUpStore:
+      case _AbeOverlayRoute.stockUpStore:
         return StockUpStoreAndWarehouseScreen(
           actorId: 'tech_cpt_01',
           actorUacGroup: AbeUacGroupId.tech.code,
           storeService: _storeService,
-          onBack: () => _goTo(_AbePrototypeRoute.techDashboard),
-        );
-      case _AbePrototypeRoute.warehousePortal:
-        return StockUpStoreAndWarehouseScreen(
-          actorId: 'supplier_01',
-          actorUacGroup: AbeUacGroupId.supplierPartner.code,
-          storeService: _storeService,
-          initialShowWarehousePortal: true,
-          onBack: () => _goTo(_AbePrototypeRoute.masterAdminCommandCentre),
-        );
-      case _AbePrototypeRoute.salonPartnerPortal:
-        return SalonPartnerPortalScreen(
-          portalService: _salonPortalService,
-          initialCity: _activeCityFilter,
-          onBack: () => _goTo(_AbePrototypeRoute.discoveryFeed),
-        );
-      case _AbePrototypeRoute.disputeSupportQueue:
-        return DisputeSupportQueueScreen(
-          actorId: 'staff_support_01',
-          actorUacGroup: AbeUacGroupId.supportAgent.code,
-          disputeService: _disputeService,
-          onBack: () => _goTo(_AbePrototypeRoute.masterAdminCommandCentre),
-        );
-      case _AbePrototypeRoute.masterAdminCommandCentre:
-        return MasterAdminCommandCentreScreen(
-          actorId: 'admin_rio',
-          adminService: _adminService,
-          onBack: () => _goTo(_AbePrototypeRoute.discoveryFeed),
-          onOpenDisputeQueue: () =>
-              _goTo(_AbePrototypeRoute.disputeSupportQueue),
-        );
-      case _AbePrototypeRoute.discoveryFeed:
-        return DiscoveryFeedScreen(
-          key: ValueKey<String>('feed_${_activeCityFilter}_$_catalogVersion'),
-          initialCityFilter: _activeCityFilter,
-          seedItems: _repository.items,
-          onOpenAuthOrSwitchRole: () =>
-              _goTo(_AbePrototypeRoute.welcomeAuth),
-          onSelectContract: (contract) {
-            setState(() {
-              _selectedContract = contract;
-              _currentRoute = _AbePrototypeRoute.visualContractDetail;
-            });
-          },
-          onOpenTechPortfolioUpload: () =>
-              _goTo(_AbePrototypeRoute.techPortfolioUpload),
+          onBack: _closeOverlay,
         );
     }
   }
 }
 
-class _HubSection extends StatelessWidget {
-  const _HubSection({required this.title, required this.items});
+class _AbeBottomNavBar extends StatelessWidget {
+  const _AbeBottomNavBar({
+    super.key,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+    required this.destinations,
+  });
 
-  final String title;
-  final List<_HubItem> items;
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+  final List<NavigationDestination> destinations;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.only(top: 10, bottom: 6),
-          child: Text(
-            title.toUpperCase(),
-            style: const TextStyle(
-              fontFamily: BrandConfig.bodyFontFamily,
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.8,
-              color: BrandConfig.roseDark,
-            ),
-          ),
+    return Container(
+      decoration: const BoxDecoration(
+        color: BrandConfig.surfaceCard,
+        border: Border(
+          top: BorderSide(color: BrandConfig.borderWarm, width: 1),
         ),
-        for (final item in items)
-          ListTile(
-            dense: true,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-            leading: Icon(item.icon, color: BrandConfig.espresso, size: 20),
-            title: Text(
-              item.label,
-              style: const TextStyle(
-                fontFamily: BrandConfig.bodyFontFamily,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: BrandConfig.espresso,
-              ),
-            ),
-            trailing: const Icon(
-              Icons.chevron_right_rounded,
-              color: BrandConfig.textMuted,
-              size: 18,
-            ),
-            onTap: item.onTap,
-          ),
-      ],
+      ),
+      child: NavigationBar(
+        selectedIndex: selectedIndex,
+        onDestinationSelected: onDestinationSelected,
+        backgroundColor: BrandConfig.surfaceCard,
+        indicatorColor: BrandConfig.blushSoft,
+        surfaceTintColor: Colors.transparent,
+        height: 68,
+        destinations: destinations,
+      ),
     );
   }
 }
 
-class _HubItem {
-  const _HubItem({
-    required this.label,
-    required this.icon,
-    required this.onTap,
+class _TechEarningsHubTab extends StatelessWidget {
+  const _TechEarningsHubTab({
+    required this.walletService,
+    required this.onOpenStockUpStore,
   });
 
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
+  final WalletAndLedgerService walletService;
+  final VoidCallback onOpenStockUpStore;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        Expanded(
+          child: TechEarningsScreen(
+            techId: 'tech_cpt_01',
+            walletService: walletService,
+          ),
+        ),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+          decoration: const BoxDecoration(
+            color: BrandConfig.surfaceCard,
+            border: Border(
+              top: BorderSide(color: BrandConfig.borderWarm, width: 1),
+            ),
+          ),
+          child: OutlinedButton.icon(
+            key: const Key('tech_open_stock_up_store_button'),
+            onPressed: onOpenStockUpStore,
+            icon: const Icon(Icons.shopping_bag_outlined, size: 18),
+            label: const Text('Open Stock-Up Supply Store'),
+          ),
+        ),
+      ],
+    );
+  }
 }

@@ -5,9 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets(
-    'AbeApp Stage 1 & 2 prototype navigates DiscoveryFeed -> VisualContractDetail -> TechPortfolioUpload',
+    'AbeApp Client shell navigates DiscoveryFeed -> VisualContractDetail -> TechPortfolioUpload -> Auth',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const AbeApp());
+      await tester.pumpWidget(const AbeApp(previewMode: false));
 
       expect(find.text("Aqeelah's Beauty Empire"), findsOneWidget);
       expect(find.text('Visual Contract Discovery'), findsOneWidget);
@@ -65,7 +65,7 @@ void main() {
   );
 
   testWidgets(
-    'AbeApp renders DiscoveryFeed and Workspace Switcher at mobile width (375x812) with zero overflows',
+    'AbeApp real role-based bottom navigation switches Client -> Bookings (PIN) -> Wallet -> Tech -> Admin at 375x812',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(375, 812);
       tester.view.devicePixelRatio = 1.0;
@@ -74,34 +74,76 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      await tester.pumpWidget(const AbeApp());
+      await tester.pumpWidget(const AbeApp(previewMode: false));
       await tester.pumpAndSettle();
 
-      expect(find.text("Aqeelah's Beauty Empire"), findsOneWidget);
-      expect(find.byKey(const Key('prototype_hub_button')), findsOneWidget);
+      expect(find.byKey(const Key('client_bottom_nav')), findsOneWidget);
 
-      // Open Workspace Switcher and navigate to Tech Studio Hub
-      await tester.tap(find.byKey(const Key('prototype_hub_button')));
+      // Open Client Bookings tab and verify randomised 4-digit PIN box
+      await tester.tap(find.text('Bookings'));
       await tester.pumpAndSettle();
-      expect(find.text('ABE Workspace Switcher'), findsOneWidget);
+      expect(find.text('My Bookings'), findsOneWidget);
+      expect(find.byKey(const Key('client_pin_box_bk_demo_01')), findsOneWidget);
 
-      await tester.tap(find.text('Tech Studio Hub (Dashboard)'));
+      // Open Client Wallet tab
+      await tester.tap(find.text('Wallet'));
       await tester.pumpAndSettle();
-      expect(find.text('Tech Studio Hub'), findsOneWidget);
+      expect(find.text('My ABE Wallet'), findsOneWidget);
 
-      // Open Workspace Switcher and navigate to Master Admin Command Centre
-      await tester.tap(find.byKey(const Key('prototype_hub_button')));
+      // Open Profile tab and switch to Nail Tech Studio
+      await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
-      final adminTile = find.text('Master Admin Command Centre');
-      await tester.dragUntilVisible(
-        adminTile,
-        find.byType(ListView).last,
-        const Offset(0, -250),
+      expect(find.text('Profile & Workspace'), findsOneWidget);
+
+      final techRole = find.byKey(const Key('role_switch_tech'));
+      await tester.scrollUntilVisible(
+        techRole,
+        200,
+        scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      await tester.tap(adminTile);
+      await tester.tap(techRole);
       await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('tech_bottom_nav')), findsOneWidget);
+      expect(find.text('Tech Studio Hub'), findsOneWidget);
+
+      // Open Tech Jobs tab
+      await tester.tap(find.text('Jobs'));
+      await tester.pumpAndSettle();
+      expect(find.text('Studio Appointments'), findsOneWidget);
+      expect(find.byKey(const Key('tech_start_job_bk_demo_01')), findsOneWidget);
+
+      // Switch to Operations & Admin via Tech Profile tab
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+      final adminRole = find.byKey(const Key('role_switch_admin'));
+      await tester.scrollUntilVisible(
+        adminRole,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(adminRole);
+      await tester.pumpAndSettle();
+
       expect(find.byType(MasterAdminCommandCentreScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AbeApp Founder Preview Mode hides Partner Salon and Admin roles',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const AbeApp(previewMode: true));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('founder_preview_banner')), findsOneWidget);
+      expect(find.byKey(const Key('role_switch_client')), findsOneWidget);
+      expect(find.byKey(const Key('role_switch_tech')), findsOneWidget);
+      expect(find.byKey(const Key('role_switch_salonPartner')), findsNothing);
+      expect(find.byKey(const Key('role_switch_admin')), findsNothing);
     },
   );
 }

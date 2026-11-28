@@ -107,22 +107,25 @@ class ClientWalletScreen extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: BrandConfig.blushSoft,
-                  borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
-                ),
-                child: Text(
-                  'Closed-Loop Beauty Credit',
-                  style: textTheme.labelMedium?.copyWith(
-                    color: BrandConfig.espresso,
-                    fontWeight: FontWeight.w700,
+              Flexible(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: BrandConfig.blushSoft,
+                    borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
+                  ),
+                  child: Text(
+                    'Closed-Loop Beauty Credit',
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelMedium?.copyWith(
+                      color: BrandConfig.espresso,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               const Icon(
                 Icons.account_balance_wallet_outlined,
                 color: BrandConfig.roseDark,
