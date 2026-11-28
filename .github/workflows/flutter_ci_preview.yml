@@ -1,0 +1,77 @@
+name: ABE Flutter CI & Web Preview
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+      - dev
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "abe-web-preview-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  analyse_and_test:
+    name: Analyse, Test & Build Web Preview
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: abe_app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run static analysis
+        run: flutter analyze
+
+      - name: Run Flutter test suite
+        run: flutter test
+
+      - name: Build Flutter Web preview
+        run: flutter build web --release --base-href "/ABE-App/"
+
+      - name: Upload Web Preview Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: abe-web-preview
+          path: abe_app/build/web
+          retention-days: 14
+
+      - name: Upload Pages Artifact (on main/dev)
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: abe_app/build/web
+
+  deploy_preview:
+    name: Deploy GitHub Pages Preview
+    needs: analyse_and_test
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

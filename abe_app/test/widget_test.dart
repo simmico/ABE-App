@@ -1,3 +1,4 @@
+import 'package:abe_app/features/admin/presentation/screens/master_admin_command_centre_screen.dart';
 import 'package:abe_app/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -60,6 +61,47 @@ void main() {
 
       expect(find.text('Create Account'), findsOneWidget);
       expect(find.text('Sign In'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AbeApp renders DiscoveryFeed and Workspace Switcher at mobile width (375x812) with zero overflows',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(const AbeApp());
+      await tester.pumpAndSettle();
+
+      expect(find.text("Aqeelah's Beauty Empire"), findsOneWidget);
+      expect(find.byKey(const Key('prototype_hub_button')), findsOneWidget);
+
+      // Open Workspace Switcher and navigate to Tech Studio Hub
+      await tester.tap(find.byKey(const Key('prototype_hub_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('ABE Workspace Switcher'), findsOneWidget);
+
+      await tester.tap(find.text('Tech Studio Hub (Dashboard)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tech Studio Hub'), findsOneWidget);
+
+      // Open Workspace Switcher and navigate to Master Admin Command Centre
+      await tester.tap(find.byKey(const Key('prototype_hub_button')));
+      await tester.pumpAndSettle();
+      final adminTile = find.text('Master Admin Command Centre');
+      await tester.dragUntilVisible(
+        adminTile,
+        find.byType(ListView).last,
+        const Offset(0, -250),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(adminTile);
+      await tester.pumpAndSettle();
+      expect(find.byType(MasterAdminCommandCentreScreen), findsOneWidget);
     },
   );
 }

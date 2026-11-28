@@ -63,3 +63,11 @@ Each stage of development has its own dedicated instruction file in `chats/CHAT_
   2. Record the created/modified file paths under `## Completed Files & Architecture Log`, and
   3. Update `## Current Checkpoint` with the exact next sub-task to run.
 - Whenever a full Roadmap Item (`Item 1` to `Item 18`) is completed, the agent must also update `ROADMAP_TECH.md` and `founder-hub/data/roadmap.json` (plus `founder-hub/js/sync.js`) so Rio and Aqeelah's live progress bar advances automatically.
+
+---
+
+## 5. Engineering Minimalism (Ponytail Principles)
+Before creating new abstractions, helper layers, or packages, follow `.agents/skills/ponytail/SKILL.md`:
+1. **Reuse First:** Check existing services, widgets, and models in `abe_app/lib/` before writing new ones.
+2. **Zero Unneeded Dependencies:** Prefer Flutter/Dart built-in APIs and already-installed packages over adding new dependencies.
+3. **Keep Code Lean:** Write direct, readable implementations without speculative wrappers. Use `.agents/skills/ponytail-review/SKILL.md` to trim bloat during code reviews.

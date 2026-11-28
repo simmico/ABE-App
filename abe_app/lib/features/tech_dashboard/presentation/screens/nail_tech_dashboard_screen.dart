@@ -163,36 +163,42 @@ class NailTechDashboardScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Row(
-            children: <Widget>[
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: isPro ? BrandConfig.espresso : BrandConfig.blushSoft,
-                  borderRadius: BorderRadius.circular(999),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: isPro ? BrandConfig.espresso : BrandConfig.blushSoft,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    currentTier.label,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: isPro
+                              ? BrandConfig.surfaceCard
+                              : BrandConfig.roseDark,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
                 ),
-                child: Text(
-                  currentTier.label,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: isPro
-                            ? BrandConfig.surfaceCard
-                            : BrandConfig.roseDark,
-                        fontWeight: FontWeight.w700,
+                Text(
+                  nextTier != null
+                      ? 'Next: ${nextTier.label}'
+                      : 'Top Tier Unlocked',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: BrandConfig.textMuted,
+                        fontWeight: FontWeight.w600,
                       ),
                 ),
-              ),
-              const Spacer(),
-              Text(
-                nextTier != null
-                    ? 'Next: ${nextTier.label}'
-                    : 'Top Tier Unlocked',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: BrandConfig.textMuted,
-                      fontWeight: FontWeight.w600,
-                    ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           ClipRRect(

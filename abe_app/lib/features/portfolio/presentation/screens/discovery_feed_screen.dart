@@ -267,53 +267,77 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
   Widget build(BuildContext context) {
     final items = _filteredItems;
     final textTheme = Theme.of(context).textTheme;
+    final bool isCompactAppBar = MediaQuery.sizeOf(context).width < 540;
 
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
       appBar: AppBar(
-        title: const Text(BrandConfig.appName),
+        title: const Text(
+          BrandConfig.appName,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: <Widget>[
           if (widget.onOpenTechPortfolioUpload != null)
             Padding(
               padding: const EdgeInsets.only(right: 4),
-              child: TextButton.icon(
-                key: const Key('feed_open_tech_upload_button'),
-                onPressed: widget.onOpenTechPortfolioUpload,
-                icon: const Icon(
-                  Icons.add_a_photo_outlined,
-                  size: 18,
-                  color: BrandConfig.roseDark,
-                ),
-                label: const Text(
-                  'Upload Set',
-                  style: TextStyle(
-                    fontFamily: BrandConfig.bodyFontFamily,
-                    fontWeight: FontWeight.w700,
-                    color: BrandConfig.roseDark,
-                  ),
-                ),
-              ),
+              child: isCompactAppBar
+                  ? IconButton(
+                      key: const Key('feed_open_tech_upload_button'),
+                      tooltip: 'Upload Set',
+                      onPressed: widget.onOpenTechPortfolioUpload,
+                      icon: const Icon(
+                        Icons.add_a_photo_outlined,
+                        color: BrandConfig.roseDark,
+                      ),
+                    )
+                  : TextButton.icon(
+                      key: const Key('feed_open_tech_upload_button'),
+                      onPressed: widget.onOpenTechPortfolioUpload,
+                      icon: const Icon(
+                        Icons.add_a_photo_outlined,
+                        size: 18,
+                        color: BrandConfig.roseDark,
+                      ),
+                      label: const Text(
+                        'Upload Set',
+                        style: TextStyle(
+                          fontFamily: BrandConfig.bodyFontFamily,
+                          fontWeight: FontWeight.w700,
+                          color: BrandConfig.roseDark,
+                        ),
+                      ),
+                    ),
             ),
           if (widget.onOpenAuthOrSwitchRole != null)
             Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: TextButton.icon(
-                key: const Key('feed_switch_role_button'),
-                onPressed: widget.onOpenAuthOrSwitchRole,
-                icon: const Icon(
-                  Icons.person_outline,
-                  size: 18,
-                  color: BrandConfig.espresso,
-                ),
-                label: const Text(
-                  'Account & City',
-                  style: TextStyle(
-                    fontFamily: BrandConfig.bodyFontFamily,
-                    fontWeight: FontWeight.w600,
-                    color: BrandConfig.espresso,
-                  ),
-                ),
-              ),
+              padding: const EdgeInsets.only(right: 8),
+              child: isCompactAppBar
+                  ? IconButton(
+                      key: const Key('feed_switch_role_button'),
+                      tooltip: 'Account & City',
+                      onPressed: widget.onOpenAuthOrSwitchRole,
+                      icon: const Icon(
+                        Icons.person_outline,
+                        color: BrandConfig.espresso,
+                      ),
+                    )
+                  : TextButton.icon(
+                      key: const Key('feed_switch_role_button'),
+                      onPressed: widget.onOpenAuthOrSwitchRole,
+                      icon: const Icon(
+                        Icons.person_outline,
+                        size: 18,
+                        color: BrandConfig.espresso,
+                      ),
+                      label: const Text(
+                        'Account & City',
+                        style: TextStyle(
+                          fontFamily: BrandConfig.bodyFontFamily,
+                          fontWeight: FontWeight.w600,
+                          color: BrandConfig.espresso,
+                        ),
+                      ),
+                    ),
             ),
         ],
       ),
@@ -542,8 +566,7 @@ class _FilterPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
         child: Container(
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
             color: isSelected
                 ? BrandConfig.espresso
