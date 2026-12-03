@@ -14,16 +14,19 @@ class RoleCityOnboardingScreen extends StatefulWidget {
     super.key,
     required this.userFullName,
     required this.userEmail,
+    this.initialRole = AbeUacGroupId.client,
     required this.onCompleted,
   });
 
   final String userFullName;
   final String userEmail;
+  final AbeUacGroupId initialRole;
 
   final void Function({
     required String selectedCity,
     required AbeUacGroupId selectedRole,
     String? commercialVenueName,
+    List<String> selectedPartnerVenues,
   }) onCompleted;
 
   @override
@@ -31,11 +34,36 @@ class RoleCityOnboardingScreen extends StatefulWidget {
       _RoleCityOnboardingScreenState();
 }
 
+enum _TechVenueMode { ownStudio, partnerChair }
+
 class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
+  static const Map<String, List<String>> _partnerVenuesByCity =
+      <String, List<String>>{
+    'CPT': <String>[
+      'Blush Nail Bar (Sea Point)',
+      'Studio Glow (Green Point)',
+      'Claremont Nail Lounge',
+    ],
+    'JHB': <String>[
+      'Rosebank Nail Atelier',
+      'Sandton Polish Bar',
+      'Melville Beauty Loft',
+    ],
+  };
+
   String _selectedCity = 'CPT';
-  AbeUacGroupId _selectedRole = AbeUacGroupId.client;
+  late AbeUacGroupId _selectedRole;
+  _TechVenueMode _techVenueMode = _TechVenueMode.partnerChair;
+  final Set<String> _selectedPartnerVenues = <String>{};
   final TextEditingController _venueController = TextEditingController();
   String? _venueError;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedRole = widget.initialRole;
+    _selectedPartnerVenues.add(_partnerVenuesByCity['CPT']!.first);
+  }
 
   @override
   void dispose() {
@@ -43,24 +71,62 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
     super.dispose();
   }
 
-  bool get _requiresCommercialVenue =>
+  bool get _requiresVenueSetup =>
       _selectedRole == AbeUacGroupId.tech ||
       _selectedRole == AbeUacGroupId.salonPartner;
 
+  void _selectCity(String city) {
+    if (_selectedCity == city) return;
+    setState(() {
+      _selectedCity = city;
+      _selectedPartnerVenues
+        ..clear()
+        ..add(_partnerVenuesByCity[city]!.first);
+      _venueError = null;
+    });
+  }
+
+  String _ctaLabel() {
+    final cityName = _selectedCity == 'CPT' ? 'Cape Town' : 'Johannesburg';
+    switch (_selectedRole) {
+      case AbeUacGroupId.tech:
+        return 'Open My Nail Tech Studio';
+      case AbeUacGroupId.salonPartner:
+        return 'Open My Salon Portal';
+      default:
+        return 'Browse $cityName Portfolios';
+    }
+  }
+
   void _completeOnboarding() {
     String? sanitisedVenue;
-    if (_requiresCommercialVenue) {
+    var chosenPartnerVenues = <String>[];
+
+    if (_selectedRole == AbeUacGroupId.salonPartner ||
+        (_selectedRole == AbeUacGroupId.tech &&
+            _techVenueMode == _TechVenueMode.ownStudio)) {
       sanitisedVenue = InputSanitiser.sanitiseText(
         _venueController.text,
         maxLength: 140,
       );
       if (sanitisedVenue.length < 3) {
         setState(() {
-          _venueError =
-              'Please enter your commercial studio or partner salon name (no house calls).';
+          _venueError = _selectedRole == AbeUacGroupId.salonPartner
+              ? 'Please enter your nail bar or salon name.'
+              : 'Please enter your commercial studio name (no house calls).';
         });
         return;
       }
+    } else if (_selectedRole == AbeUacGroupId.tech &&
+        _techVenueMode == _TechVenueMode.partnerChair) {
+      if (_selectedPartnerVenues.isEmpty) {
+        setState(() {
+          _venueError =
+              'Select at least 1 approved partner salon where you can take bookings.';
+        });
+        return;
+      }
+      chosenPartnerVenues = _selectedPartnerVenues.toList(growable: false);
     }
 
     setState(() {
@@ -71,6 +137,7 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
       selectedCity: _selectedCity,
       selectedRole: _selectedRole,
       commercialVenueName: sanitisedVenue,
+      selectedPartnerVenues: chosenPartnerVenues,
     );
   }
 
@@ -98,12 +165,12 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Choose your launch hub and how you will use Aqeelah\'s Beauty Empire.',
+                    'Choose your city and how you will use Aqeelah\'s Beauty Empire.',
                     style: textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    '1. Choose Your Launch City',
+                    '1. Choose Your City',
                     style: textTheme.titleMedium,
                   ),
                   const SizedBox(height: 12),
@@ -116,7 +183,7 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
                           title: 'Cape Town',
                           subtitle: 'Sea Point, Claremont, Century City & surrounds',
                           isSelected: _selectedCity == 'CPT',
-                          onTap: () => setState(() => _selectedCity = 'CPT'),
+                          onTap: () => _selectCity('CPT'),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -127,99 +194,193 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
                           title: 'Johannesburg',
                           subtitle: 'Sandton, Rosebank, Melville & surrounds',
                           isSelected: _selectedCity == 'JHB',
-                          onTap: () => setState(() => _selectedCity = 'JHB'),
+                          onTap: () => _selectCity('JHB'),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    '2. Choose Your Account Role',
+                    '2. Confirm Your Account Type',
                     style: textTheme.titleMedium,
                   ),
                   const SizedBox(height: 12),
                   _RoleOptionTile(
                     key: const Key('onboarding_role_client'),
-                    title: 'Client (Book Verified Nail Looks)',
+                    title: 'I want to get my nails done',
                     description:
-                        'Browse fixed-price Visual Contracts, toggle optional add-ons, and book instant slots at verified studios.',
+                        'Browse fixed-price nail portfolios, add optional soak-off or extra length, and book instant slots at verified salons.',
                     icon: Icons.spa_outlined,
                     isSelected: _selectedRole == AbeUacGroupId.client,
-                    onTap: () =>
-                        setState(() => _selectedRole = AbeUacGroupId.client),
+                    onTap: () => setState(() {
+                      _selectedRole = AbeUacGroupId.client;
+                      _venueError = null;
+                    }),
                   ),
                   const SizedBox(height: 10),
                   _RoleOptionTile(
                     key: const Key('onboarding_role_tech'),
-                    title: 'Nail Technician (Studio or Partner Chair)',
+                    title: "I'm a nail tech",
                     description:
-                        'Publish Visual Contract sets with upfront pricing, earn Verified and Certified Pro badges, and receive protected payouts.',
+                        'Post your nail portfolio with fixed pricing, work from your own studio or book Empty Chairs at partner salons, and get protected payouts.',
                     icon: Icons.brush_outlined,
                     isSelected: _selectedRole == AbeUacGroupId.tech,
-                    onTap: () =>
-                        setState(() => _selectedRole = AbeUacGroupId.tech),
+                    onTap: () => setState(() {
+                      _selectedRole = AbeUacGroupId.tech;
+                      _venueError = null;
+                    }),
                   ),
                   const SizedBox(height: 10),
                   _RoleOptionTile(
                     key: const Key('onboarding_role_salon'),
-                    title: 'Commercial Salon Partner (Empty Chair Host)',
+                    title: 'I own a nail bar or salon',
                     description:
-                        'List quiet mid-week nail stations for vetted ABE Nail Technicians and earn passive station fees per booking.',
+                        'Use our free synced chair calendar for your own clients and earn a flat chair fee when vetted ABE techs book your quiet hours.',
                     icon: Icons.storefront_outlined,
                     isSelected: _selectedRole == AbeUacGroupId.salonPartner,
-                    onTap: () => setState(
-                      () => _selectedRole = AbeUacGroupId.salonPartner,
-                    ),
+                    onTap: () => setState(() {
+                      _selectedRole = AbeUacGroupId.salonPartner;
+                      _venueError = null;
+                    }),
                   ),
-                  if (_requiresCommercialVenue) ...<Widget>[
+                  if (_requiresVenueSetup) ...<Widget>[
                     const SizedBox(height: 20),
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: BrandConfig.surfaceCard,
-                        borderRadius:
-                            BorderRadius.circular(BrandConfig.cardRadius),
-                        border: Border.all(color: BrandConfig.borderWarm),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          Text(
-                            'Commercial Studio or Salon Verification',
-                            style: textTheme.labelLarge,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'For client and technician safety, residential house calls are strictly prohibited.',
-                            style: textTheme.bodyMedium?.copyWith(fontSize: 13),
-                          ),
-                          const SizedBox(height: 12),
-                          TextField(
-                            key: const Key('onboarding_venue_name_field'),
-                            controller: _venueController,
-                            decoration: InputDecoration(
-                              labelText: 'Commercial Studio or Partner Salon Name',
-                              hintText: 'e.g. Atelier Rose Studio, Sea Point',
-                              errorText: _venueError,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    _buildVenueSetupCard(textTheme),
                   ],
                   const SizedBox(height: 28),
                   ElevatedButton(
                     key: const Key('onboarding_continue_button'),
                     onPressed: _completeOnboarding,
-                    child: Text(
-                      'Enter ${_selectedCity == 'CPT' ? 'Cape Town' : 'Johannesburg'} Studio Feed',
-                    ),
+                    child: Text(_ctaLabel()),
                   ),
                 ],
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildVenueSetupCard(TextTheme textTheme) {
+    final cityVenues = _partnerVenuesByCity[_selectedCity] ?? const <String>[];
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: BrandConfig.surfaceCard,
+        borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+        border: Border.all(color: BrandConfig.borderWarm),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            _selectedRole == AbeUacGroupId.salonPartner
+                ? 'Your Nail Bar or Salon Details'
+                : 'Where Will You Take Bookings?',
+            style: textTheme.labelLarge,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'For client and technician safety, all ABE appointments take place at verified commercial venues (no house calls).',
+            style: textTheme.bodyMedium?.copyWith(fontSize: 13),
+          ),
+          const SizedBox(height: 12),
+          if (_selectedRole == AbeUacGroupId.tech) ...<Widget>[
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: ChoiceChip(
+                    key: const Key('onboarding_tech_mode_partner'),
+                    label: const Text('Partner Salon Chairs'),
+                    selected: _techVenueMode == _TechVenueMode.partnerChair,
+                    onSelected: (_) => setState(() {
+                      _techVenueMode = _TechVenueMode.partnerChair;
+                      _venueError = null;
+                    }),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ChoiceChip(
+                    key: const Key('onboarding_tech_mode_studio'),
+                    label: const Text('My Own Studio'),
+                    selected: _techVenueMode == _TechVenueMode.ownStudio,
+                    onSelected: (_) => setState(() {
+                      _techVenueMode = _TechVenueMode.ownStudio;
+                      _venueError = null;
+                    }),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (_selectedRole == AbeUacGroupId.tech &&
+              _techVenueMode == _TechVenueMode.partnerChair) ...<Widget>[
+            Text(
+              'Select 1 to 3 approved partner venues in $_selectedCity (bring your own kit; switch cities or venues anytime in Profile):',
+              style: textTheme.bodyMedium?.copyWith(fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: cityVenues.map((venue) {
+                final isSelected = _selectedPartnerVenues.contains(venue);
+                return FilterChip(
+                  label: Text(venue),
+                  selected: isSelected,
+                  onSelected: (selected) {
+                    setState(() {
+                      if (selected) {
+                        if (_selectedPartnerVenues.length < 3) {
+                          _selectedPartnerVenues.add(venue);
+                        }
+                      } else {
+                        _selectedPartnerVenues.remove(venue);
+                      }
+                      _venueError = null;
+                    });
+                  },
+                );
+              }).toList(growable: false),
+            ),
+            if (_venueError != null) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(
+                _venueError!,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: BrandConfig.errorTerracotta,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ] else ...<Widget>[
+            TextField(
+              key: const Key('onboarding_venue_name_field'),
+              controller: _venueController,
+              decoration: InputDecoration(
+                labelText: _selectedRole == AbeUacGroupId.salonPartner
+                    ? 'Nail Bar or Salon Name'
+                    : 'Commercial Studio Name',
+                hintText: _selectedCity == 'CPT'
+                    ? 'e.g. Atelier Rose Studio, Sea Point'
+                    : 'e.g. Rosebank Nail Atelier, JHB',
+                errorText: _venueError,
+              ),
+            ),
+            if (_selectedRole == AbeUacGroupId.salonPartner) ...<Widget>[
+              const SizedBox(height: 8),
+              Text(
+                'Once inside, you can add your chairs, invite staff with their own logins, and set your flat off-peak chair fee.',
+                style: textTheme.bodyMedium?.copyWith(fontSize: 12),
+              ),
+            ],
+          ],
+        ],
       ),
     );
   }

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
@@ -156,7 +158,20 @@ class DiscoveryFeedScreen extends StatefulWidget {
 }
 
 class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
+  // Reference demo user coordinates (Sea Point CPT / Rosebank JHB) for R0-cost
+  // Haversine "Near Me" sorting before device GPS (`geolocator`) is wired.
+  static const Map<String, (double, double)> _venueCoords =
+      <String, (double, double)>{
+    'venue_cpt_seapoint_01': (-33.9180, 18.3880),
+    'venue_cpt_claremont_02': (-33.9806, 18.4648),
+    'venue_cpt_century_03': (-33.8934, 18.5117),
+    'venue_jhb_rosebank_01': (-26.1467, 28.0416),
+    'venue_jhb_sandton_02': (-26.1076, 28.0567),
+    'venue_jhb_melville_03': (-26.1763, 28.0063),
+  };
+
   late String _cityFilter;
+  bool _sortNearMe = false;
   TechTierBadge? _selectedBadgeFilter;
   int _maxPriceZar = 600;
   late final List<VisualContractItem> _catalog;
@@ -169,8 +184,36 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
         widget.seedItems ?? DiscoveryFeedScreen.buildDefaultSeedCatalog();
   }
 
+  double? _distanceKmFor(VisualContractItem item) {
+    final coords = _venueCoords[item.venueId];
+    if (coords == null) return null;
+    // Reference point matches active city (defaults to Cape Town CBD / Sea Point).
+    final (refLat, refLng) = _cityFilter == 'JHB'
+        ? (-26.1440, 28.0400)
+        : (-33.9249, 18.4241);
+    return _haversineKm(refLat, refLng, coords.$1, coords.$2);
+  }
+
+  static double _haversineKm(
+    double lat1,
+    double lon1,
+    double lat2,
+    double lon2,
+  ) {
+    const earthRadiusKm = 6371.0;
+    final dLat = (lat2 - lat1) * pi / 180.0;
+    final dLon = (lon2 - lon1) * pi / 180.0;
+    final a = sin(dLat / 2) * sin(dLat / 2) +
+        cos(lat1 * pi / 180.0) *
+            cos(lat2 * pi / 180.0) *
+            sin(dLon / 2) *
+            sin(dLon / 2);
+    final c = 2 * atan2(sqrt(a), sqrt(1 - a));
+    return earthRadiusKm * c;
+  }
+
   List<VisualContractItem> get _filteredItems {
-    return _catalog.where((item) {
+    final matches = _catalog.where((item) {
       if (_cityFilter != 'ALL' && item.city != _cityFilter) {
         return false;
       }
@@ -183,6 +226,15 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
       }
       return true;
     }).toList();
+
+    if (_sortNearMe) {
+      matches.sort((a, b) {
+        final da = _distanceKmFor(a) ?? 9999.0;
+        final db = _distanceKmFor(b) ?? 9999.0;
+        return da.compareTo(db);
+      });
+    }
+    return matches;
   }
 
   void _showContractPreviewModal(VisualContractItem item) {
@@ -243,7 +295,7 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
                     border: Border.all(color: BrandConfig.borderWarm),
                   ),
                   child: Text(
-                    'Visual Contract Guarantee: This photo locks in the exact base price (${item.formattedBasePrice}) and appointment duration (${item.formattedBaseDuration}) at ${item.venueName}.',
+                    'Fixed Price & Time Guarantee: This photo locks in the exact base price (${item.formattedBasePrice}) and duration (${item.formattedBaseDuration}) at ${item.venueName}.',
                     style: textTheme.bodyMedium?.copyWith(
                       color: BrandConfig.espresso,
                       fontSize: 13,
@@ -351,12 +403,12 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     Text(
-                      'Visual Contract Discovery',
+                      'Explore Nail Portfolios',
                       style: textTheme.displaySmall,
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Every photo is a binding contract with a fixed Rand price, exact duration, and verified salon location.',
+                      'What you see is what you pay. Fixed Rand pricing, exact duration, and verified salons only.',
                       style: textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 16),
@@ -390,6 +442,7 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
                       return VisualContractCard(
                         key: Key('feed_card_${contract.id}'),
                         item: contract,
+                        distanceKm: _sortNearMe ? _distanceKmFor(contract) : null,
                         onTap: () {
                           if (widget.onSelectContract != null) {
                             widget.onSelectContract!(contract);
@@ -431,6 +484,12 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
           label: 'Johannesburg (JHB)',
           isSelected: _cityFilter == 'JHB',
           onTap: () => setState(() => _cityFilter = 'JHB'),
+        ),
+        _FilterPill(
+          key: const Key('filter_near_me'),
+          label: _sortNearMe ? 'Near Me (Active)' : 'Near Me',
+          isSelected: _sortNearMe,
+          onTap: () => setState(() => _sortNearMe = !_sortNearMe),
         ),
       ],
     );
@@ -515,7 +574,7 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              'No Visual Contracts match these filters',
+              'No nail sets match these filters',
               textAlign: TextAlign.center,
               style: textTheme.headlineMedium,
             ),
@@ -531,6 +590,7 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
               onPressed: () {
                 setState(() {
                   _cityFilter = 'ALL';
+                  _sortNearMe = false;
                   _selectedBadgeFilter = null;
                   _maxPriceZar = 600;
                 });

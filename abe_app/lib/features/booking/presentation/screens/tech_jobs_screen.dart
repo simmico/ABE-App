@@ -94,8 +94,10 @@ class _TechJobCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final int abeFeeZar = (booking.totalPriceZar * 0.15).round();
+    final int chairFeeZar = booking.isPartnerChair ? booking.chairFeeZar : 0;
     final int netEarningsZar =
-        booking.totalPriceZar - (booking.totalPriceZar * 0.15).round();
+        (booking.totalPriceZar - abeFeeZar - chairFeeZar).clamp(0, booking.totalPriceZar);
     final bool isConfirmed = booking.stage == BookingLifecycleStage.confirmed;
     final bool isInProgress = booking.stage == BookingLifecycleStage.inProgress;
     final bool isCompleted = booking.stage == BookingLifecycleStage.completed;
@@ -137,7 +139,9 @@ class _TechJobCard extends StatelessWidget {
                 ),
               ),
               Text(
-                'Net R$netEarningsZar (85%)',
+                booking.isPartnerChair && chairFeeZar > 0
+                    ? 'Net R$netEarningsZar (after 15% + R$chairFeeZar chair)'
+                    : 'Net R$netEarningsZar (85%)',
                 style: textTheme.titleSmall?.copyWith(
                   color: BrandConfig.sageSuccess,
                   fontWeight: FontWeight.w700,
@@ -163,6 +167,26 @@ class _TechJobCard extends StatelessWidget {
             '${booking.venueName} (${booking.city}) • ${booking.durationMinutes} mins',
             style: textTheme.bodySmall?.copyWith(color: BrandConfig.espresso),
           ),
+          if (booking.isPartnerChair && isConfirmed) ...<Widget>[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: BrandConfig.champagneSoft,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: BrandConfig.champagne),
+              ),
+              child: Text(
+                'Partner Chair Prep: Arrive 15 mins early to set up your kit (bring your own lamp, gels, and tools).'
+                '${booking.salonHouseNote != null ? ' House note: ${booking.salonHouseNote}' : ''}',
+                style: textTheme.bodySmall?.copyWith(
+                  color: BrandConfig.espresso,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
           if (isConfirmed) ...<Widget>[
             SizedBox(

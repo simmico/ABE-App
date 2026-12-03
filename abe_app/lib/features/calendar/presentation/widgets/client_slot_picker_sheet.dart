@@ -12,21 +12,26 @@ class ClientSlotPickerSheet extends StatefulWidget {
     required this.schedule,
     required this.totalServiceDurationMinutes,
     this.existingBookings = const <ExistingCalendarBooking>[],
+    this.availableVenues = const <String>[],
     this.initialDate,
     this.now,
     this.daysToShow = 7,
     this.slotGenerator = const SlotGeneratorService(),
     required this.onSlotConfirmed,
+    this.onSlotAndVenueConfirmed,
   });
 
   final TechAvailabilitySchedule schedule;
   final int totalServiceDurationMinutes;
   final List<ExistingCalendarBooking> existingBookings;
+  final List<String> availableVenues;
   final DateTime? initialDate;
   final DateTime? now;
   final int daysToShow;
   final SlotGeneratorService slotGenerator;
   final ValueChanged<AppointmentSlot> onSlotConfirmed;
+  final void Function(AppointmentSlot slot, String venueName)?
+      onSlotAndVenueConfirmed;
 
   @override
   State<ClientSlotPickerSheet> createState() => _ClientSlotPickerSheetState();
@@ -36,6 +41,7 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
   late final List<DateTime> _dates;
   late DateTime _selectedDate;
   AppointmentSlot? _selectedSlot;
+  String? _selectedVenue;
 
   @override
   void initState() {
@@ -96,9 +102,22 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
     return names[month] ?? '';
   }
 
+  List<String> _openVenuesForSlot(AppointmentSlot slot) {
+    if (widget.availableVenues.isEmpty) return const <String>[];
+    if (widget.availableVenues.length == 1) return widget.availableVenues;
+    // Simulate per-slot chair availability: afternoon slots rotate backup venues cleanly.
+    if (slot.startTime.hour >= 14 && widget.availableVenues.length > 1) {
+      return widget.availableVenues.sublist(1);
+    }
+    return widget.availableVenues;
+  }
+
   @override
   Widget build(BuildContext context) {
     final openSlots = _slotsForDate(_selectedDate);
+    final openVenues = _selectedSlot == null
+        ? const <String>[]
+        : _openVenuesForSlot(_selectedSlot!);
 
     return Container(
       decoration: const BoxDecoration(
@@ -268,6 +287,9 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
                           onSelected: (_) {
                             setState(() {
                               _selectedSlot = slot;
+                              final venues = _openVenuesForSlot(slot);
+                              _selectedVenue =
+                                  venues.isNotEmpty ? venues.first : null;
                             });
                           },
                         );
@@ -275,6 +297,46 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
                     ),
                   ),
                 ),
+              if (_selectedSlot != null && openVenues.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 16),
+                Text(
+                  'Open Verified Venues at ${_selectedSlot!.formattedStartTime}',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: openVenues.map((venue) {
+                    final selected = _selectedVenue == venue;
+                    return ChoiceChip(
+                      key: Key('slot_venue_${venue.hashCode}'),
+                      avatar: Icon(
+                        Icons.storefront_outlined,
+                        size: 16,
+                        color: selected
+                            ? BrandConfig.surfaceCard
+                            : BrandConfig.sageSuccess,
+                      ),
+                      label: Text(venue),
+                      selected: selected,
+                      selectedColor: BrandConfig.espresso,
+                      backgroundColor: BrandConfig.surfaceCard,
+                      labelStyle: TextStyle(
+                        fontFamily: BrandConfig.bodyFontFamily,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: selected
+                            ? BrandConfig.surfaceCard
+                            : BrandConfig.espresso,
+                      ),
+                      onSelected: (_) => setState(() => _selectedVenue = venue),
+                    );
+                  }).toList(growable: false),
+                ),
+              ],
               const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
@@ -282,7 +344,17 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
                   key: const Key('confirm_slot_button'),
                   onPressed: _selectedSlot == null
                       ? null
-                      : () => widget.onSlotConfirmed(_selectedSlot!),
+                      : () {
+                          final slot = _selectedSlot!;
+                          if (widget.onSlotAndVenueConfirmed != null &&
+                              _selectedVenue != null) {
+                            widget.onSlotAndVenueConfirmed!(
+                              slot,
+                              _selectedVenue!,
+                            );
+                          }
+                          widget.onSlotConfirmed(slot);
+                        },
                   child: Text(
                     _selectedSlot == null
                         ? 'Select a Time Slot'

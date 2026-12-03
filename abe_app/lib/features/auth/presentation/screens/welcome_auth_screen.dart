@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
+import '../../../../core/uac/uac_permission_matrix.dart';
 import '../../../../core/utils/input_sanitiser.dart';
 
 /// Welcome, Sign In, and Registration screen for Aqeelah's Beauty Empire (ABE).
@@ -18,6 +19,7 @@ class WelcomeAuthScreen extends StatefulWidget {
     required String fullName,
     required String email,
     required bool isNewRegistration,
+    required AbeUacGroupId selectedRole,
   }) onAuthenticated;
 
   final VoidCallback onBrowseFeedDirectly;
@@ -33,6 +35,8 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
   final TextEditingController _passwordController = TextEditingController();
 
   bool _isRegisterMode = true;
+  bool _obscurePassword = true;
+  AbeUacGroupId _selectedRole = AbeUacGroupId.client;
   String? _statusMessage;
 
   @override
@@ -63,7 +67,88 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
       fullName: cleanName.isEmpty ? 'ABE Member' : cleanName,
       email: cleanEmail,
       isNewRegistration: _isRegisterMode,
+      selectedRole: _selectedRole,
     );
+  }
+
+  Future<void> _showForgotPasswordDialog() async {
+    final resetController = TextEditingController(
+      text: _emailController.text.trim(),
+    );
+    String? dialogError;
+
+    final sentEmail = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: BrandConfig.surfaceCard,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+              ),
+              title: const Text('Reset Your Password'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  const Text(
+                    'Enter the email address linked to your account and we will send you a password reset link.',
+                    style: TextStyle(fontSize: 13, color: BrandConfig.textMuted),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    key: const Key('forgot_password_email_field'),
+                    controller: resetController,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: InputDecoration(
+                      labelText: 'Email Address',
+                      hintText: 'you@example.co.za',
+                      errorText: dialogError,
+                    ),
+                  ),
+                ],
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  key: const Key('forgot_password_submit_button'),
+                  onPressed: () {
+                    final clean = InputSanitiser.sanitiseText(
+                      resetController.text,
+                      maxLength: 140,
+                    );
+                    if (!clean.contains('@') || !clean.contains('.')) {
+                      setDialogState(() {
+                        dialogError = 'Please enter a valid email address.';
+                      });
+                      return;
+                    }
+                    Navigator.of(dialogContext).pop(clean);
+                  },
+                  child: const Text('Send Reset Link'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    resetController.dispose();
+
+    if (sentEmail != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'If an account exists for $sentEmail, we have sent a password reset link.',
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -100,6 +185,8 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                           _buildModeSwitcher(),
                           const SizedBox(height: 24),
                           if (_isRegisterMode) ...<Widget>[
+                            _buildRolePicker(textTheme),
+                            const SizedBox(height: 18),
                             TextFormField(
                               key: const Key('auth_full_name_field'),
                               controller: _nameController,
@@ -147,13 +234,28 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                           TextFormField(
                             key: const Key('auth_password_field'),
                             controller: _passwordController,
-                            obscureText: true,
+                            obscureText: _obscurePassword,
                             textInputAction: TextInputAction.done,
                             onFieldSubmitted: (_) => _submitForm(),
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
                               labelText: 'Password',
                               hintText: 'Minimum 8 characters',
-                              prefixIcon: Icon(Icons.lock_outline),
+                              prefixIcon: const Icon(Icons.lock_outline),
+                              suffixIcon: IconButton(
+                                key: const Key('auth_toggle_password_visibility'),
+                                tooltip: _obscurePassword
+                                    ? 'Show password'
+                                    : 'Hide password',
+                                onPressed: () => setState(
+                                  () => _obscurePassword = !_obscurePassword,
+                                ),
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  color: BrandConfig.textMuted,
+                                ),
+                              ),
                             ),
                             validator: (value) {
                               if ((value ?? '').trim().length < 8) {
@@ -162,6 +264,17 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                               return null;
                             },
                           ),
+                          if (!_isRegisterMode) ...<Widget>[
+                            const SizedBox(height: 4),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                key: const Key('auth_forgot_password_button'),
+                                onPressed: _showForgotPasswordDialog,
+                                child: const Text('Forgot password?'),
+                              ),
+                            ),
+                          ],
                           if (_statusMessage != null) ...<Widget>[
                             const SizedBox(height: 12),
                             Text(
@@ -172,14 +285,12 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                               ),
                             ),
                           ],
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 22),
                           ElevatedButton(
                             key: const Key('auth_submit_button'),
                             onPressed: _submitForm,
                             child: Text(
-                              _isRegisterMode
-                                  ? 'Continue to Role & City Setup'
-                                  : 'Sign In to Studio',
+                              _isRegisterMode ? 'Continue Setup' : 'Sign In',
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -188,7 +299,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                             onPressed: widget.onBrowseFeedDirectly,
                             icon: const Icon(Icons.auto_awesome_outlined, size: 18),
                             label: const Text(
-                              'Explore CPT & JHB Visual Contracts',
+                              'Browse Nail Portfolios (CPT & JHB)',
                             ),
                           ),
                         ],
@@ -203,6 +314,107 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildRolePicker(TextTheme textTheme) {
+    const roles = <(AbeUacGroupId, String, IconData)>[
+      (
+        AbeUacGroupId.client,
+        'I want to get my nails done',
+        Icons.spa_outlined,
+      ),
+      (
+        AbeUacGroupId.tech,
+        "I'm a nail tech",
+        Icons.brush_outlined,
+      ),
+      (
+        AbeUacGroupId.salonPartner,
+        'I own a nail bar or salon',
+        Icons.storefront_outlined,
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text(
+          'Who are you signing up as?',
+          style: textTheme.labelLarge,
+        ),
+        const SizedBox(height: 8),
+        ...roles.map((entry) {
+          final roleId = entry.$1;
+          final label = entry.$2;
+          final icon = entry.$3;
+          final selected = _selectedRole == roleId;
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Semantics(
+              button: true,
+              selected: selected,
+              child: InkWell(
+                key: Key('auth_role_${roleId.name}'),
+                onTap: () => setState(() => _selectedRole = roleId),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? BrandConfig.blushSoft
+                        : BrandConfig.bgCream,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: selected
+                          ? BrandConfig.rosePrimary
+                          : BrandConfig.borderWarm,
+                      width: selected ? 1.6 : 1.0,
+                    ),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      Icon(
+                        icon,
+                        size: 18,
+                        color: selected
+                            ? BrandConfig.roseDark
+                            : BrandConfig.espresso,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            fontFamily: BrandConfig.bodyFontFamily,
+                            fontSize: 13,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                            color: BrandConfig.espresso,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        selected
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                        size: 18,
+                        color: selected
+                            ? BrandConfig.roseDark
+                            : BrandConfig.textMuted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ],
     );
   }
 

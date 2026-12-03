@@ -96,8 +96,11 @@ class _AbeAppState extends State<AbeApp> {
   String _activeCityFilter = 'ALL';
   String _userFullName = 'Aqeelah';
   String _userEmail = 'aqeelah@abe.co.za';
+  AbeUacGroupId _pendingOnboardingRole = AbeUacGroupId.client;
   VisualContractItem? _selectedContract;
   BookingPriceQuote? _selectedQuote;
+  String? _selectedSlotLabel;
+  String? _selectedVenueName;
   late List<ActiveBookingSummary> _bookings;
   late ActiveBookingSummary _focusedBooking;
   int _catalogVersion = 0;
@@ -326,11 +329,11 @@ class _AbeAppState extends State<AbeApp> {
         onSelectContract: (contract) {
           setState(() {
             _selectedContract = contract;
+            _selectedSlotLabel = null;
+            _selectedVenueName = null;
             _overlayRoute = _AbeOverlayRoute.visualContractDetail;
           });
         },
-        onOpenTechPortfolioUpload: () =>
-            _openOverlay(_AbeOverlayRoute.techPortfolioUpload),
       ),
       ClientBookingsScreen(
         bookings: _bookings,
@@ -480,12 +483,12 @@ class _AbeAppState extends State<AbeApp> {
           NavigationDestination(
             icon: Icon(Icons.storefront_outlined),
             selectedIcon: Icon(Icons.storefront_rounded),
-            label: 'Empty Chairs',
+            label: 'Salon Diary',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline_rounded),
             selectedIcon: Icon(Icons.person_rounded),
-            label: 'Switch Role',
+            label: 'Profile',
           ),
         ],
       ),
@@ -622,10 +625,12 @@ class _AbeAppState extends State<AbeApp> {
             required String fullName,
             required String email,
             required bool isNewRegistration,
+            required AbeUacGroupId selectedRole,
           }) {
             setState(() {
               _userFullName = fullName;
               _userEmail = email;
+              _pendingOnboardingRole = selectedRole;
               _overlayRoute =
                   isNewRegistration ? _AbeOverlayRoute.onboarding : null;
             });
@@ -636,17 +641,19 @@ class _AbeAppState extends State<AbeApp> {
         return RoleCityOnboardingScreen(
           userFullName: _userFullName,
           userEmail: _userEmail,
+          initialRole: _pendingOnboardingRole,
           onCompleted: ({
             required String selectedCity,
             required AbeUacGroupId selectedRole,
             String? commercialVenueName,
+            List<String> selectedPartnerVenues = const <String>[],
           }) {
             setState(() {
               _activeCityFilter = selectedCity;
               _overlayRoute = null;
               if (selectedRole == AbeUacGroupId.tech) {
                 _activeRole = AbeAppRole.tech;
-                _techTabIndex = 2;
+                _techTabIndex = 0;
               } else if (selectedRole == AbeUacGroupId.salonPartner &&
                   !_isPreviewMode) {
                 _activeRole = AbeAppRole.salonPartner;
@@ -659,13 +666,33 @@ class _AbeAppState extends State<AbeApp> {
           },
         );
       case _AbeOverlayRoute.visualContractDetail:
+        final approvedVenues = activeContract.venueType ==
+                CommercialVenueType.partnerSalon
+            ? <String>[
+                activeContract.venueName,
+                activeContract.city == 'JHB'
+                    ? 'Rosebank Nail Atelier'
+                    : 'Studio Glow (Green Point)',
+              ]
+            : <String>[activeContract.venueName];
         return VisualContractDetailScreen(
           key: ValueKey<String>('detail_${activeContract.id}'),
           contract: activeContract,
+          techSchedule: _techSchedule,
+          approvedVenues: approvedVenues,
           onBack: _closeOverlay,
           onConfirmBooking: (quote) {
             setState(() {
               _selectedQuote = quote;
+              _overlayRoute = _AbeOverlayRoute.checkoutPayment;
+            });
+          },
+          onConfirmBookingWithSlot: (quote, slot, venueName) {
+            setState(() {
+              _selectedQuote = quote;
+              _selectedSlotLabel =
+                  '${TechAvailabilitySchedule.dateKey(slot.startTime)} • ${slot.formattedRange}';
+              _selectedVenueName = venueName;
               _overlayRoute = _AbeOverlayRoute.checkoutPayment;
             });
           },
@@ -702,18 +729,25 @@ class _AbeAppState extends State<AbeApp> {
               bookingId: receipt.bookingId,
               requesterId: 'client_demo_01',
             );
+            final isPartner =
+                activeContract.venueType == CommercialVenueType.partnerSalon;
             final newSummary = ActiveBookingSummary(
               bookingId: receipt.bookingId,
               lookTitle: activeContract.title,
               techId: activeContract.techId,
               techName: activeContract.techDisplayName,
               clientName: _userFullName,
-              venueName: activeContract.venueName,
+              venueName: _selectedVenueName ?? activeContract.venueName,
               city: activeContract.city,
               totalPriceZar: quote.totalPayableZar,
               durationMinutes: quote.totalDurationMinutes,
               clientStartPin: pinRecord.pinCode,
-              scheduledLabel: 'Upcoming Studio Slot',
+              scheduledLabel: _selectedSlotLabel ?? 'Upcoming Studio Slot',
+              isPartnerChair: isPartner,
+              chairFeeZar: isPartner ? 70 : 0,
+              salonHouseNote: isPartner
+                  ? 'Check in at reception; free parking behind the building.'
+                  : null,
             );
             setState(() {
               _bookingCounter++;
@@ -741,6 +775,8 @@ class _AbeAppState extends State<AbeApp> {
       case _AbeOverlayRoute.techCalendarSetup:
         return TechCalendarSetupScreen(
           initialSchedule: _techSchedule,
+          initialCity: _activeCityFilter == 'JHB' ? 'JHB' : 'CPT',
+          onCityChanged: (city) => setState(() => _activeCityFilter = city),
           onSave: (updated) {
             setState(() {
               _techSchedule = updated;

@@ -86,7 +86,9 @@ class _TechEarningsScreenState extends State<TechEarningsScreen> {
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
           children: <Widget>[
             _buildSummaryCard(textTheme, acct),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            _buildPayoutSplitInfoCard(textTheme),
+            const SizedBox(height: 14),
             _buildStoreAllowanceCard(textTheme, acct),
             if (_statusMessage != null) ...<Widget>[
               const SizedBox(height: 14),
@@ -257,6 +259,35 @@ class _TechEarningsScreenState extends State<TechEarningsScreen> {
               style: textTheme.bodySmall,
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPayoutSplitInfoCard(TextTheme textTheme) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: BrandConfig.blushSoft,
+        borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+        border: Border.all(color: BrandConfig.borderWarm),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            'How Your Payout Splits',
+            style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Own Verified Studio: You keep 85% (15% ABE platform fee).\n'
+            'Empty Chair Partner Salon: Client Total minus 15% ABE fee minus the salon\'s flat chair fee (bring your own kit).',
+            style: textTheme.bodySmall?.copyWith(
+              color: BrandConfig.espresso,
+              height: 1.4,
+            ),
+          ),
         ],
       ),
     );

@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
 import '../../../auth/domain/models/tech_profile.dart';
+import '../../../calendar/domain/models/calendar_models.dart';
+import '../../../calendar/presentation/widgets/client_slot_picker_sheet.dart';
 import '../../../portfolio/domain/models/visual_contract_item.dart';
 import '../../domain/models/booking_modifier.dart';
 import '../../domain/services/booking_calculator_service.dart';
 
-/// Visual Contract Detail & Dynamic Modifier Booking Screen.
+/// Look Detail & Dynamic Modifier Booking Screen.
 ///
 /// Displays the selected [VisualContractItem], verified commercial salon details,
 /// tactile modifier toggles and per-nail steppers (*Soak-Off / Removal*,
@@ -19,14 +21,24 @@ class VisualContractDetailScreen extends StatefulWidget {
     required this.contract,
     this.calculatorService = const BookingCalculatorService(),
     this.customModifiers,
+    this.techSchedule,
+    this.approvedVenues = const <String>[],
     this.onConfirmBooking,
+    this.onConfirmBookingWithSlot,
     this.onBack,
   });
 
   final VisualContractItem contract;
   final BookingCalculatorService calculatorService;
   final List<BookingModifier>? customModifiers;
+  final TechAvailabilitySchedule? techSchedule;
+  final List<String> approvedVenues;
   final void Function(BookingPriceQuote quote)? onConfirmBooking;
+  final void Function(
+    BookingPriceQuote quote,
+    AppointmentSlot slot,
+    String venueName,
+  )? onConfirmBookingWithSlot;
   final VoidCallback? onBack;
 
   @override
@@ -99,6 +111,30 @@ class _VisualContractDetailScreenState
   }
 
   void _handleConfirmTap(BookingPriceQuote quote) {
+    if (widget.techSchedule != null && widget.onConfirmBookingWithSlot != null) {
+      final venues = widget.approvedVenues.isNotEmpty
+          ? widget.approvedVenues
+          : <String>[widget.contract.venueName];
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (sheetContext) {
+          return ClientSlotPickerSheet(
+            schedule: widget.techSchedule!,
+            totalServiceDurationMinutes: quote.totalDurationMinutes,
+            availableVenues: venues,
+            onSlotConfirmed: (_) {},
+            onSlotAndVenueConfirmed: (slot, venueName) {
+              Navigator.of(sheetContext).pop();
+              widget.onConfirmBookingWithSlot!(quote, slot, venueName);
+            },
+          );
+        },
+      );
+      return;
+    }
+
     if (widget.onConfirmBooking != null) {
       widget.onConfirmBooking!(quote);
       return;
@@ -252,7 +288,7 @@ class _VisualContractDetailScreenState
                 onPressed: widget.onBack,
               )
             : null,
-        title: const Text('Visual Contract Booking'),
+        title: const Text('Book This Look'),
       ),
       body: SafeArea(
         bottom: false,
@@ -490,6 +526,16 @@ class _VisualContractDetailScreenState
                     color: BrandConfig.espresso,
                   ),
                 ),
+                if (widget.approvedVenues.length > 1) ...<Widget>[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Also works at: ${widget.approvedVenues.skip(1).join(' • ')}',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: BrandConfig.roseDark,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 4),
                 Text(
                   BrandConfig.venueSafetyStatement,
@@ -982,7 +1028,11 @@ class _VisualContractDetailScreenState
               ElevatedButton(
                 key: const Key('booking_confirm_button'),
                 onPressed: () => _handleConfirmTap(quote),
-                child: const Text('Confirm Visual Contract'),
+                child: Text(
+                  widget.techSchedule != null
+                      ? 'Pick Time & Venue'
+                      : 'Book This Look',
+                ),
               ),
             ],
           ),

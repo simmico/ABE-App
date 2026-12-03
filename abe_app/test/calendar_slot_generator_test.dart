@@ -175,6 +175,8 @@ void main() {
         ),
       );
 
+      await tester.drag(find.byType(ListView), const Offset(0, -350));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey<String>('day_switch_1')));
       await tester.pumpAndSettle();
 

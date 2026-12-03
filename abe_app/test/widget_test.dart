@@ -10,9 +10,11 @@ void main() {
       await tester.pumpWidget(const AbeApp(previewMode: false));
 
       expect(find.text("Aqeelah's Beauty Empire"), findsOneWidget);
-      expect(find.text('Visual Contract Discovery'), findsOneWidget);
+      expect(find.text('Explore Nail Portfolios'), findsOneWidget);
       expect(find.text('Cape Town (CPT)'), findsOneWidget);
       expect(find.text('Johannesburg (JHB)'), findsOneWidget);
+      // Clients must never see the Nail Tech Upload Set button.
+      expect(find.byKey(const Key('feed_open_tech_upload_button')), findsNothing);
 
       // Filter by Cape Town (CPT) and scroll first card into view
       await tester.tap(find.byKey(const Key('filter_city_CPT')));
@@ -31,30 +33,20 @@ void main() {
         findsOneWidget,
       );
 
-      // Tap first Visual Contract card -> navigates to VisualContractDetailScreen
+      // Tap first portfolio card -> navigates to VisualContractDetailScreen
       await tester.ensureVisible(firstCardFinder);
       await tester.pumpAndSettle();
       await tester.tap(firstCardFinder);
       await tester.pumpAndSettle();
 
-      expect(find.text('Visual Contract Booking'), findsOneWidget);
+      expect(find.text('Book This Look'), findsOneWidget);
       expect(find.text('Optional Studio Add-Ons'), findsOneWidget);
 
       // Tap back to return to DiscoveryFeedScreen
       await tester.tap(find.byKey(const Key('booking_detail_back_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Visual Contract Discovery'), findsOneWidget);
-
-      // Tap Upload Set to open TechPortfolioUploadScreen
-      await tester.tap(find.byKey(const Key('feed_open_tech_upload_button')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Publish a Visual Contract Set'), findsOneWidget);
-
-      // Return to DiscoveryFeedScreen and open Account & City
-      await tester.tap(find.byKey(const Key('portfolio_upload_back_button')));
-      await tester.pumpAndSettle();
+      expect(find.text('Explore Nail Portfolios'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('feed_switch_role_button')));
       await tester.pumpAndSettle();
@@ -141,6 +133,12 @@ void main() {
 
       expect(find.byKey(const Key('founder_preview_banner')), findsOneWidget);
       expect(find.byKey(const Key('role_switch_client')), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('role_switch_tech')),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('role_switch_tech')), findsOneWidget);
       expect(find.byKey(const Key('role_switch_salonPartner')), findsNothing);
       expect(find.byKey(const Key('role_switch_admin')), findsNothing);

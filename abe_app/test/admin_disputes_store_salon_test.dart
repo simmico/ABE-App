@@ -245,13 +245,30 @@ void main() {
           home: SalonPartnerPortalScreen(portalService: salonService),
         ),
       );
+      expect(find.text('Free Live Chair Diary'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('salon_guaranteed_revenue_value')),
+        220,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('R900'), findsOneWidget); // (4*120) + (3*140)
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('salon_name_input')),
+        220,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('salon_name_input')),
         'The Velvet Nail Bar',
       );
       final publishBtn = find.byKey(const Key('salon_publish_chair_button'));
-      await tester.ensureVisible(publishBtn);
+      await tester.scrollUntilVisible(
+        publishBtn,
+        220,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(publishBtn);
       await tester.pumpAndSettle();

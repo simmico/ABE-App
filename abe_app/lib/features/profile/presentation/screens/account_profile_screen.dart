@@ -4,9 +4,9 @@ import '../../../../core/config/brand_config.dart';
 
 /// Top-level workspace roles supported by the ABE application shell.
 enum AbeAppRole {
-  client('Client', 'Browse looks, book verified studios, and manage wallet'),
-  tech('Nail Tech Studio', 'Manage bookings, PIN locks, portfolio, and payouts'),
-  salonPartner('Partner Salon', 'List Empty Chair off-peak slots and track revenue'),
+  client('Client', 'Browse nail portfolios, book verified salons, and manage wallet'),
+  tech('Nail Tech Studio', 'Manage bookings, PIN locks, portfolio, venues, and payouts'),
+  salonPartner('Partner Salon', 'Free live chair diary, staff logins, and Empty Chair revenue'),
   admin('Operations & Admin', '3-photo disputes, warehouse fulfilment, and UAC');
 
   const AbeAppRole(this.label, this.subtitle);
@@ -154,12 +154,12 @@ class AccountProfileScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 22),
-            Text('Switch App View', style: textTheme.titleLarge),
+            Text('Switch App View (Preview)', style: textTheme.titleLarge),
             const SizedBox(height: 6),
             Text(
               previewMode
-                  ? 'Test both sides of the marketplace directly on your phone.'
-                  : 'Switch between Client, Nail Tech, Partner Salon, and Admin portals.',
+                  ? 'Test both sides of the marketplace on your phone. In production, each login only sees its own role.'
+                  : 'Preview each account type below. In production, each login is locked to its own role screens.',
               style: textTheme.bodySmall?.copyWith(color: BrandConfig.textMuted),
             ),
             const SizedBox(height: 12),

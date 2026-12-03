@@ -22,6 +22,24 @@ class SalonPartnerPortalScreen extends StatefulWidget {
       _SalonPartnerPortalScreenState();
 }
 
+class _SalonChairEntry {
+  _SalonChairEntry({
+    required this.id,
+    required this.chairLabel,
+    required this.timeLabel,
+    required this.statusLabel,
+    required this.isBlocked,
+    this.isAbeBooking = false,
+  });
+
+  final String id;
+  final String chairLabel;
+  final String timeLabel;
+  String statusLabel;
+  bool isBlocked;
+  final bool isAbeBooking;
+}
+
 class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
   late String _cityFilter;
   final TextEditingController _salonNameController = TextEditingController();
@@ -29,10 +47,45 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
     text: '88 Main Road, Sea Point, Cape Town',
   );
   final TextEditingController _windowController =
-      TextEditingController(text: 'Wed & Thu • 10:00 to 14:00');
+      TextEditingController(text: 'Tue & Wed • 09:00 to 14:00');
   final TextEditingController _feeController =
-      TextEditingController(text: '130');
+      TextEditingController(text: '70');
+  final TextEditingController _houseNoteController = TextEditingController(
+    text: 'Check in at reception; free parking behind the building.',
+  );
+
   String _publishCity = 'CPT';
+  String _minimumTechTier = 'All Verified (Rising+)';
+  final Set<String> _restrictedTechs = <String>{};
+  final List<String> _staffLogins = <String>[
+    'Salon Owner (owner@blushnailbar.co.za) • Full Access & Payouts',
+    'Reception Desk (desk@blushnailbar.co.za) • Calendar & Walk-Ins Only',
+  ];
+  final List<_SalonChairEntry> _chairDiary = <_SalonChairEntry>[
+    _SalonChairEntry(
+      id: 'chair_1',
+      chairLabel: 'Chair 1',
+      timeLabel: 'Today 10:00',
+      statusLabel: 'Private Walk-In (Michelle)',
+      isBlocked: true,
+    ),
+    _SalonChairEntry(
+      id: 'chair_2',
+      chairLabel: 'Chair 2',
+      timeLabel: 'Today 11:00',
+      statusLabel: 'ABE Booking • Nadia Jacobs (R70 flat fee)',
+      isBlocked: true,
+      isAbeBooking: true,
+    ),
+    _SalonChairEntry(
+      id: 'chair_3',
+      chairLabel: 'Chair 3',
+      timeLabel: 'Today 12:30',
+      statusLabel: 'Open for ABE Techs (R70 flat fee)',
+      isBlocked: false,
+    ),
+  ];
+
   String? _statusMessage;
   bool _isError = false;
 
@@ -49,7 +102,166 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
     _addressController.dispose();
     _windowController.dispose();
     _feeController.dispose();
+    _houseNoteController.dispose();
     super.dispose();
+  }
+
+  Future<void> _showAddWalkInDialog() async {
+    final clientController = TextEditingController();
+    final timeController = TextEditingController(text: 'Today 14:00');
+    String selectedChair = 'Chair 3';
+
+    final added = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              backgroundColor: BrandConfig.surfaceCard,
+              title: const Text('Log Walk-In / Private Client'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const Text(
+                    'Free private diary. Logging a walk-in locks this chair immediately so ABE cannot double-book it.',
+                    style: TextStyle(fontSize: 12, color: BrandConfig.textMuted),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('salon_walkin_client_input'),
+                    controller: clientController,
+                    decoration: const InputDecoration(
+                      labelText: 'Client Name',
+                      hintText: 'e.g. Sarah M.',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: timeController,
+                    decoration: const InputDecoration(
+                      labelText: 'Time Slot',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    children: <String>['Chair 1', 'Chair 2', 'Chair 3']
+                        .map(
+                          (chair) => ChoiceChip(
+                            label: Text(chair),
+                            selected: selectedChair == chair,
+                            onSelected: (_) =>
+                                setDialogState(() => selectedChair = chair),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  key: const Key('salon_walkin_save_button'),
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: const Text('Lock Chair'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (added == true && mounted) {
+      final cleanClient = InputSanitiser.sanitiseText(
+        clientController.text,
+        maxLength: 60,
+      );
+      setState(() {
+        _chairDiary.insert(
+          0,
+          _SalonChairEntry(
+            id: 'walkin_${DateTime.now().millisecondsSinceEpoch}',
+            chairLabel: selectedChair,
+            timeLabel: timeController.text.trim().isEmpty
+                ? 'Today 14:00'
+                : timeController.text.trim(),
+            statusLabel:
+                'Private Walk-In (${cleanClient.isEmpty ? 'Walk-In Guest' : cleanClient})',
+            isBlocked: true,
+          ),
+        );
+        _isError = false;
+        _statusMessage =
+            '$selectedChair locked for private walk-in. Synced across all staff logins.';
+      });
+    }
+
+    clientController.dispose();
+    timeController.dispose();
+  }
+
+  Future<void> _showInviteStaffDialog() async {
+    final emailController = TextEditingController();
+    final invited = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: BrandConfig.surfaceCard,
+          title: const Text('Invite Staff Calendar Login'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Text(
+                'Staff log in with their own account to view and manage the live chair diary without seeing salon payouts or bank details.',
+                style: TextStyle(fontSize: 12, color: BrandConfig.textMuted),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: emailController,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Staff Email',
+                  hintText: 'reception@yoursalon.co.za',
+                ),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final clean = InputSanitiser.sanitiseText(
+                  emailController.text,
+                  maxLength: 120,
+                );
+                if (clean.contains('@')) {
+                  Navigator.of(dialogContext).pop(clean);
+                }
+              },
+              child: const Text('Send Invite'),
+            ),
+          ],
+        );
+      },
+    );
+
+    emailController.dispose();
+
+    if (invited != null && mounted) {
+      setState(() {
+        _staffLogins.add('$invited • Calendar & Walk-Ins Only');
+        _isError = false;
+        _statusMessage =
+            'Invited $invited to your synced salon chair calendar.';
+      });
+    }
   }
 
   void _handlePublishChair() {
@@ -114,12 +326,14 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
                 onPressed: widget.onBack,
               )
             : null,
-        title: const Text('Empty Chair Salon Portal'),
+        title: const Text('Salon Diary & Empty Chairs'),
       ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
           children: <Widget>[
+            _buildFreeSyncedChairDiaryCard(textTheme),
+            const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
@@ -351,8 +565,214 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
                   ],
                 ),
               ),
+            const SizedBox(height: 18),
+            _buildHouseRulesAndStaffCard(textTheme),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildFreeSyncedChairDiaryCard(TextTheme textTheme) {
+    return Container(
+      key: const Key('salon_live_chair_diary_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: BrandConfig.surfaceCard,
+        borderRadius: BorderRadius.circular(BrandConfig.largeCardRadius),
+        border: Border.all(color: BrandConfig.borderWarm),
+        boxShadow: BrandConfig.softCardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Free Live Chair Diary',
+                      style: textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Log your own walk-ins for free or tap Block Chair to prevent double-bookings.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: BrandConfig.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                key: const Key('salon_add_walkin_button'),
+                onPressed: _showAddWalkInDialog,
+                icon: const Icon(Icons.add_rounded, size: 16),
+                label: const Text('Walk-In'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (final entry in _chairDiary)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: entry.isBlocked
+                    ? BrandConfig.bgCream
+                    : BrandConfig.sageSoft,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: BrandConfig.borderWarm),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          '${entry.chairLabel} • ${entry.timeLabel}',
+                          style: textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          entry.statusLabel,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: BrandConfig.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!entry.isAbeBooking)
+                    TextButton(
+                      key: Key('salon_block_toggle_${entry.id}'),
+                      onPressed: () {
+                        setState(() {
+                          entry.isBlocked = !entry.isBlocked;
+                          entry.statusLabel = entry.isBlocked
+                              ? 'Blocked by Salon (Hidden from ABE)'
+                              : 'Open for ABE Techs (R70 flat fee)';
+                        });
+                      },
+                      child: Text(
+                        entry.isBlocked ? 'Open Chair' : 'Block Chair',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHouseRulesAndStaffCard(TextTheme textTheme) {
+    const recentExternalTechs = <String>[
+      'Nadia Jacobs (Certified Pro)',
+      'Amina Abrahams (Verified Tech)',
+    ];
+
+    return Container(
+      key: const Key('salon_house_rules_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: BrandConfig.surfaceCard,
+        borderRadius: BorderRadius.circular(BrandConfig.largeCardRadius),
+        border: Border.all(color: BrandConfig.borderWarm),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text('House Rules & Synced Staff Logins', style: textTheme.titleLarge),
+          const SizedBox(height: 8),
+          Text(
+            'Minimum ABE Tech Tier Allowed',
+            style: textTheme.labelLarge,
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <String>[
+              'All Verified (Rising+)',
+              'Verified & Certified Pro Only',
+            ].map((tier) {
+              return ChoiceChip(
+                label: Text(tier),
+                selected: _minimumTechTier == tier,
+                onSelected: (_) => setState(() => _minimumTechTier = tier),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _houseNoteController,
+            decoration: const InputDecoration(
+              labelText: 'Salon House Note (Shown to Visiting Techs)',
+              hintText: 'Parking, reception check-in, Wi-Fi note...',
+            ),
+          ),
+          const Divider(height: 24, color: BrandConfig.borderWarm),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Text('Synced Staff Accounts', style: textTheme.labelLarge),
+              TextButton.icon(
+                key: const Key('salon_invite_staff_button'),
+                onPressed: _showInviteStaffDialog,
+                icon: const Icon(Icons.person_add_alt_1_outlined, size: 16),
+                label: const Text('Invite Staff'),
+              ),
+            ],
+          ),
+          for (final staff in _staffLogins)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                '• $staff',
+                style: textTheme.bodySmall?.copyWith(color: BrandConfig.espresso),
+              ),
+            ),
+          const Divider(height: 24, color: BrandConfig.borderWarm),
+          Text('Visiting Tech Access (1-Tap Restrict)', style: textTheme.labelLarge),
+          const SizedBox(height: 6),
+          for (final tech in recentExternalTechs)
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    tech,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: _restrictedTechs.contains(tech)
+                          ? BrandConfig.errorTerracotta
+                          : BrandConfig.espresso,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      if (_restrictedTechs.contains(tech)) {
+                        _restrictedTechs.remove(tech);
+                      } else {
+                        _restrictedTechs.add(tech);
+                      }
+                    });
+                  },
+                  child: Text(
+                    _restrictedTechs.contains(tech) ? 'Allow Again' : 'Restrict',
+                  ),
+                ),
+              ],
+            ),
+        ],
       ),
     );
   }

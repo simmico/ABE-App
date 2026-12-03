@@ -31,6 +31,9 @@ class ActiveBookingSummary {
     required this.scheduledLabel,
     this.stage = BookingLifecycleStage.confirmed,
     this.statusNote,
+    this.isPartnerChair = false,
+    this.chairFeeZar = 0,
+    this.salonHouseNote,
   });
 
   final String bookingId;
@@ -46,6 +49,9 @@ class ActiveBookingSummary {
   final String scheduledLabel;
   final BookingLifecycleStage stage;
   final String? statusNote;
+  final bool isPartnerChair;
+  final int chairFeeZar;
+  final String? salonHouseNote;
 
   ActiveBookingSummary copyWith({
     BookingLifecycleStage? stage,
@@ -65,6 +71,9 @@ class ActiveBookingSummary {
       scheduledLabel: scheduledLabel,
       stage: stage ?? this.stage,
       statusNote: statusNote ?? this.statusNote,
+      isPartnerChair: isPartnerChair,
+      chairFeeZar: chairFeeZar,
+      salonHouseNote: salonHouseNote,
     );
   }
 }
@@ -361,15 +370,29 @@ class _BookingCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            Row(
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
               children: <Widget>[
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: Key('client_late_cancel_${booking.bookingId}'),
-                    onPressed: onClientLateCancel,
-                    icon: const Icon(Icons.cancel_outlined, size: 18),
-                    label: const Text('Late Cancel (75/25 Split)'),
-                  ),
+                OutlinedButton.icon(
+                  key: Key('client_directions_${booking.bookingId}'),
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Opening directions to ${booking.venueName} (${booking.city}) in Maps.',
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.directions_outlined, size: 18),
+                  label: const Text('Get Directions'),
+                ),
+                OutlinedButton.icon(
+                  key: Key('client_late_cancel_${booking.bookingId}'),
+                  onPressed: onClientLateCancel,
+                  icon: const Icon(Icons.cancel_outlined, size: 18),
+                  label: const Text('Late Cancel (75/25 Split)'),
                 ),
               ],
             ),
