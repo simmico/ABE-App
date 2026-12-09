@@ -186,16 +186,18 @@ class _AbeAppState extends State<AbeApp> {
         await FirebaseBackendService.instance.loadUserProfile(user.uid);
     if (!mounted || profile == null) return;
     setState(() {
-      final name = (profile['fullName'] as String?)?.trim();
+      final name = ((profile['name'] ?? profile['fullName']) as String?)?.trim();
       final email = (profile['email'] as String?)?.trim();
       final city = (profile['city'] as String?)?.trim();
-      final roleCode = (profile['roleCode'] as String?)?.trim();
+      final roleCode =
+          ((profile['uacGroupId'] ?? profile['roleCode']) as String?)?.trim();
       if (name != null && name.isNotEmpty) _userFullName = name;
       if (email != null && email.isNotEmpty) _userEmail = email;
       if (city == 'CPT' || city == 'JHB') _activeCityFilter = city!;
       if (roleCode == 'tech') {
         _activeRole = AbeAppRole.tech;
-      } else if (roleCode == 'salonPartner' && !_isPreviewMode) {
+      } else if ((roleCode == 'salon_partner' || roleCode == 'salonPartner') &&
+          !_isPreviewMode) {
         _activeRole = AbeAppRole.salonPartner;
       } else if (roleCode == 'client') {
         _activeRole = AbeAppRole.client;

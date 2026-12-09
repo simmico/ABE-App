@@ -28,11 +28,12 @@
 
 ### Milestone A: Core Firebase Backend (Free Spark Plan, R0)
 - [x] **A1. Firebase Auth & SDK Setup:** Enabled Email/Password Auth on `abe-beauty-sa-6cc5a`, generated `abe_app/lib/firebase_options.dart` and `abe_app/android/app/google-services.json`, wired `FirebaseBackendService` into `main.dart` and `WelcomeAuthScreen`.
-- [ ] **A2. Provision Cloud Firestore & Deploy Security Rules:**
-  - Rio enables **Firestore Database** in Firebase Console (`Standard edition`, region **`africa-south1` (Johannesburg)**, **Production mode**).
-  - Deploy existing `firestore.rules` and `firestore.indexes.json` via `npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes --project abe-beauty-sa-6cc5a`.
+- [x] **A2. Provision Cloud Firestore & Deploy Security Rules:**
+  - Created `(default)` Cloud Firestore database in **`africa-south1` (Johannesburg)** on `abe-beauty-sa-6cc5a`.
+  - Deployed `firestore.rules` and `firestore.indexes.json` successfully.
+  - Aligned `FirebaseBackendService` `users/{uid}` and `visual_contract_items/{id}` payloads with strict `firestore.rules` schema.
 - [ ] **A3. Live Firestore Read/Write Hydration:**
-  - Load published nail looks (`visual_contracts`), commercial studios/partner salons (`venues`), and user bookings (`bookings`) from Firestore on login/startup, with a toggleable fallback to demo seed data until real artists are onboarded.
+  - Load published nail looks (`visual_contract_items`), commercial studios/partner salons (`commercial_venues`), and user bookings (`bookings`) from Firestore on login/startup, with a toggleable fallback to demo seed data until real artists are onboarded.
 - [ ] **A4. POPIA Legal Placeholders & Real Account Deletion:**
   - Add placeholder **POPIA Privacy Policy** and **Terms of Service** screens/pages (marked clearly as draft placeholders pending Rio's lawyer review) linked from Auth and Profile.
   - Wire the **Delete Account** button in `AccountProfileScreen` -> Personal Details to actually delete the user's `users/{uid}` doc and Firebase Auth account (with re-auth prompt if required by Firebase).
@@ -77,4 +78,4 @@
 ---
 
 ## 3. Recommended Opening Prompt for Your New Chat
-> Read `AGENTS.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `feat/firebase-backend` (project `abe-beauty-sa-6cc5a`). Let's pick up at **Milestone A2** in `PHASE_3_LAUNCH_PLAN.md`.
+> Read `AGENTS.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `feat/firebase-backend` (project `abe-beauty-sa-6cc5a`). Milestones A1 and A2 (Auth + Cloud Firestore in `africa-south1` + security rules & indexes) are live. Let's pick up at **Milestone A3** in `PHASE_3_LAUNCH_PLAN.md`.

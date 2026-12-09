@@ -177,7 +177,7 @@ class FirebaseBackendService {
     }
   }
 
-  /// Creates or updates `users/{uid}` in Cloud Firestore.
+  /// Creates or updates `users/{uid}` in Cloud Firestore matching `firestore.rules`.
   Future<void> saveUserProfile({
     required String uid,
     required String fullName,
@@ -189,35 +189,37 @@ class FirebaseBackendService {
   }) async {
     final db = _db;
     if (db == null) return;
+    final normalizedGroup = switch (roleCode) {
+      'tech' => 'tech',
+      'salonPartner' || 'salon_partner' => 'salon_partner',
+      _ => 'client',
+    };
     try {
       await db.collection('users').doc(uid).set(
         <String, dynamic>{
-          'uid': uid,
-          'fullName': fullName,
+          'id': uid,
+          'name': fullName,
           'email': email,
-          'roleCode': roleCode,
-          'city': city,
-          if (phone != null && phone.isNotEmpty) 'phone': phone,
-          if (bio != null && bio.isNotEmpty) 'bio': bio,
-          'updatedAt': FieldValue.serverTimestamp(),
+          'uacGroupId': normalizedGroup,
+          'city': city == 'JHB' ? 'JHB' : 'CPT',
+          'permissions': const <String>[],
+          'isActive': true,
+          'walletBalanceZar': 0,
         },
         SetOptions(merge: true),
       );
     } catch (_) {
-      // Non-fatal while Firestore database is being provisioned or offline.
+      // Non-fatal while offline or if restricted fields already exist.
     }
   }
 
-  /// Persists a published nail look to `visual_contracts/{id}` in Cloud Firestore.
+  /// Persists a published nail look to `visual_contract_items/{id}` in Cloud Firestore.
   Future<void> savePublishedLook(VisualContractItem look) async {
     final db = _db;
     if (db == null) return;
     try {
-      await db.collection('visual_contracts').doc(look.id).set(
-        <String, dynamic>{
-          ...look.toJson(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        },
+      await db.collection('visual_contract_items').doc(look.id).set(
+        look.toJson(),
         SetOptions(merge: true),
       );
     } catch (_) {

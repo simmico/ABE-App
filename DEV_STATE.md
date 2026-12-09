@@ -10,7 +10,7 @@
 - **Completed Foundation & UI Polish:**
   - Phase 1 Foundation (`Item 1` through `Item 18`, `18 / 18` completed on `dev`)
   - Phase 2 Page-by-Page UI Polish (`Page 1` through `Page 15`, merged into `dev`, archived in [PHASE_2_UI_POLISH_PLAN.md](PHASE_2_UI_POLISH_PLAN.md))
-  - Phase 3 Milestone A1 (Firebase Auth + SDK config + `FirebaseBackendService` wired on `feat/firebase-backend` at `37033ac`, `0` analyzer issues, `143/143` tests passing)
+  - Phase 3 Milestones A1 & A2 (Firebase Auth + Cloud Firestore `(default)` in `africa-south1` + `firestore.rules` & `firestore.indexes.json` deployed on `abe-beauty-sa-6cc5a`, `FirebaseBackendService` aligned to strict rules schema)
 
 ---
 
