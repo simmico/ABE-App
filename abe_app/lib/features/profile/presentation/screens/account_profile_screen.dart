@@ -32,6 +32,8 @@ class AccountProfileScreen extends StatefulWidget {
     required this.onOpenAuth,
     this.onUpdateProfile,
     this.onAccountDeleted,
+    this.initialBookingRemindersEnabled = true,
+    this.onBookingRemindersChanged,
     this.appBarActions,
   });
 
@@ -45,6 +47,8 @@ class AccountProfileScreen extends StatefulWidget {
   final VoidCallback onOpenAuth;
   final void Function(String fullName, String email)? onUpdateProfile;
   final VoidCallback? onAccountDeleted;
+  final bool initialBookingRemindersEnabled;
+  final ValueChanged<bool>? onBookingRemindersChanged;
   final List<Widget>? appBarActions;
 
   @override
@@ -66,7 +70,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
     ],
   };
 
-  bool _bookingRemindersEnabled = true;
+  late bool _bookingRemindersEnabled;
   bool _autoDetectCity = false;
   String _phoneNumber = '+27 82 456 7890';
   String _bio = '';
@@ -94,10 +98,20 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _bookingRemindersEnabled = widget.initialBookingRemindersEnabled;
+  }
+
+  @override
   void didUpdateWidget(covariant AccountProfileScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.activeCityFilter != widget.activeCityFilter) {
       _syncPreferredSalonsToCity(_effectiveCity);
+    }
+    if (oldWidget.initialBookingRemindersEnabled !=
+        widget.initialBookingRemindersEnabled) {
+      _bookingRemindersEnabled = widget.initialBookingRemindersEnabled;
     }
   }
 
@@ -737,8 +751,10 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                         ),
                       ),
                       value: _bookingRemindersEnabled,
-                      onChanged: (value) =>
-                          setState(() => _bookingRemindersEnabled = value),
+                      onChanged: (value) {
+                        setState(() => _bookingRemindersEnabled = value);
+                        widget.onBookingRemindersChanged?.call(value);
+                      },
                     ),
                     const Divider(height: 1, color: BrandConfig.borderWarm),
                     _ProfileMenuTile(

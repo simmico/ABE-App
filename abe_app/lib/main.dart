@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/config/brand_config.dart';
 import 'core/services/firebase_backend_service.dart';
+import 'core/services/push_notification_service.dart';
 import 'core/theme/abe_theme.dart';
 import 'core/uac/uac_permission_matrix.dart';
 import 'features/admin/domain/services/admin_command_service.dart';
@@ -114,6 +115,7 @@ class _AbeAppState extends State<AbeApp> {
   List<ActiveBookingSummary> _liveBookings = const <ActiveBookingSummary>[];
   bool _useDemoFallback = true;
   bool _hasAutoDetectedCity = false;
+  bool _bookingRemindersEnabled = true;
   int _catalogVersion = 0;
   int _bookingCounter = 2;
   int _techCancellationsLast90Days = 0;
@@ -226,9 +228,11 @@ class _AbeAppState extends State<AbeApp> {
         final city = (profile['city'] as String?)?.trim();
         final roleCode =
             ((profile['uacGroupId'] ?? profile['roleCode']) as String?)?.trim();
+        final reminders = profile['bookingRemindersEnabled'];
         if (name != null && name.isNotEmpty) _userFullName = name;
         if (email != null && email.isNotEmpty) _userEmail = email;
         if (city == 'CPT' || city == 'JHB') _activeCityFilter = city!;
+        if (reminders is bool) _bookingRemindersEnabled = reminders;
         if (roleCode == 'tech') {
           _activeRole = AbeAppRole.tech;
         } else if ((roleCode == 'salon_partner' ||
@@ -244,6 +248,11 @@ class _AbeAppState extends State<AbeApp> {
       _liveBookings = liveBookings;
       _applyHydratedData();
     });
+
+    PushNotificationService.instance.syncTokenForUser(
+      uid: user.uid,
+      bookingRemindersEnabled: _bookingRemindersEnabled,
+    );
   }
 
   void _applyHydratedData() {
@@ -826,8 +835,22 @@ class _AbeAppState extends State<AbeApp> {
       previewMode: _isPreviewMode,
       onCityChanged: (city) => setState(() => _activeCityFilter = city),
       onRoleSelected: _switchRole,
+      initialBookingRemindersEnabled: _bookingRemindersEnabled,
+      onBookingRemindersChanged: (enabled) {
+        setState(() => _bookingRemindersEnabled = enabled);
+        final uid = FirebaseBackendService.instance.currentUser?.uid;
+        if (uid != null) {
+          PushNotificationService.instance.syncTokenForUser(
+            uid: uid,
+            bookingRemindersEnabled: enabled,
+          );
+        }
+      },
       onOpenAuth: () {
-        FirebaseBackendService.instance.signOut();
+        final uid = FirebaseBackendService.instance.currentUser?.uid;
+        PushNotificationService.instance
+            .clearTokenForUser(uid)
+            .whenComplete(() => FirebaseBackendService.instance.signOut());
         setState(() {
           _liveBookings = const <ActiveBookingSummary>[];
           _applyHydratedData();

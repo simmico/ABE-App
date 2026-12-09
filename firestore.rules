@@ -18,6 +18,8 @@ rules_version = '2';
 //   - permissions: list of strings (required, max 20 items, granular UAC overrides)
 //   - isActive: bool (required, instant revocation switch)
 //   - walletBalanceZar: number (required, 0..1000000, read-only for self, closed-loop)
+//   - fcmToken: string (optional, clean text, 0..512 chars, Firebase Cloud Messaging device token)
+//   - bookingRemindersEnabled: bool (optional, opt-in toggle for push booking reminders)
 //
 // Collection: uac_groups/{groupId}
 // Fields:
@@ -564,7 +566,10 @@ service cloud.firestore {
 
     function isValidUser(data, userId) {
       return hasRequiredFields(['id', 'name', 'email', 'uacGroupId', 'city', 'permissions', 'isActive', 'walletBalanceZar']) &&
-        hasOnlyAllowedFields(['id', 'name', 'email', 'uacGroupId', 'city', 'permissions', 'isActive', 'walletBalanceZar']) &&
+        hasOnlyAllowedFields([
+          'id', 'name', 'email', 'uacGroupId', 'city', 'permissions',
+          'isActive', 'walletBalanceZar', 'fcmToken', 'bookingRemindersEnabled'
+        ]) &&
         data.id == userId &&
         validString(data.id, 1, 128) &&
         validCleanString(data.name, 1, 120) &&
@@ -577,7 +582,9 @@ service cloud.firestore {
         data.isActive is bool &&
         data.walletBalanceZar is number &&
         data.walletBalanceZar >= 0 &&
-        data.walletBalanceZar <= 1000000;
+        data.walletBalanceZar <= 1000000 &&
+        (!('fcmToken' in data) || validCleanString(data.fcmToken, 0, 512)) &&
+        (!('bookingRemindersEnabled' in data) || data.bookingRemindersEnabled is bool);
     }
 
     function isValidUacGroup(data, groupId) {

@@ -286,6 +286,40 @@ class FirebaseBackendService {
     }
   }
 
+  /// Builds the `firestore.rules`-compliant update map for FCM token sync.
+  static Map<String, dynamic> buildFcmTokenUpdatePayload({
+    required String fcmToken,
+    bool? bookingRemindersEnabled,
+  }) {
+    final cleanToken = fcmToken.trim();
+    return <String, dynamic>{
+      'fcmToken': cleanToken.length > 512
+          ? cleanToken.substring(0, 512)
+          : cleanToken,
+      'bookingRemindersEnabled': ?bookingRemindersEnabled,
+    };
+  }
+
+  /// Updates `fcmToken` and `bookingRemindersEnabled` on `users/{uid}`.
+  Future<void> saveFcmToken({
+    required String uid,
+    required String fcmToken,
+    bool? bookingRemindersEnabled,
+  }) async {
+    final db = _db;
+    if (db == null || uid.trim().isEmpty) return;
+    try {
+      await db.collection('users').doc(uid).update(
+            buildFcmTokenUpdatePayload(
+              fcmToken: fcmToken,
+              bookingRemindersEnabled: bookingRemindersEnabled,
+            ),
+          );
+    } catch (_) {
+      // Non-fatal while offline or before user profile exists.
+    }
+  }
+
   /// Persists a published nail look to `visual_contract_items/{id}` in Cloud Firestore.
   Future<void> savePublishedLook(VisualContractItem look) async {
     final db = _db;
