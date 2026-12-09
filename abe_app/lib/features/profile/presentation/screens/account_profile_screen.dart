@@ -761,11 +761,15 @@ class DevRoleSwitcherScreen extends StatelessWidget {
     required this.activeRole,
     required this.previewMode,
     required this.onRoleSelected,
+    this.useDemoFallback = true,
+    this.onDemoFallbackChanged,
   });
 
   final AbeAppRole activeRole;
   final bool previewMode;
   final ValueChanged<AbeAppRole> onRoleSelected;
+  final bool useDemoFallback;
+  final ValueChanged<bool>? onDemoFallbackChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -820,6 +824,40 @@ class DevRoleSwitcherScreen extends StatelessWidget {
                 onTap: () => onRoleSelected(role),
               ),
               const SizedBox(height: 10),
+            ],
+            if (onDemoFallbackChanged != null) ...<Widget>[
+              const SizedBox(height: 6),
+              Container(
+                decoration: BoxDecoration(
+                  color: BrandConfig.surfaceCard,
+                  borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+                  border: Border.all(color: BrandConfig.borderWarm),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: SwitchListTile(
+                    key: const Key('dev_demo_fallback_switch'),
+                    activeThumbColor: BrandConfig.roseDark,
+                    title: Text(
+                      'Demo Seed Fallback',
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: Text(
+                      useDemoFallback
+                          ? 'Shows demo looks, studios, and bookings when Firestore is empty.'
+                          : 'Live Firestore only (hides demo seed data).',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: BrandConfig.textMuted,
+                      ),
+                    ),
+                    value: useDemoFallback,
+                    onChanged: onDemoFallbackChanged,
+                  ),
+                ),
+              ),
             ],
           ],
         ),

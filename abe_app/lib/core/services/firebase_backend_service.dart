@@ -2,8 +2,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
+import '../../features/booking/domain/models/booking_venue_models.dart';
 import '../../features/booking/presentation/screens/client_bookings_screen.dart';
 import '../../features/portfolio/domain/models/visual_contract_item.dart';
+import '../../features/venue/domain/models/commercial_venue.dart';
 import '../../firebase_options.dart';
 
 /// Result returned from Firebase Auth sign-in or registration.
@@ -227,29 +229,237 @@ class FirebaseBackendService {
     }
   }
 
-  /// Persists a booking record to `bookings/{bookingId}` in Cloud Firestore.
-  Future<void> saveBookingSummary(ActiveBookingSummary booking) async {
+  /// Loads published nail looks from `visual_contract_items` in Cloud Firestore.
+  Future<List<VisualContractItem>> loadPublishedLooks() async {
+    final db = _db;
+    if (db == null) return const <VisualContractItem>[];
+    try {
+      final snap = await db.collection('visual_contract_items').get();
+      final results = <VisualContractItem>[];
+      for (final doc in snap.docs) {
+        try {
+          final data = Map<String, dynamic>.of(doc.data());
+          data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
+              ? data['id']
+              : doc.id;
+          results.add(VisualContractItem.fromJson(data));
+        } catch (_) {
+          // Skip malformed documents without failing the entire feed.
+        }
+      }
+      return results;
+    } catch (_) {
+      return const <VisualContractItem>[];
+    }
+  }
+
+  /// Loads verified commercial studios and partner salons from `commercial_venues`.
+  Future<List<CommercialVenue>> loadVerifiedVenues() async {
+    final db = _db;
+    if (db == null) return const <CommercialVenue>[];
+    try {
+      final snap = await db
+          .collection('commercial_venues')
+          .where('isVerified', isEqualTo: true)
+          .get();
+      final results = <CommercialVenue>[];
+      for (final doc in snap.docs) {
+        try {
+          final data = Map<String, dynamic>.of(doc.data());
+          data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
+              ? data['id']
+              : doc.id;
+          results.add(CommercialVenue.fromJson(data));
+        } catch (_) {
+          // Skip malformed venue documents.
+        }
+      }
+      return results;
+    } catch (_) {
+      return const <CommercialVenue>[];
+    }
+  }
+
+  /// Loads bookings where [uid] is either the client or the nail artist.
+  Future<List<ActiveBookingSummary>> loadUserBookings({
+    required String uid,
+    List<VisualContractItem> knownLooks = const <VisualContractItem>[],
+    List<CommercialVenue> knownVenues = const <CommercialVenue>[],
+    String defaultClientName = 'Client',
+  }) async {
+    final db = _db;
+    if (db == null || uid.trim().isEmpty) return const <ActiveBookingSummary>[];
+    try {
+      final snaps = await Future.wait(<Future<QuerySnapshot<Map<String, dynamic>>>>[
+        db.collection('bookings').where('clientId', isEqualTo: uid).get(),
+        db.collection('bookings').where('techId', isEqualTo: uid).get(),
+      ]);
+      final seen = <String, Map<String, dynamic>>{};
+      for (final snap in snaps) {
+        for (final doc in snap.docs) {
+          seen[doc.id] = doc.data();
+        }
+      }
+      final entries = seen.entries.toList()
+        ..sort((a, b) {
+          final aIso = (a.value['scheduledAtIso'] ?? '').toString();
+          final bIso = (b.value['scheduledAtIso'] ?? '').toString();
+          return bIso.compareTo(aIso);
+        });
+
+      final results = <ActiveBookingSummary>[];
+      for (final entry in entries) {
+        final mapped = bookingFromFirestoreDoc(
+          docId: entry.key,
+          data: entry.value,
+          knownLooks: knownLooks,
+          knownVenues: knownVenues,
+          defaultClientName: defaultClientName,
+        );
+        if (mapped != null) results.add(mapped);
+      }
+      return results;
+    } catch (_) {
+      return const <ActiveBookingSummary>[];
+    }
+  }
+
+  /// Builds a strict `firestore.rules`-compliant booking payload for `bookings/{id}`.
+  static Map<String, dynamic> buildBookingFirestorePayload(
+    ValidatedBookingPayload payload, {
+    String? venueName,
+    String? venueAddress,
+  }) {
+    final map = payload.toJson();
+    final cleanVenueName = venueName?.trim();
+    final cleanVenueAddress = venueAddress?.trim();
+    if (cleanVenueName != null && cleanVenueName.isNotEmpty) {
+      map['venueName'] = cleanVenueName;
+    }
+    if (cleanVenueAddress != null && cleanVenueAddress.isNotEmpty) {
+      map['venueAddress'] = cleanVenueAddress;
+    }
+    return map;
+  }
+
+  /// Maps a Firestore `bookings/{docId}` document to an [ActiveBookingSummary].
+  static ActiveBookingSummary? bookingFromFirestoreDoc({
+    required String docId,
+    required Map<String, dynamic> data,
+    List<VisualContractItem> knownLooks = const <VisualContractItem>[],
+    List<CommercialVenue> knownVenues = const <CommercialVenue>[],
+    String defaultClientName = 'Client',
+  }) {
+    final bookingId = ((data['id'] ?? docId).toString()).trim();
+    final techId = (data['techId'] ?? '').toString().trim();
+    final city = (data['city'] ?? 'CPT').toString().trim();
+    final totalPriceZar = (data['totalPriceZar'] as num?)?.toInt() ?? 0;
+    final durationMinutes =
+        (data['totalDurationMinutes'] as num?)?.toInt() ?? 60;
+    if (bookingId.isEmpty || techId.isEmpty || totalPriceZar <= 0) {
+      return null;
+    }
+
+    final lookId = (data['visualContractItemId'] ?? '').toString().trim();
+    VisualContractItem? matchedLook;
+    for (final item in knownLooks) {
+      if (item.id == lookId) {
+        matchedLook = item;
+        break;
+      }
+    }
+
+    final venueId = (data['venueId'] ?? '').toString().trim();
+    CommercialVenue? matchedVenue;
+    for (final venue in knownVenues) {
+      if (venue.id == venueId) {
+        matchedVenue = venue;
+        break;
+      }
+    }
+
+    final rawStatus = (data['status'] ?? 'confirmed').toString().trim();
+    final stage = switch (rawStatus) {
+      'in_progress' => BookingLifecycleStage.inProgress,
+      'completed' || 'disputed' => BookingLifecycleStage.completed,
+      'cancelled_by_client' => BookingLifecycleStage.cancelledByClient,
+      'cancelled_by_tech' => BookingLifecycleStage.cancelledByTech,
+      _ => BookingLifecycleStage.confirmed,
+    };
+
+    final rawVenueType = (data['venueType'] ?? '').toString().trim();
+    final isPartner = rawVenueType == 'partner_salon' ||
+        rawVenueType == 'partner_salon_chair';
+    final scheduledIso = (data['scheduledAtIso'] ?? '').toString().trim();
+    final scheduledLabel = _formatScheduledIso(scheduledIso);
+
+    return ActiveBookingSummary(
+      bookingId: bookingId,
+      lookTitle: matchedLook?.title ?? 'Booked Nail Set',
+      techId: techId,
+      techName: matchedLook?.techDisplayName ?? 'Verified Nail Artist',
+      clientName: defaultClientName,
+      venueName: (data['venueName'] as String?)?.trim().isNotEmpty == true
+          ? (data['venueName'] as String).trim()
+          : (matchedVenue?.name ?? matchedLook?.venueName ?? 'Verified Studio'),
+      city: city == 'JHB' ? 'JHB' : 'CPT',
+      totalPriceZar: totalPriceZar,
+      durationMinutes: durationMinutes,
+      clientStartPin: '••••',
+      scheduledLabel: scheduledLabel,
+      stage: stage,
+      statusNote: rawStatus == 'disputed'
+          ? 'Dispute submitted for review.'
+          : null,
+      isPartnerChair: isPartner,
+      chairFeeZar: matchedVenue?.emptyChairFeeZar ?? 0,
+    );
+  }
+
+  static String _formatScheduledIso(String iso) {
+    if (iso.isEmpty) return 'Upcoming Studio Slot';
+    final parsed = DateTime.tryParse(iso)?.toLocal();
+    if (parsed == null) return iso;
+    final hh = parsed.hour.toString().padLeft(2, '0');
+    final mm = parsed.minute.toString().padLeft(2, '0');
+    final dd = parsed.day.toString().padLeft(2, '0');
+    final mo = parsed.month.toString().padLeft(2, '0');
+    return '${parsed.year}-$mo-$dd • $hh:$mm';
+  }
+
+  /// Persists a `firestore.rules`-compliant booking record to `bookings/{id}`.
+  Future<void> saveBookingPayload(
+    ValidatedBookingPayload payload, {
+    String? venueName,
+    String? venueAddress,
+  }) async {
     final db = _db;
     if (db == null) return;
     try {
-      await db.collection('bookings').doc(booking.bookingId).set(
-        <String, dynamic>{
-          'bookingId': booking.bookingId,
-          'lookTitle': booking.lookTitle,
-          'techId': booking.techId,
-          'techName': booking.techName,
-          'clientName': booking.clientName,
-          'venueName': booking.venueName,
-          'city': booking.city,
-          'totalPriceZar': booking.totalPriceZar,
-          'durationMinutes': booking.durationMinutes,
-          'scheduledLabel': booking.scheduledLabel,
-          'stage': booking.stage.name,
-          if (booking.statusNote != null) 'statusNote': booking.statusNote,
-          'updatedAt': FieldValue.serverTimestamp(),
-        },
-        SetOptions(merge: true),
+      await db.collection('bookings').doc(payload.id).set(
+        buildBookingFirestorePayload(
+          payload,
+          venueName: venueName,
+          venueAddress: venueAddress,
+        ),
       );
+    } catch (_) {
+      // Non-fatal while offline or if venue doc is not yet seeded in Firestore.
+    }
+  }
+
+  /// Updates an existing booking's lifecycle status (for example, cancellation).
+  Future<void> updateBookingStatus({
+    required String bookingId,
+    required String status,
+  }) async {
+    final db = _db;
+    if (db == null || bookingId.trim().isEmpty) return;
+    try {
+      await db
+          .collection('bookings')
+          .doc(bookingId)
+          .update(<String, dynamic>{'status': status});
     } catch (_) {
       // Non-fatal while offline.
     }

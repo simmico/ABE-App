@@ -6,6 +6,7 @@ import 'core/theme/abe_theme.dart';
 import 'core/uac/uac_permission_matrix.dart';
 import 'features/admin/domain/services/admin_command_service.dart';
 import 'features/admin/presentation/screens/master_admin_command_centre_screen.dart';
+import 'features/auth/domain/models/tech_profile.dart';
 import 'features/auth/presentation/screens/role_city_onboarding_screen.dart';
 import 'features/auth/presentation/screens/welcome_auth_screen.dart';
 import 'features/booking/domain/models/booking_modifier.dart';
@@ -107,6 +108,11 @@ class _AbeAppState extends State<AbeApp> {
   String? _selectedVenueName;
   late List<ActiveBookingSummary> _bookings;
   late ActiveBookingSummary _focusedBooking;
+  late ActiveBookingSummary _demoSeedBooking;
+  List<VisualContractItem> _liveLooks = const <VisualContractItem>[];
+  List<CommercialVenue> _liveVenues = const <CommercialVenue>[];
+  List<ActiveBookingSummary> _liveBookings = const <ActiveBookingSummary>[];
+  bool _useDemoFallback = true;
   int _catalogVersion = 0;
   int _bookingCounter = 2;
   int _techCancellationsLast90Days = 0;
@@ -154,6 +160,7 @@ class _AbeAppState extends State<AbeApp> {
       clientStartPin: seededPin.pinCode,
       scheduledLabel: 'Today, 14:30',
     );
+    _demoSeedBooking = _focusedBooking;
     _bookings = <ActiveBookingSummary>[_focusedBooking];
 
     _completionLockService = AppointmentCompletionLockService();
@@ -180,29 +187,80 @@ class _AbeAppState extends State<AbeApp> {
   }
 
   Future<void> _hydrateSignedInUser() async {
-    final user = FirebaseBackendService.instance.currentUser;
-    if (user == null) return;
-    final profile =
-        await FirebaseBackendService.instance.loadUserProfile(user.uid);
-    if (!mounted || profile == null) return;
-    setState(() {
+    final backend = FirebaseBackendService.instance;
+    final user = backend.currentUser;
+    if (user == null) {
+      _applyHydratedData();
+      return;
+    }
+    final results = await Future.wait<Object?>(<Future<Object?>>[
+      backend.loadUserProfile(user.uid),
+      backend.loadPublishedLooks(),
+      backend.loadVerifiedVenues(),
+    ]);
+    if (!mounted) return;
+    final profile = results[0] as Map<String, dynamic>?;
+    final liveLooks = results[1] as List<VisualContractItem>;
+    final liveVenues = results[2] as List<CommercialVenue>;
+
+    var resolvedName = _userFullName;
+    if (profile != null) {
       final name = ((profile['name'] ?? profile['fullName']) as String?)?.trim();
-      final email = (profile['email'] as String?)?.trim();
-      final city = (profile['city'] as String?)?.trim();
-      final roleCode =
-          ((profile['uacGroupId'] ?? profile['roleCode']) as String?)?.trim();
-      if (name != null && name.isNotEmpty) _userFullName = name;
-      if (email != null && email.isNotEmpty) _userEmail = email;
-      if (city == 'CPT' || city == 'JHB') _activeCityFilter = city!;
-      if (roleCode == 'tech') {
-        _activeRole = AbeAppRole.tech;
-      } else if ((roleCode == 'salon_partner' || roleCode == 'salonPartner') &&
-          !_isPreviewMode) {
-        _activeRole = AbeAppRole.salonPartner;
-      } else if (roleCode == 'client') {
-        _activeRole = AbeAppRole.client;
+      if (name != null && name.isNotEmpty) resolvedName = name;
+    }
+
+    final liveBookings = await backend.loadUserBookings(
+      uid: user.uid,
+      knownLooks: liveLooks,
+      knownVenues: liveVenues,
+      defaultClientName: resolvedName,
+    );
+    if (!mounted) return;
+
+    setState(() {
+      if (profile != null) {
+        final name =
+            ((profile['name'] ?? profile['fullName']) as String?)?.trim();
+        final email = (profile['email'] as String?)?.trim();
+        final city = (profile['city'] as String?)?.trim();
+        final roleCode =
+            ((profile['uacGroupId'] ?? profile['roleCode']) as String?)?.trim();
+        if (name != null && name.isNotEmpty) _userFullName = name;
+        if (email != null && email.isNotEmpty) _userEmail = email;
+        if (city == 'CPT' || city == 'JHB') _activeCityFilter = city!;
+        if (roleCode == 'tech') {
+          _activeRole = AbeAppRole.tech;
+        } else if ((roleCode == 'salon_partner' ||
+                roleCode == 'salonPartner') &&
+            !_isPreviewMode) {
+          _activeRole = AbeAppRole.salonPartner;
+        } else if (roleCode == 'client') {
+          _activeRole = AbeAppRole.client;
+        }
       }
+      _liveLooks = liveLooks;
+      _liveVenues = liveVenues;
+      _liveBookings = liveBookings;
+      _applyHydratedData();
     });
+  }
+
+  void _applyHydratedData() {
+    _repository.hydrateFromBackend(
+      liveItems: _liveLooks,
+      liveVenues: _liveVenues,
+      fallbackToDemoSeed: _useDemoFallback,
+    );
+    _catalogVersion++;
+    if (_liveBookings.isNotEmpty) {
+      _bookings = List<ActiveBookingSummary>.of(_liveBookings);
+      _focusedBooking = _bookings.first;
+    } else if (_useDemoFallback) {
+      _bookings = <ActiveBookingSummary>[_demoSeedBooking];
+      _focusedBooking = _demoSeedBooking;
+    } else {
+      _bookings = <ActiveBookingSummary>[];
+    }
   }
 
   TechAvailabilitySchedule _buildDefaultTechSchedule() {
@@ -226,17 +284,25 @@ class _AbeAppState extends State<AbeApp> {
 
   BookingVenueSelection _venueSelectionFor(VisualContractItem item) {
     final bool isPartner = item.venueType == CommercialVenueType.partnerSalon;
-    final venue = CommercialVenue(
-      id: item.venueId,
-      name: item.venueName,
-      city: item.city,
-      suburb: item.city == 'CPT' ? 'Sea Point' : 'Rosebank',
-      address: item.city == 'CPT'
-          ? '120 Main Road, Sea Point, Cape Town'
-          : '24 Cradock Avenue, Rosebank, Johannesburg',
-      type: item.venueType,
-      isVerified: true,
-    );
+    CommercialVenue? matchedVenue;
+    for (final v in _repository.verifiedVenues) {
+      if (v.id == item.venueId) {
+        matchedVenue = v;
+        break;
+      }
+    }
+    final venue = matchedVenue ??
+        CommercialVenue(
+          id: item.venueId,
+          name: item.venueName,
+          city: item.city,
+          suburb: item.city == 'CPT' ? 'Sea Point' : 'Rosebank',
+          address: item.city == 'CPT'
+              ? '120 Main Road, Sea Point, Cape Town'
+              : '24 Cradock Avenue, Rosebank, Johannesburg',
+          type: item.venueType,
+          isVerified: true,
+        );
     return BookingVenueSelection(
       venueType: isPartner
           ? BookingVenueType.partnerSalonChair
@@ -296,6 +362,10 @@ class _AbeAppState extends State<AbeApp> {
       isUnder24HoursNotice: booking.isWithin24Hours,
       idempotencyKey: 'client_late_cancel_${booking.bookingId}',
     );
+    FirebaseBackendService.instance.updateBookingStatus(
+      bookingId: booking.bookingId,
+      status: 'cancelled_by_client',
+    );
     setState(() {
       _updateBooking(
         booking.copyWith(
@@ -317,6 +387,10 @@ class _AbeAppState extends State<AbeApp> {
       paidAmountCents: booking.totalPriceZar * 100,
       cancelledByTech: true,
       idempotencyKey: 'tech_cancel_${booking.bookingId}',
+    );
+    FirebaseBackendService.instance.updateBookingStatus(
+      bookingId: booking.bookingId,
+      status: 'cancelled_by_tech',
     );
     setState(() {
       _techCancellationsLast90Days++;
@@ -362,6 +436,14 @@ class _AbeAppState extends State<AbeApp> {
                 child: DevRoleSwitcherScreen(
                   activeRole: _activeRole,
                   previewMode: _isPreviewMode,
+                  useDemoFallback: _useDemoFallback,
+                  onDemoFallbackChanged: (enabled) {
+                    Navigator.of(sheetContext).pop();
+                    setState(() {
+                      _useDemoFallback = enabled;
+                      _applyHydratedData();
+                    });
+                  },
                   onRoleSelected: (role) {
                     Navigator.of(sheetContext).pop();
                     _switchRole(role);
@@ -505,10 +587,18 @@ class _AbeAppState extends State<AbeApp> {
           ),
           TechPortfolioUploadScreen(
             repository: _repository,
+            techId:
+                FirebaseBackendService.instance.currentUser?.uid ?? 'tech_cpt_01',
+            techDisplayName: _userFullName,
+            techTierBadge: FirebaseBackendService.instance.currentUser != null
+                ? TechTierBadge.rising
+                : TechTierBadge.certifiedPro,
             initialCity: _activeCityFilter == 'JHB' ? 'JHB' : 'CPT',
             appBarActions: devActions,
             onContractPublished: (createdContract) {
+              FirebaseBackendService.instance.savePublishedLook(createdContract);
               setState(() {
+                _liveLooks = <VisualContractItem>[createdContract, ..._liveLooks];
                 _catalogVersion++;
                 _selectedContract = createdContract;
                 _techTabIndex = 0;
@@ -727,6 +817,10 @@ class _AbeAppState extends State<AbeApp> {
       onRoleSelected: _switchRole,
       onOpenAuth: () {
         FirebaseBackendService.instance.signOut();
+        setState(() {
+          _liveBookings = const <ActiveBookingSummary>[];
+          _applyHydratedData();
+        });
         _openOverlay(_AbeOverlayRoute.welcomeAuth);
       },
       appBarActions: appBarActions,
@@ -750,7 +844,10 @@ class _AbeAppState extends State<AbeApp> {
   }
 
   Widget _buildOverlayScreen(_AbeOverlayRoute route) {
-    final activeContract = _selectedContract ?? _repository.items.first;
+    final activeContract = _selectedContract ??
+        (_repository.items.isNotEmpty
+            ? _repository.items.first
+            : DiscoveryFeedScreen.buildDefaultSeedCatalog().first);
 
     switch (route) {
       case _AbeOverlayRoute.welcomeAuth:
@@ -787,13 +884,15 @@ class _AbeAppState extends State<AbeApp> {
           }) {
             final uid = FirebaseBackendService.instance.currentUser?.uid;
             if (uid != null) {
-              FirebaseBackendService.instance.saveUserProfile(
-                uid: uid,
-                fullName: _userFullName,
-                email: _userEmail,
-                roleCode: selectedRole.name,
-                city: selectedCity,
-              );
+              FirebaseBackendService.instance
+                  .saveUserProfile(
+                    uid: uid,
+                    fullName: _userFullName,
+                    email: _userEmail,
+                    roleCode: selectedRole.name,
+                    city: selectedCity,
+                  )
+                  .then((_) => _hydrateSignedInUser());
             }
             setState(() {
               _activeCityFilter = selectedCity;
@@ -896,9 +995,36 @@ class _AbeAppState extends State<AbeApp> {
                   ? 'Check in at reception; free parking behind the building.'
                   : null,
             );
-            FirebaseBackendService.instance.saveBookingSummary(newSummary);
+            final venueSelection = _venueSelectionFor(activeContract);
+            final firestoreClientId =
+                FirebaseBackendService.instance.currentUser?.uid ??
+                    'client_demo_01';
+            final bookingPayload = ValidatedBookingPayload(
+              id: receipt.bookingId,
+              clientId: firestoreClientId,
+              techId: activeContract.techId,
+              visualContractItemId: activeContract.id,
+              venueType: venueSelection.venueType,
+              venueId: venueSelection.venue.id,
+              verifiedStudioId: venueSelection.verifiedStudioId,
+              partnerSalonChairSlotId: venueSelection.partnerSalonChairSlotId,
+              city: activeContract.city,
+              status: 'confirmed',
+              totalPriceZar: quote.totalPayableZar,
+              totalDurationMinutes: quote.totalDurationMinutes,
+              scheduledAtIso: DateTime.now().toUtc().toIso8601String(),
+              selectedModifierIds: quote.selectedLineItems
+                  .map((item) => item.modifier.id)
+                  .toList(growable: false),
+            );
+            FirebaseBackendService.instance.saveBookingPayload(
+              bookingPayload,
+              venueName: _selectedVenueName ?? activeContract.venueName,
+              venueAddress: venueSelection.venue.address,
+            );
             setState(() {
               _bookingCounter++;
+              _liveBookings = <ActiveBookingSummary>[newSummary, ..._liveBookings];
               _bookings = <ActiveBookingSummary>[newSummary, ..._bookings];
               _focusedBooking = newSummary;
               _activeRole = AbeAppRole.client;
@@ -910,11 +1036,18 @@ class _AbeAppState extends State<AbeApp> {
       case _AbeOverlayRoute.techPortfolioUpload:
         return TechPortfolioUploadScreen(
           repository: _repository,
+          techId:
+              FirebaseBackendService.instance.currentUser?.uid ?? 'tech_cpt_01',
+          techDisplayName: _userFullName,
+          techTierBadge: FirebaseBackendService.instance.currentUser != null
+              ? TechTierBadge.rising
+              : TechTierBadge.certifiedPro,
           initialCity: _activeCityFilter == 'JHB' ? 'JHB' : 'CPT',
           onBack: _closeOverlay,
           onContractPublished: (createdContract) {
             FirebaseBackendService.instance.savePublishedLook(createdContract);
             setState(() {
+              _liveLooks = <VisualContractItem>[createdContract, ..._liveLooks];
               _catalogVersion++;
               _selectedContract = createdContract;
               _overlayRoute = null;

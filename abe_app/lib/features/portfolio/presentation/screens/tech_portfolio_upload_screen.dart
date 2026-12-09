@@ -157,9 +157,14 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
   void initState() {
     super.initState();
     _selectedPhoto = TechPortfolioUploadScreen.studioPhotoSamples.first;
-    _venues = widget.availableVenues ??
-        widget.repository?.verifiedVenues ??
-        TechPortfolioUploadScreen.defaultVerifiedVenues();
+    final repoVenues = widget.repository?.verifiedVenues;
+    final resolvedVenues = widget.availableVenues ??
+        ((repoVenues != null && repoVenues.isNotEmpty)
+            ? repoVenues
+            : TechPortfolioUploadScreen.defaultVerifiedVenues());
+    _venues = resolvedVenues.isNotEmpty
+        ? resolvedVenues
+        : TechPortfolioUploadScreen.defaultVerifiedVenues();
     _repository = widget.repository ??
         VisualContractRepository(verifiedVenues: _venues);
     _selectedCity = widget.initialCity.toUpperCase() == 'JHB' ? 'JHB' : 'CPT';

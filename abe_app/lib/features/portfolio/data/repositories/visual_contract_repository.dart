@@ -39,6 +39,33 @@ class VisualContractRepository {
         _venues.where((v) => v.isVerified),
       );
 
+  /// Replaces cached looks and venues with live Firestore data, optionally
+  /// falling back to the built-in demo seed catalog when live collections are empty.
+  void hydrateFromBackend({
+    required List<VisualContractItem> liveItems,
+    required List<CommercialVenue> liveVenues,
+    required bool fallbackToDemoSeed,
+  }) {
+    _items
+      ..clear()
+      ..addAll(
+        liveItems.isNotEmpty
+            ? liveItems
+            : (fallbackToDemoSeed
+                ? DiscoveryFeedScreen.buildDefaultSeedCatalog()
+                : const <VisualContractItem>[]),
+      );
+    _venues
+      ..clear()
+      ..addAll(
+        liveVenues.isNotEmpty
+            ? liveVenues
+            : (fallbackToDemoSeed
+                ? TechPortfolioUploadScreen.defaultVerifiedVenues()
+                : const <CommercialVenue>[]),
+      );
+  }
+
   /// Validates, sanitises, and persists a new [VisualContractItem].
   ///
   /// Throws an [ArgumentError] if any business or security invariant is violated.

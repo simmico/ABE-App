@@ -2,7 +2,7 @@
 
 > **Active Working Document (Single Source of Truth for Next Chat):**
 > All Phase 1 foundation items (`Item 1` to `Item 18`) and Phase 2 UI Polish (`Page 1` to `Page 15`) are **completed and merged into `dev`**.
-> Current working branch: **`feat/firebase-backend`** (latest commit `37033ac`, `0` analyzer issues, `143/143` Flutter tests passing).
+> Current working branch: **`feat/firebase-backend`** (`0` analyzer issues, `147/147` Flutter tests passing).
 
 ---
 
@@ -32,8 +32,9 @@
   - Created `(default)` Cloud Firestore database in **`africa-south1` (Johannesburg)** on `abe-beauty-sa-6cc5a`.
   - Deployed `firestore.rules` and `firestore.indexes.json` successfully.
   - Aligned `FirebaseBackendService` `users/{uid}` and `visual_contract_items/{id}` payloads with strict `firestore.rules` schema.
-- [ ] **A3. Live Firestore Read/Write Hydration:**
+- [x] **A3. Live Firestore Read/Write Hydration:**
   - Load published nail looks (`visual_contract_items`), commercial studios/partner salons (`commercial_venues`), and user bookings (`bookings`) from Firestore on login/startup, with a toggleable fallback to demo seed data until real artists are onboarded.
+  - Aligned booking creates and cancellation status updates to `firestore.rules` (`ValidatedBookingPayload` + `updateBookingStatus`) and wired a `Demo Seed Fallback` switch into the testing view switcher.
 - [ ] **A4. POPIA Legal Placeholders & Real Account Deletion:**
   - Add placeholder **POPIA Privacy Policy** and **Terms of Service** screens/pages (marked clearly as draft placeholders pending Rio's lawyer review) linked from Auth and Profile.
   - Wire the **Delete Account** button in `AccountProfileScreen` -> Personal Details to actually delete the user's `users/{uid}` doc and Firebase Auth account (with re-auth prompt if required by Firebase).
@@ -78,4 +79,4 @@
 ---
 
 ## 3. Recommended Opening Prompt for Your New Chat
-> Read `AGENTS.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `feat/firebase-backend` (project `abe-beauty-sa-6cc5a`). Milestones A1 and A2 (Auth + Cloud Firestore in `africa-south1` + security rules & indexes) are live. Let's pick up at **Milestone A3** in `PHASE_3_LAUNCH_PLAN.md`.
+> Read `AGENTS.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `feat/firebase-backend` (project `abe-beauty-sa-6cc5a`). Milestones A1, A2, and A3 (Auth + Cloud Firestore in `africa-south1` + rules/indexes + live Firestore hydration) are live. Let's pick up at **Milestone A4** in `PHASE_3_LAUNCH_PLAN.md`.
