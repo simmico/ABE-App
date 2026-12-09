@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/config/brand_config.dart';
+import 'core/services/crash_reporting_service.dart';
 import 'core/services/firebase_backend_service.dart';
 import 'core/services/push_notification_service.dart';
 import 'core/theme/abe_theme.dart';
@@ -44,6 +45,7 @@ import 'features/wallet/presentation/screens/tech_earnings_screen.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await FirebaseBackendService.instance.initialise();
+  await CrashReportingService.instance.initialise();
   runApp(const AbeApp());
 }
 
@@ -249,6 +251,7 @@ class _AbeAppState extends State<AbeApp> {
       _applyHydratedData();
     });
 
+    CrashReportingService.instance.setUserIdentifier(user.uid);
     PushNotificationService.instance.syncTokenForUser(
       uid: user.uid,
       bookingRemindersEnabled: _bookingRemindersEnabled,
@@ -848,6 +851,7 @@ class _AbeAppState extends State<AbeApp> {
       },
       onOpenAuth: () {
         final uid = FirebaseBackendService.instance.currentUser?.uid;
+        CrashReportingService.instance.setUserIdentifier('');
         PushNotificationService.instance
             .clearTokenForUser(uid)
             .whenComplete(() => FirebaseBackendService.instance.signOut());

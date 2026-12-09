@@ -2,7 +2,7 @@
 
 > **Active Working Document (Single Source of Truth for Next Chat):**
 > All Phase 1 foundation items (`Item 1` to `Item 18`) and Phase 2 UI Polish (`Page 1` to `Page 15`) are **completed and merged into `dev`**.
-> Current working branch: **`feat/firebase-backend`** (`0` analyzer issues, `156/156` Flutter tests passing).
+> Current working branch: **`feat/firebase-backend`** (`0` analyzer issues, `158/158` Flutter tests passing).
 
 ---
 
@@ -46,8 +46,8 @@
 - [x] **B2. Push Notifications (Firebase Cloud Messaging):**
   - Added `firebase_messaging`, Android `POST_NOTIFICATIONS` permission, `PushNotificationService` (`register()` / `onRegistered` / `onMessage`), and `saveFcmToken` on `users/{uid}` synced with the Profile **Booking Reminders** toggle and cleared on sign-out.
   - Updated `firestore.rules` `isValidUser` to allow optional `fcmToken` (0..512 clean chars) and `bookingRemindersEnabled` (bool). *(WhatsApp and transactional Email APIs deferred to post-launch).*
-- [ ] **B3. Crash Reporting (Firebase Crashlytics):**
-  - Add `firebase_crashlytics` so Android/iOS tester crashes report stack traces automatically.
+- [x] **B3. Crash Reporting (Firebase Crashlytics):**
+  - Added `firebase_crashlytics` (`^6.1.0`), wired `com.google.gms.google-services` + `com.google.firebase.crashlytics` Gradle plugins for Android, and built `CrashReportingService` (`!kIsWeb` and offline-test safe) hooked into `FlutterError.onError` and `PlatformDispatcher.instance.onError` with anonymous UID tagging.
 - [ ] **B4. Shareable Web Preview Deploy (for Aqeelah & Rio):**
   - Build Flutter web (`flutter build web`) and deploy to **Firebase Hosting** (`abe-beauty-sa-6cc5a.web.app`) or **Cloudflare Pages** so Aqeelah can test real accounts and bookings on her phone.
 
@@ -81,4 +81,4 @@
 ---
 
 ## 3. Recommended Opening Prompt for Your New Chat
-> Read `AGENTS.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `feat/firebase-backend` (project `abe-beauty-sa-6cc5a`). Milestone A (A1-A4) and Milestones B1-B2 (Live GPS + FCM Push Notifications) are complete. Let's pick up at **Milestone B3** in `PHASE_3_LAUNCH_PLAN.md`.
+> Read `AGENTS.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `feat/firebase-backend` (project `abe-beauty-sa-6cc5a`). Milestone A (A1-A4) and Milestones B1-B3 (Live GPS, FCM Push, Crashlytics) are complete. Let's pick up at **Milestone B4** in `PHASE_3_LAUNCH_PLAN.md`.
