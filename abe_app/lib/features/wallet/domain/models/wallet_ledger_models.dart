@@ -9,15 +9,15 @@ enum LedgerEntryType {
   clientWalletSpend('client_wallet_spend', 'Applied at Checkout'),
   clientLateCancelRefund(
     'client_late_cancel_refund',
-    'Late Cancellation Credit (75%)',
+    'Cancellation credit',
   ),
   clientLateCancelTechComp(
     'client_late_cancel_tech_comp',
-    'Late Cancellation Chair Compensation (25%)',
+    'Late cancellation fee (10%)',
   ),
   techCancelFullRefund(
     'tech_cancel_full_refund',
-    'Tech Cancellation Full Refund (100%)',
+    'Cancellation refund',
   ),
   techScheduledPayout('tech_scheduled_payout', 'Scheduled Bank Payout'),
   techInstantCashOut('tech_instant_cash_out', 'Instant Cash-Out'),

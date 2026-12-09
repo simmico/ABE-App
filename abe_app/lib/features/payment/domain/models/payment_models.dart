@@ -157,6 +157,7 @@ class PaymentCheckoutRequest {
     required this.paymentMethod,
     this.preferredCardOrEftProvider = PaymentGatewayProvider.paystack,
     String? voucherCode,
+    this.maxWalletToApplyCents,
     this.saveCardForFutureBookings = false,
     String? savedCardTokenId,
     required String idempotencyKey,
@@ -208,6 +209,7 @@ class PaymentCheckoutRequest {
   final PaymentMethodType paymentMethod;
   final PaymentGatewayProvider preferredCardOrEftProvider;
   final String? voucherCode;
+  final int? maxWalletToApplyCents;
   final bool saveCardForFutureBookings;
   final String? savedCardTokenId;
   final String idempotencyKey;

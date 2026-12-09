@@ -15,12 +15,14 @@ class ClientWalletScreen extends StatelessWidget {
     required this.walletService,
     this.onBack,
     this.onBrowseLooks,
+    this.appBarActions,
   });
 
   final String clientId;
   final WalletAndLedgerService walletService;
   final VoidCallback? onBack;
   final VoidCallback? onBrowseLooks;
+  final List<Widget>? appBarActions;
 
   @override
   Widget build(BuildContext context) {
@@ -53,15 +55,18 @@ class ClientWalletScreen extends StatelessWidget {
                 onPressed: onBack,
               )
             : null,
-        title: const Text('My ABE Wallet'),
+        title: const Text('My Wallet'),
+        actions: appBarActions,
       ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
           children: <Widget>[
             _buildBalanceCard(textTheme, wallet),
-            const SizedBox(height: 16),
-            _buildVouchersSection(textTheme, clientVouchers),
+            if (clientVouchers.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 16),
+              _buildVouchersSection(textTheme, clientVouchers),
+            ],
             const SizedBox(height: 18),
             Text('Wallet Activity', style: textTheme.headlineMedium),
             const SizedBox(height: 10),
@@ -116,7 +121,7 @@ class ClientWalletScreen extends StatelessWidget {
                     borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
                   ),
                   child: Text(
-                    'Closed-Loop Beauty Credit',
+                    'Wallet Balance',
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.labelMedium?.copyWith(
                       color: BrandConfig.espresso,
@@ -143,7 +148,7 @@ class ClientWalletScreen extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Your ABE Wallet balance is applied automatically at checkout on your next Cape Town or Johannesburg booking. Wallet credits are non-withdrawable.',
+            'Use your wallet balance towards any nail booking on ABE. You can choose how much to spend at checkout.',
             style: textTheme.bodyMedium,
           ),
           if (onBrowseLooks != null) ...<Widget>[
@@ -153,7 +158,7 @@ class ClientWalletScreen extends StatelessWidget {
               child: ElevatedButton(
                 key: const Key('wallet_browse_looks_button'),
                 onPressed: onBrowseLooks,
-                child: const Text('Book a Look with Wallet Credit'),
+                child: const Text('Book Now'),
               ),
             ),
           ],

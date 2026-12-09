@@ -6,31 +6,31 @@ import '../../../../core/config/brand_config.dart';
 import '../../../auth/domain/models/tech_profile.dart';
 import '../../../venue/domain/models/commercial_venue.dart';
 import '../../domain/models/visual_contract_item.dart';
-import '../widgets/visual_contract_card.dart';
 
-/// Visual Contract Discovery Feed for Cape Town (`CPT`) and Johannesburg (`JHB`).
+/// Client Discovery Feed showing nearby nail artists for the client's active city.
 ///
-/// Supports instant filtering by City (`All`, `CPT`, `JHB`), Merit Tier Badge
-/// (`All`, `Certified Pro ★`, `Verified Tech`, `Rising Tech`), and maximum base
-/// price in ZAR, seeded with realistic South African nail portfolios.
+/// Defaults to "Near You" distance sorting using venue coordinates (R0 API cost).
+/// City changes are managed via Profile -> Settings (or automatic GPS once wired).
 class DiscoveryFeedScreen extends StatefulWidget {
   const DiscoveryFeedScreen({
     super.key,
-    this.initialCityFilter = 'ALL',
+    this.initialCityFilter = 'CPT',
     this.seedItems,
     this.onOpenAuthOrSwitchRole,
     this.onSelectContract,
     this.onOpenTechPortfolioUpload,
+    this.appBarActions,
   });
 
-  /// Initial city filter: `'ALL'`, `'CPT'`, or `'JHB'`.
+  /// Active city code: `'CPT'`, `'JHB'`, or `'ALL'`.
   final String initialCityFilter;
   final List<VisualContractItem>? seedItems;
   final VoidCallback? onOpenAuthOrSwitchRole;
   final void Function(VisualContractItem item)? onSelectContract;
   final VoidCallback? onOpenTechPortfolioUpload;
+  final List<Widget>? appBarActions;
 
-  /// Realistic Cape Town (`CPT`) and Johannesburg (`JHB`) Visual Contract seed data.
+  /// Realistic Cape Town (`CPT`) and Johannesburg (`JHB`) nail look seed data.
   static List<VisualContractItem> buildDefaultSeedCatalog() {
     final standardModifiers = <ContractModifier>[
       ContractModifier(
@@ -171,10 +171,7 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
   };
 
   late String _cityFilter;
-  bool _sortNearMe = false;
-  TechTierBadge? _selectedBadgeFilter;
-  int _maxPriceZar = 600;
-  late final List<VisualContractItem> _catalog;
+  late List<VisualContractItem> _catalog;
 
   @override
   void initState() {
@@ -184,11 +181,23 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
         widget.seedItems ?? DiscoveryFeedScreen.buildDefaultSeedCatalog();
   }
 
+  @override
+  void didUpdateWidget(covariant DiscoveryFeedScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialCityFilter != widget.initialCityFilter) {
+      _cityFilter = widget.initialCityFilter.toUpperCase();
+    }
+    if (oldWidget.seedItems != widget.seedItems) {
+      _catalog =
+          widget.seedItems ?? DiscoveryFeedScreen.buildDefaultSeedCatalog();
+    }
+  }
+
   double? _distanceKmFor(VisualContractItem item) {
     final coords = _venueCoords[item.venueId];
     if (coords == null) return null;
-    // Reference point matches active city (defaults to Cape Town CBD / Sea Point).
-    final (refLat, refLng) = _cityFilter == 'JHB'
+    // Reference point matches item city (Cape Town CBD / Rosebank JHB) until GPS is wired.
+    final (refLat, refLng) = item.city == 'JHB'
         ? (-26.1440, 28.0400)
         : (-33.9249, 18.4241);
     return _haversineKm(refLat, refLng, coords.$1, coords.$2);
@@ -212,35 +221,60 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
     return earthRadiusKm * c;
   }
 
-  List<VisualContractItem> get _filteredItems {
+  List<_NearbyArtistSummary> get _nearbyArtists {
     final matches = _catalog.where((item) {
       if (_cityFilter != 'ALL' && item.city != _cityFilter) {
-        return false;
-      }
-      if (_selectedBadgeFilter != null &&
-          item.techTierBadge != _selectedBadgeFilter) {
-        return false;
-      }
-      if (item.basePriceZar > _maxPriceZar) {
         return false;
       }
       return true;
     }).toList();
 
-    if (_sortNearMe) {
-      matches.sort((a, b) {
-        final da = _distanceKmFor(a) ?? 9999.0;
-        final db = _distanceKmFor(b) ?? 9999.0;
-        return da.compareTo(db);
-      });
+    final Map<String, List<VisualContractItem>> grouped =
+        <String, List<VisualContractItem>>{};
+    for (final item in matches) {
+      grouped.putIfAbsent(item.techId, () => <VisualContractItem>[]).add(item);
     }
-    return matches;
+
+    final artists = grouped.entries.map((entry) {
+      final looks = entry.value;
+      looks.sort((a, b) => a.basePriceZar.compareTo(b.basePriceZar));
+      VisualContractItem closestLook = looks.first;
+      double? closestKm = _distanceKmFor(closestLook);
+      for (final look in looks.skip(1)) {
+        final km = _distanceKmFor(look);
+        if (km != null && (closestKm == null || km < closestKm)) {
+          closestKm = km;
+          closestLook = look;
+        }
+      }
+      return _NearbyArtistSummary(
+        techId: entry.key,
+        techDisplayName: closestLook.techDisplayName,
+        tierBadge: closestLook.techTierBadge,
+        city: closestLook.city,
+        nearestAreaLabel: closestLook.venueName.contains(',')
+            ? closestLook.venueName.split(',').last.trim()
+            : (BrandConfig.cityDisplayNames[closestLook.city] ??
+                closestLook.city),
+        nearestDistanceKm: closestKm,
+        startingPriceZar: looks.first.basePriceZar,
+        looks: looks,
+      );
+    }).toList();
+
+    artists.sort((a, b) {
+      final da = a.nearestDistanceKm ?? 9999.0;
+      final db = b.nearestDistanceKm ?? 9999.0;
+      return da.compareTo(db);
+    });
+    return artists;
   }
 
-  void _showContractPreviewModal(VisualContractItem item) {
+  void _openArtistPortfolioSheet(_NearbyArtistSummary artist) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: BrandConfig.surfaceCard,
+      isScrollControlled: true,
+      backgroundColor: BrandConfig.bgCream,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -248,65 +282,145 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
         final textTheme = Theme.of(sheetContext).textTheme;
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: BrandConfig.borderWarm,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
-                    Text(
-                      item.techTierBadge.label,
-                      style: const TextStyle(
-                        fontFamily: BrandConfig.bodyFontFamily,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: BrandConfig.roseDark,
+                    CircleAvatar(
+                      radius: 24,
+                      backgroundColor: BrandConfig.blushSoft,
+                      child: Text(
+                        artist.techDisplayName.isNotEmpty
+                            ? artist.techDisplayName[0].toUpperCase()
+                            : 'A',
+                        style: textTheme.titleLarge?.copyWith(
+                          color: BrandConfig.roseDark,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                    Text(
-                      '${item.formattedBasePrice} • ${item.formattedBaseDuration}',
-                      style: const TextStyle(
-                        fontFamily: BrandConfig.bodyFontFamily,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: BrandConfig.espresso,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            artist.techDisplayName,
+                            style: textTheme.headlineSmall,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            artist.nearestDistanceKm != null
+                                ? '${artist.nearestAreaLabel} • ~${artist.nearestDistanceKm!.toStringAsFixed(1)} km away'
+                                : artist.nearestAreaLabel,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: BrandConfig.textMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  item.title,
-                  style: textTheme.displaySmall,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Nail Technician: ${item.techDisplayName} • ${item.venueName} (${item.city})',
-                  style: textTheme.bodyMedium,
-                ),
                 const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: BrandConfig.bgCream,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: BrandConfig.borderWarm),
+                Text(
+                  'Choose a nail set',
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
-                  child: Text(
-                    'Fixed Price & Time Guarantee: This photo locks in the exact base price (${item.formattedBasePrice}) and duration (${item.formattedBaseDuration}) at ${item.venueName}.',
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: BrandConfig.espresso,
-                      fontSize: 13,
+                ),
+                const SizedBox(height: 10),
+                for (final look in artist.looks) ...<Widget>[
+                  InkWell(
+                    key: Key('artist_look_option_${look.id}'),
+                    borderRadius:
+                        BorderRadius.circular(BrandConfig.cardRadius),
+                    onTap: () {
+                      Navigator.of(sheetContext).pop();
+                      widget.onSelectContract?.call(look);
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: BrandConfig.surfaceCard,
+                        borderRadius:
+                            BorderRadius.circular(BrandConfig.cardRadius),
+                        border: Border.all(color: BrandConfig.borderWarm),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              color: BrandConfig.blushSoft,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Icon(
+                              Icons.spa_outlined,
+                              color: BrandConfig.roseDark,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  look.title,
+                                  style: textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '${look.styleCategory} • Est. ${BrandConfig.formatDuration(look.baseDurationMinutes)}',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: BrandConfig.textMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: <Widget>[
+                              Text(
+                                look.formattedBasePrice,
+                                style: textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: BrandConfig.espresso,
+                                ),
+                              ),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: BrandConfig.textMuted,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 20),
-                ElevatedButton(
-                  onPressed: () => Navigator.of(sheetContext).pop(),
-                  child: const Text('Close Preview'),
-                ),
+                  const SizedBox(height: 10),
+                ],
               ],
             ),
           ),
@@ -317,111 +431,60 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final items = _filteredItems;
+    final artists = _nearbyArtists;
     final textTheme = Theme.of(context).textTheme;
-    final bool isCompactAppBar = MediaQuery.sizeOf(context).width < 540;
+    final String cityLabel = _cityFilter == 'ALL'
+        ? 'Cape Town & Johannesburg'
+        : (BrandConfig.cityDisplayNames[_cityFilter] ?? _cityFilter)
+            .replaceAll(RegExp(r'\s*\([^)]*\)'), '');
 
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         title: const Text(
           BrandConfig.appName,
           overflow: TextOverflow.ellipsis,
         ),
-        actions: <Widget>[
-          if (widget.onOpenTechPortfolioUpload != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: isCompactAppBar
-                  ? IconButton(
-                      key: const Key('feed_open_tech_upload_button'),
-                      tooltip: 'Upload Set',
-                      onPressed: widget.onOpenTechPortfolioUpload,
-                      icon: const Icon(
-                        Icons.add_a_photo_outlined,
-                        color: BrandConfig.roseDark,
-                      ),
-                    )
-                  : TextButton.icon(
-                      key: const Key('feed_open_tech_upload_button'),
-                      onPressed: widget.onOpenTechPortfolioUpload,
-                      icon: const Icon(
-                        Icons.add_a_photo_outlined,
-                        size: 18,
-                        color: BrandConfig.roseDark,
-                      ),
-                      label: const Text(
-                        'Upload Set',
-                        style: TextStyle(
-                          fontFamily: BrandConfig.bodyFontFamily,
-                          fontWeight: FontWeight.w700,
-                          color: BrandConfig.roseDark,
-                        ),
-                      ),
-                    ),
-            ),
-          if (widget.onOpenAuthOrSwitchRole != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: isCompactAppBar
-                  ? IconButton(
-                      key: const Key('feed_switch_role_button'),
-                      tooltip: 'Account & City',
-                      onPressed: widget.onOpenAuthOrSwitchRole,
-                      icon: const Icon(
-                        Icons.person_outline,
-                        color: BrandConfig.espresso,
-                      ),
-                    )
-                  : TextButton.icon(
-                      key: const Key('feed_switch_role_button'),
-                      onPressed: widget.onOpenAuthOrSwitchRole,
-                      icon: const Icon(
-                        Icons.person_outline,
-                        size: 18,
-                        color: BrandConfig.espresso,
-                      ),
-                      label: const Text(
-                        'Account & City',
-                        style: TextStyle(
-                          fontFamily: BrandConfig.bodyFontFamily,
-                          fontWeight: FontWeight.w600,
-                          color: BrandConfig.espresso,
-                        ),
-                      ),
-                    ),
-            ),
-        ],
+        actions: widget.appBarActions,
       ),
       body: SafeArea(
         child: CustomScrollView(
           slivers: <Widget>[
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     Text(
-                      'Explore Nail Portfolios',
+                      'Nail Artists Near You',
                       style: textTheme.displaySmall,
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      'What you see is what you pay. Fixed Rand pricing, exact duration, and verified salons only.',
-                      style: textTheme.bodyMedium,
+                    Row(
+                      children: <Widget>[
+                        const Icon(
+                          Icons.near_me_outlined,
+                          size: 15,
+                          color: BrandConfig.roseDark,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Showing artists closest to you in $cityLabel',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: BrandConfig.textMuted,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 16),
-                    _buildCityFilterRow(),
-                    const SizedBox(height: 12),
-                    _buildTierFilterRow(),
-                    const SizedBox(height: 12),
-                    _buildPriceFilterBar(),
                   ],
                 ),
               ),
             ),
-            if (items.isEmpty)
+            if (artists.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: _buildEmptyState(textTheme),
@@ -429,133 +492,34 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
             else
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-                sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 360,
-                    mainAxisSpacing: 18,
-                    crossAxisSpacing: 18,
-                    childAspectRatio: 0.60,
-                  ),
+                sliver: SliverList(
                   delegate: SliverChildBuilderDelegate(
                     (context, index) {
-                      final contract = items[index];
-                      return VisualContractCard(
-                        key: Key('feed_card_${contract.id}'),
-                        item: contract,
-                        distanceKm: _sortNearMe ? _distanceKmFor(contract) : null,
-                        onTap: () {
-                          if (widget.onSelectContract != null) {
-                            widget.onSelectContract!(contract);
-                          } else {
-                            _showContractPreviewModal(contract);
-                          }
-                        },
+                      final artist = artists[index];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: _NearbyArtistCard(
+                          artist: artist,
+                          onOpenArtist: () {
+                            if (artist.looks.length == 1 &&
+                                widget.onSelectContract != null) {
+                              widget.onSelectContract!(artist.looks.first);
+                            } else {
+                              _openArtistPortfolioSheet(artist);
+                            }
+                          },
+                          onSelectLook: (look) {
+                            widget.onSelectContract?.call(look);
+                          },
+                        ),
                       );
                     },
-                    childCount: items.length,
+                    childCount: artists.length,
                   ),
                 ),
               ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildCityFilterRow() {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: <Widget>[
-        _FilterPill(
-          key: const Key('filter_city_ALL'),
-          label: 'All Cities (CPT & JHB)',
-          isSelected: _cityFilter == 'ALL',
-          onTap: () => setState(() => _cityFilter = 'ALL'),
-        ),
-        _FilterPill(
-          key: const Key('filter_city_CPT'),
-          label: 'Cape Town (CPT)',
-          isSelected: _cityFilter == 'CPT',
-          onTap: () => setState(() => _cityFilter = 'CPT'),
-        ),
-        _FilterPill(
-          key: const Key('filter_city_JHB'),
-          label: 'Johannesburg (JHB)',
-          isSelected: _cityFilter == 'JHB',
-          onTap: () => setState(() => _cityFilter = 'JHB'),
-        ),
-        _FilterPill(
-          key: const Key('filter_near_me'),
-          label: _sortNearMe ? 'Near Me (Active)' : 'Near Me',
-          isSelected: _sortNearMe,
-          onTap: () => setState(() => _sortNearMe = !_sortNearMe),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTierFilterRow() {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: <Widget>[
-        _FilterPill(
-          key: const Key('filter_badge_ALL'),
-          label: 'All Merit Tiers',
-          isSelected: _selectedBadgeFilter == null,
-          onTap: () => setState(() => _selectedBadgeFilter = null),
-        ),
-        for (final badge in TechTierBadge.values)
-          _FilterPill(
-            key: Key('filter_badge_${badge.code}'),
-            label: badge.label,
-            isSelected: _selectedBadgeFilter == badge,
-            onTap: () => setState(() => _selectedBadgeFilter = badge),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildPriceFilterBar() {
-    const priceCaps = <int>[350, 450, 600];
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: BrandConfig.surfaceCard,
-        borderRadius: BorderRadius.circular(BrandConfig.inputRadius),
-        border: Border.all(color: BrandConfig.borderWarm),
-      ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 10,
-        runSpacing: 8,
-        children: <Widget>[
-          Text(
-            'Maximum Base Price: Up to R$_maxPriceZar',
-            style: const TextStyle(
-              fontFamily: BrandConfig.bodyFontFamily,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: BrandConfig.espresso,
-            ),
-          ),
-          Wrap(
-            spacing: 6,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final cap in priceCaps)
-                _FilterPill(
-                  key: Key('filter_price_$cap'),
-                  label: '≤ R$cap',
-                  isSelected: _maxPriceZar == cap,
-                  onTap: () => setState(() => _maxPriceZar = cap),
-                ),
-            ],
-          ),
-        ],
       ),
     );
   }
@@ -568,34 +532,21 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             const Icon(
-              Icons.search_off_outlined,
+              Icons.location_off_outlined,
               size: 44,
               color: BrandConfig.rosePrimary,
             ),
             const SizedBox(height: 12),
             Text(
-              'No nail sets match these filters',
+              'No nail artists found nearby',
               textAlign: TextAlign.center,
               style: textTheme.headlineMedium,
             ),
             const SizedBox(height: 6),
             Text(
-              'Reset your city, tier badge, or price cap to view all verified Cape Town and Johannesburg nail sets.',
+              'You can change your preferred city anytime in Profile -> Settings.',
               textAlign: TextAlign.center,
               style: textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton(
-              key: const Key('filter_reset_button'),
-              onPressed: () {
-                setState(() {
-                  _cityFilter = 'ALL';
-                  _sortNearMe = false;
-                  _selectedBadgeFilter = null;
-                  _maxPriceZar = 600;
-                });
-              },
-              child: const Text('Reset Filters'),
             ),
           ],
         ),
@@ -604,52 +555,269 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
   }
 }
 
-class _FilterPill extends StatelessWidget {
-  const _FilterPill({
-    super.key,
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
+class _NearbyArtistSummary {
+  const _NearbyArtistSummary({
+    required this.techId,
+    required this.techDisplayName,
+    required this.tierBadge,
+    required this.city,
+    required this.nearestAreaLabel,
+    required this.nearestDistanceKm,
+    required this.startingPriceZar,
+    required this.looks,
   });
 
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
+  final String techId;
+  final String techDisplayName;
+  final TechTierBadge tierBadge;
+  final String city;
+  final String nearestAreaLabel;
+  final double? nearestDistanceKm;
+  final int startingPriceZar;
+  final List<VisualContractItem> looks;
+}
+
+class _NearbyArtistCard extends StatelessWidget {
+  const _NearbyArtistCard({
+    required this.artist,
+    required this.onOpenArtist,
+    required this.onSelectLook,
+  });
+
+  final _NearbyArtistSummary artist;
+  final VoidCallback onOpenArtist;
+  final ValueChanged<VisualContractItem> onSelectLook;
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final bool isCertifiedPro = artist.tierBadge == TechTierBadge.certifiedPro;
+    final featuredLook = artist.looks.first;
+
     return Semantics(
       button: true,
-      selected: isSelected,
+      label: '${artist.techDisplayName}, starting from R${artist.startingPriceZar}',
       child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
+        key: Key('artist_card_${artist.techId}'),
+        borderRadius: BorderRadius.circular(BrandConfig.largeCardRadius),
+        onTap: onOpenArtist,
         child: Container(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            color: isSelected
-                ? BrandConfig.espresso
-                : BrandConfig.surfaceCard,
-            borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
-            border: Border.all(
-              color: isSelected
-                  ? BrandConfig.espresso
-                  : BrandConfig.borderWarm,
-            ),
+            color: BrandConfig.surfaceCard,
+            borderRadius: BorderRadius.circular(BrandConfig.largeCardRadius),
+            border: Border.all(color: BrandConfig.borderWarm),
+            boxShadow: BrandConfig.softCardShadow,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Text(
-                label,
-                style: TextStyle(
-                  fontFamily: BrandConfig.bodyFontFamily,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: isSelected
-                      ? BrandConfig.surfaceCard
-                      : BrandConfig.espresso,
+              Container(
+                height: 150,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: <Color>[
+                      BrandConfig.blushSoft,
+                      Color(0xFFEED5D9),
+                      Color(0xFFE7CFC6),
+                    ],
+                  ),
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Container(
+                            width: 52,
+                            height: 52,
+                            decoration: BoxDecoration(
+                              color: const Color(0xE6FFFFFF),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: BrandConfig.borderWarm),
+                            ),
+                            child: const Icon(
+                              Icons.spa_outlined,
+                              color: BrandConfig.roseDark,
+                              size: 26,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            featuredLook.styleCategory,
+                            style: textTheme.labelMedium?.copyWith(
+                              color: BrandConfig.espresso,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Positioned(
+                      top: 12,
+                      left: 12,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isCertifiedPro
+                              ? BrandConfig.espresso
+                              : BrandConfig.surfaceCard,
+                          borderRadius:
+                              BorderRadius.circular(BrandConfig.pillRadius),
+                          border: Border.all(
+                            color: isCertifiedPro
+                                ? BrandConfig.champagne
+                                : BrandConfig.borderWarm,
+                          ),
+                        ),
+                        child: Text(
+                          artist.tierBadge.label,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: isCertifiedPro
+                                ? BrandConfig.surfaceCard
+                                : BrandConfig.espresso,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (artist.nearestDistanceKm != null)
+                      Positioned(
+                        top: 12,
+                        right: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: BrandConfig.surfaceCard,
+                            borderRadius:
+                                BorderRadius.circular(BrandConfig.pillRadius),
+                            border: Border.all(color: BrandConfig.borderWarm),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              const Icon(
+                                Icons.near_me_rounded,
+                                size: 13,
+                                color: BrandConfig.roseDark,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '~${artist.nearestDistanceKm!.toStringAsFixed(1)} km',
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: BrandConfig.espresso,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                artist.techDisplayName,
+                                style: textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                artist.nearestAreaLabel,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: BrandConfig.textMuted,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: <Widget>[
+                            Text(
+                              'From R${artist.startingPriceZar}',
+                              style: textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: BrandConfig.espresso,
+                              ),
+                            ),
+                            Text(
+                              'Est. ${BrandConfig.formatDuration(featuredLook.baseDurationMinutes)}',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: BrandConfig.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: BrandConfig.bgCream,
+                        borderRadius:
+                            BorderRadius.circular(BrandConfig.inputRadius),
+                        border: Border.all(color: BrandConfig.borderWarm),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              featuredLook.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: BrandConfig.espresso,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            artist.looks.length > 1
+                                ? 'View ${artist.looks.length} sets'
+                                : 'View look',
+                            style: textTheme.labelMedium?.copyWith(
+                              color: BrandConfig.roseDark,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: BrandConfig.roseDark,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

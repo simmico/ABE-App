@@ -108,8 +108,20 @@ abstract final class BrandConfig {
   ];
 
   /// Platform fee percentage (15%) and cancellation split constants.
+  /// Phase 1 launch policy: 100% credited to Client ABE Wallet (0% client fee).
   static const double platformFeeRate = 0.15;
-  static const double clientLateCancelWalletRefundRate = 0.75;
-  static const double clientLateCancelTechCompensationRate = 0.25;
+  static const double clientLateCancelWalletRefundRate = 1.00;
+  static const double clientLateCancelTechCompensationRate = 0.00;
   static const double techCancelClientWalletRefundRate = 1.00;
+
+  /// Formats a duration in minutes into a human-friendly hours/minutes label
+  /// (e.g. `105` -> `1h 45m`, `60` -> `1h`, `45` -> `45m`).
+  static String formatDuration(int minutes) {
+    final safe = minutes < 0 ? 0 : minutes;
+    final hours = safe ~/ 60;
+    final mins = safe % 60;
+    if (hours == 0) return '${mins}m';
+    if (mins == 0) return '${hours}h';
+    return '${hours}h ${mins}m';
+  }
 }

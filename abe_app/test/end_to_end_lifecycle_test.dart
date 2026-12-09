@@ -46,30 +46,24 @@ void registerAbeLifecycleE2eTests() {
         );
 
         // ------------------------------------------------------------------
-        // Step 1: Discovery Feed -> filter Cape Town -> select first set
+        // Step 1: Discovery Feed (CPT) -> select first nearby artist look
         // ------------------------------------------------------------------
         VisualContractItem? pickedContract;
         await tester.pumpWidget(
           MaterialApp(
             theme: AbeTheme.lightTheme,
             home: DiscoveryFeedScreen(
+              initialCityFilter: 'CPT',
               onSelectContract: (item) => pickedContract = item,
             ),
           ),
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.byKey(const Key('filter_city_CPT')));
+        final firstArtistFinder = find.byKey(const Key('artist_card_tech_cpt_01'));
+        await tester.ensureVisible(firstArtistFinder);
         await tester.pumpAndSettle();
-
-        final firstCardFinder = find.byKey(const Key('feed_card_vc_cpt_01'));
-        await tester.scrollUntilVisible(
-          firstCardFinder,
-          220,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(firstCardFinder);
+        await tester.tap(firstArtistFinder);
         await tester.pumpAndSettle();
 
         expect(pickedContract, isNotNull);
@@ -77,7 +71,7 @@ void registerAbeLifecycleE2eTests() {
         expect(contract.city, 'CPT');
 
         // ------------------------------------------------------------------
-        // Step 2: Modifier & Voucher Toggle -> Confirm Quote
+        // Step 2: Modifier Toggle -> Confirm Quote (vouchers live on Checkout)
         // ------------------------------------------------------------------
         BookingPriceQuote? confirmedQuote;
         await tester.pumpWidget(
@@ -98,12 +92,6 @@ void registerAbeLifecycleE2eTests() {
         await tester.tap(modRow);
         await tester.pumpAndSettle();
 
-        final voucherField = find.byKey(const Key('booking_voucher_input'));
-        await tester.ensureVisible(voucherField);
-        await tester.enterText(voucherField, 'ABEWELCOME50');
-        await tester.tap(find.byKey(const Key('booking_voucher_apply_button')));
-        await tester.pumpAndSettle();
-
         await tester.tap(find.byKey(const Key('booking_confirm_button')));
         await tester.pumpAndSettle();
 
@@ -117,8 +105,6 @@ void registerAbeLifecycleE2eTests() {
         expect(confirmedQuote, isNotNull);
         final quote = confirmedQuote!;
         expect(quote.selectedLineItems, isNotEmpty);
-        expect(quote.appliedVoucherCode, 'ABEWELCOME50');
-        expect(quote.voucherDiscountZar, 50);
 
         // ------------------------------------------------------------------
         // Step 3: Strict Venue-Only Policy Check
@@ -338,7 +324,7 @@ void registerAbeLifecycleE2eTests() {
         );
 
         // ------------------------------------------------------------------
-        // Step 8: 75/25 Client Late Cancellation Split + Closed-Loop Guard
+        // Step 8: Client Cancellation (100% ABE Wallet, 0% Fee) + Closed-Loop Guard
         // ------------------------------------------------------------------
         final cancelOutcome = walletService.processCancellationSplit(
           bookingId: 'bk_e2e_cancel_01',
@@ -346,14 +332,14 @@ void registerAbeLifecycleE2eTests() {
           techId: contract.techId,
           paidAmountCents: 40000, // R400 paid upfront
           cancelledByTech: false,
-          idempotencyKey: 'e2e_cancel_75_25',
+          idempotencyKey: 'e2e_cancel_100_0',
         );
-        expect(cancelOutcome.clientWalletCreditedCents, 30000); // 75%
-        expect(cancelOutcome.techCompensatedCents, 10000); // 25%
-        expect(walletService.getClientWallet(clientId).balanceCents, 30000);
+        expect(cancelOutcome.clientWalletCreditedCents, 40000); // 100%
+        expect(cancelOutcome.techCompensatedCents, 0); // 0%
+        expect(walletService.getClientWallet(clientId).balanceCents, 40000);
         expect(
           walletService.getTechAccount(contract.techId).unpaidNetEarningsCents,
-          expectedNetCents + 10000,
+          expectedNetCents,
         );
 
         // Closed-loop wallet must never allow cash withdrawal

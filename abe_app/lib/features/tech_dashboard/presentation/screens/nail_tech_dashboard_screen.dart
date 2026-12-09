@@ -14,12 +14,14 @@ class NailTechDashboardScreen extends StatelessWidget {
     this.onOpenCalendarSetup,
     this.onOpenPortfolioUpload,
     this.onBack,
+    this.appBarActions,
   });
 
   final TechDashboardSnapshot snapshot;
   final VoidCallback? onOpenCalendarSetup;
   final VoidCallback? onOpenPortfolioUpload;
   final VoidCallback? onBack;
+  final List<Widget>? appBarActions;
 
   @override
   Widget build(BuildContext context) {
@@ -29,25 +31,30 @@ class NailTechDashboardScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         leading: onBack != null
             ? IconButton(
                 icon: const Icon(Icons.arrow_back_rounded),
                 onPressed: onBack,
               )
             : null,
-        title: const Text('Tech Studio Hub'),
+        title: const Text('Home'),
+        actions: appBarActions,
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
         children: <Widget>[
           _buildHeaderCard(context, tech),
-          const SizedBox(height: 16),
-          _buildTierProgressCard(context, eval.currentTier, eval.nextTier,
-              eval.progressToNextTier, eval.nextStepSummary),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
+          _buildTierProgressCard(
+            context,
+            eval.currentTier,
+            eval.nextTier,
+            eval.progressToNextTier,
+            eval.nextStepSummary,
+          ),
+          const SizedBox(height: 14),
           _buildMetricsRow(context),
-          const SizedBox(height: 16),
-          _buildQuickActions(context),
           const SizedBox(height: 22),
           Text(
             "Today's Appointments",
@@ -56,17 +63,35 @@ class NailTechDashboardScreen extends StatelessWidget {
           const SizedBox(height: 10),
           if (snapshot.todayAppointments.isEmpty)
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
                 color: BrandConfig.surfaceCard,
                 borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
                 border: Border.all(color: BrandConfig.borderWarm),
               ),
-              child: Text(
-                'No appointments booked for today yet.',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: BrandConfig.textMuted,
-                    ),
+              child: Column(
+                children: <Widget>[
+                  const Icon(
+                    Icons.event_available_outlined,
+                    size: 32,
+                    color: BrandConfig.rosePrimary,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'No bookings today',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Your confirmed appointments for today will show up here.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: BrandConfig.textMuted,
+                        ),
+                  ),
+                ],
               ),
             )
           else
@@ -107,12 +132,13 @@ class NailTechDashboardScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  tech.displayName,
+                  'Hi, ${tech.displayName}',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${snapshot.venueName} • ${tech.city}',
+                  (BrandConfig.cityDisplayNames[tech.city] ?? tech.city)
+                      .replaceAll(RegExp(r'\s*\([^)]*\)'), ''),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: BrandConfig.textMuted,
                         fontWeight: FontWeight.w600,
@@ -226,65 +252,31 @@ class NailTechDashboardScreen extends StatelessWidget {
   }
 
   Widget _buildMetricsRow(BuildContext context) {
-    return Column(
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: _StatTile(
-                tileKey: const Key('pending_payout_tile'),
-                label: 'Pending Payout',
-                value: 'R${snapshot.pendingPayoutZar}',
-                subtitle: 'Weekly auto-payout',
-                accentColor: BrandConfig.rosePrimary,
-              ),
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            child: _StatTile(
+              tileKey: const Key('earned_this_week_tile'),
+              label: 'Earned This Week',
+              value: 'R${snapshot.earnedThisWeekZar}',
+              subtitle: 'Net after fees',
+              accentColor: BrandConfig.rosePrimary,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _StatTile(
-                tileKey: const Key('store_credit_tile'),
-                label: 'Stock-Up Credit',
-                value: 'R${snapshot.stockUpStoreCreditZar}',
-                subtitle: 'Supply Store allowance',
-                accentColor: BrandConfig.champagne,
-              ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _StatTile(
+              tileKey: const Key('earned_this_month_tile'),
+              label: 'Earned This Month',
+              value: 'R${snapshot.earnedThisMonthZar}',
+              subtitle: '${snapshot.chairTurnoverCountToday} bookings today',
+              accentColor: BrandConfig.sageSuccess,
             ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        _StatTile(
-          tileKey: const Key('chair_turnover_tile'),
-          label: 'Chair Turnover Today',
-          value:
-              '${snapshot.chairTurnoverCountToday} clients • ${snapshot.chairUtilisationPercent}% utilised',
-          subtitle: 'Commercial salon & partner chair bookings',
-          accentColor: BrandConfig.sageSuccess,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildQuickActions(BuildContext context) {
-    return Row(
-      children: <Widget>[
-        Expanded(
-          child: OutlinedButton.icon(
-            key: const Key('dashboard_calendar_button'),
-            onPressed: onOpenCalendarSetup,
-            icon: const Icon(Icons.calendar_month_outlined, size: 18),
-            label: const Text('Studio Hours'),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: ElevatedButton.icon(
-            key: const Key('dashboard_upload_look_button'),
-            onPressed: onOpenPortfolioUpload,
-            icon: const Icon(Icons.add_a_photo_outlined, size: 18),
-            label: const Text('Upload Look'),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -331,7 +323,7 @@ class NailTechDashboardScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  '${appt.clientName} • ${appt.durationMinutes} mins • ${appt.venueName}',
+                  '${appt.clientName} • ${BrandConfig.formatDuration(appt.durationMinutes)} • ${appt.venueName}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: BrandConfig.textMuted,
                       ),

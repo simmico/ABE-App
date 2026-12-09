@@ -3,74 +3,477 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/config/brand_config.dart';
 import 'client_bookings_screen.dart';
 
-/// Nail Tech Jobs tab linking active studio bookings directly to the
-/// Biometric + 4-Digit PIN Start Lock and Live Camera Completion Lock.
-class TechJobsScreen extends StatelessWidget {
+/// Unified Nail Tech Calendar & Appointments tab.
+///
+/// Combines a 7-day calendar strip, 1-tap full-day or time-window blockouts
+/// (synced with the shared slot engine), and the day's confirmed bookings
+/// with Session PIN start, live-camera completion, and 3-strike cancellation.
+class TechJobsScreen extends StatefulWidget {
   const TechJobsScreen({
     super.key,
     required this.bookings,
     required this.onStartAppointment,
     required this.onCompleteAppointment,
     required this.onTechCancelBooking,
+    this.cancellationsLast90Days = 0,
+    this.appBarActions,
   });
 
   final List<ActiveBookingSummary> bookings;
   final void Function(ActiveBookingSummary booking) onStartAppointment;
   final void Function(ActiveBookingSummary booking) onCompleteAppointment;
   final void Function(ActiveBookingSummary booking) onTechCancelBooking;
+  final int cancellationsLast90Days;
+  final List<Widget>? appBarActions;
+
+  @override
+  State<TechJobsScreen> createState() => _TechJobsScreenState();
+}
+
+class _TechJobsScreenState extends State<TechJobsScreen> {
+  late DateTime _selectedDate;
+  late DateTime _stripStartDate;
+  final Set<String> _blockedFullDays = <String>{};
+  final Map<String, List<String>> _blockedTimeWindowsByDay =
+      <String, List<String>>{};
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _selectedDate = DateTime(now.year, now.month, now.day);
+    _stripStartDate = _selectedDate;
+  }
+
+  static String _dateKey(DateTime date) {
+    final m = date.month.toString().padLeft(2, '0');
+    final d = date.day.toString().padLeft(2, '0');
+    return '${date.year}-$m-$d';
+  }
+
+  bool get _isSelectedToday {
+    final now = DateTime.now();
+    return _selectedDate.year == now.year &&
+        _selectedDate.month == now.month &&
+        _selectedDate.day == now.day;
+  }
+
+  Future<void> _pickAnyDate() async {
+    final now = DateTime.now();
+    final first = DateTime(now.year, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate.isBefore(first) ? first : _selectedDate,
+      firstDate: first,
+      lastDate: first.add(const Duration(days: 180)),
+    );
+    if (picked != null) {
+      setState(() {
+        _selectedDate = DateTime(picked.year, picked.month, picked.day);
+        _stripStartDate = _selectedDate;
+      });
+    }
+  }
+
+  static String _shortWeekday(int weekday) {
+    const names = <int, String>{
+      DateTime.monday: 'Mon',
+      DateTime.tuesday: 'Tue',
+      DateTime.wednesday: 'Wed',
+      DateTime.thursday: 'Thu',
+      DateTime.friday: 'Fri',
+      DateTime.saturday: 'Sat',
+      DateTime.sunday: 'Sun',
+    };
+    return names[weekday] ?? '';
+  }
+
+  static String _shortMonth(int month) {
+    const names = <int, String>{
+      1: 'Jan',
+      2: 'Feb',
+      3: 'Mar',
+      4: 'Apr',
+      5: 'May',
+      6: 'Jun',
+      7: 'Jul',
+      8: 'Aug',
+      9: 'Sep',
+      10: 'Oct',
+      11: 'Nov',
+      12: 'Dec',
+    };
+    return names[month] ?? '';
+  }
+
+  void _openBlockTimeWindowSheet() {
+    String startLabel = '13:00';
+    String endLabel = '14:00';
+    const timeOptions = <String>[
+      '09:00',
+      '10:00',
+      '11:00',
+      '12:00',
+      '13:00',
+      '14:00',
+      '15:00',
+      '16:00',
+      '17:00',
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: BrandConfig.bgCream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      'Block a Time Window',
+                      style: Theme.of(sheetContext).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Clients will not be offered any slots that overlap this window (including longer bookings with extras).',
+                      style: Theme.of(sheetContext)
+                          .textTheme
+                          .bodySmall
+                          ?.copyWith(color: BrandConfig.textMuted),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: startLabel,
+                            decoration: const InputDecoration(labelText: 'From'),
+                            items: timeOptions
+                                .map(
+                                  (t) => DropdownMenuItem<String>(
+                                    value: t,
+                                    child: Text(t),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) {
+                                setSheetState(() => startLabel = v);
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            initialValue: endLabel,
+                            decoration: const InputDecoration(labelText: 'To'),
+                            items: timeOptions
+                                .map(
+                                  (t) => DropdownMenuItem<String>(
+                                    value: t,
+                                    child: Text(t),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) {
+                                setSheetState(() => endLabel = v);
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    ElevatedButton(
+                      onPressed: () {
+                        final key = _dateKey(_selectedDate);
+                        setState(() {
+                          final list = _blockedTimeWindowsByDay.putIfAbsent(
+                            key,
+                            () => <String>[],
+                          );
+                          final label = '$startLabel - $endLabel';
+                          if (!list.contains(label)) {
+                            list.add(label);
+                          }
+                        });
+                        Navigator.of(sheetContext).pop();
+                      },
+                      child: const Text('Save Blockout'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _confirmTechCancel(ActiveBookingSummary booking) async {
+    final int used = widget.cancellationsLast90Days;
+    final bool overLimit = used >= 3;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: BrandConfig.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+          ),
+          title: const Text('Cancel this booking?'),
+          content: Text(
+            overLimit
+                ? 'You have already used all 3 free cancellations in the last 90 days. Cancelling again may affect your artist tier and account standing.'
+                : 'Are you sure you want to cancel ${booking.clientName}\'s appointment? You have used $used of 3 free cancellations in the last 90 days.',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Keep Booking'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Yes, Cancel'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true) {
+      widget.onTechCancelBooking(booking);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final selectedKey = _dateKey(_selectedDate);
+    final bool isDayBlocked = _blockedFullDays.contains(selectedKey);
+    final List<String> blockedWindows =
+        _blockedTimeWindowsByDay[selectedKey] ?? const <String>[];
+    final List<ActiveBookingSummary> dayBookings =
+        _isSelectedToday ? widget.bookings : const <ActiveBookingSummary>[];
+    final stripDates = List<DateTime>.generate(
+      30,
+      (index) => _stripStartDate.add(Duration(days: index)),
+    );
 
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: const Text('Studio Appointments'),
+        title: const Text('Calendar'),
+        actions: widget.appBarActions,
       ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
           children: <Widget>[
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: BrandConfig.surfaceCard,
-                borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
-                border: Border.all(color: BrandConfig.borderWarm),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  const Icon(
-                    Icons.lock_outline_rounded,
-                    color: BrandConfig.roseDark,
-                    size: 20,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: <Widget>[
+                Text(
+                  '${_shortMonth(_selectedDate.month)} ${_selectedDate.year}',
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Start Lock requires your biometric check and the client\'s 4-digit PIN. Completion Lock requires a live in-app camera photo to release 85% net earnings.',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: BrandConfig.espresso,
-                        height: 1.4,
+                ),
+                OutlinedButton.icon(
+                  key: const Key('tech_cal_pick_date_button'),
+                  onPressed: _pickAnyDate,
+                  icon: const Icon(Icons.calendar_today_outlined, size: 16),
+                  label: const Text('Pick Date'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 82,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: stripDates.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final date = stripDates[index];
+                  final key = _dateKey(date);
+                  final isSelected = key == selectedKey;
+                  final isBlocked = _blockedFullDays.contains(key);
+                  final now = DateTime.now();
+                  final isToday = date.year == now.year &&
+                      date.month == now.month &&
+                      date.day == now.day;
+                  final hasBooking = isToday && widget.bookings.isNotEmpty;
+
+                  return GestureDetector(
+                    key: Key('tech_cal_day_$index'),
+                    onTap: () => setState(() => _selectedDate = date),
+                    child: Container(
+                      width: 66,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? BrandConfig.rosePrimary
+                            : BrandConfig.surfaceCard,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: isSelected
+                              ? BrandConfig.rosePrimary
+                              : BrandConfig.borderWarm,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Text(
+                            _shortWeekday(date.weekday),
+                            style: textTheme.labelSmall?.copyWith(
+                              color: isSelected
+                                  ? BrandConfig.surfaceCard
+                                  : BrandConfig.textMuted,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${date.day} ${_shortMonth(date.month)}',
+                            style: textTheme.labelMedium?.copyWith(
+                              color: isSelected
+                                  ? BrandConfig.surfaceCard
+                                  : BrandConfig.espresso,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: isSelected
+                                  ? BrandConfig.surfaceCard
+                                  : isBlocked
+                                      ? BrandConfig.errorTerracotta
+                                      : hasBooking
+                                          ? BrandConfig.sageSuccess
+                                          : BrandConfig.borderWarm,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                  );
+                },
               ),
             ),
-            const SizedBox(height: 16),
-            for (final booking in bookings) ...<Widget>[
-              _TechJobCard(
-                booking: booking,
-                onStart: () => onStartAppointment(booking),
-                onComplete: () => onCompleteAppointment(booking),
-                onTechCancel: () => onTechCancelBooking(booking),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                FilterChip(
+                  key: const Key('tech_cal_block_full_day'),
+                  label: Text(isDayBlocked ? 'Day Blocked' : 'Block Full Day'),
+                  selected: isDayBlocked,
+                  selectedColor: BrandConfig.errorSoft,
+                  onSelected: (selected) {
+                    setState(() {
+                      if (selected) {
+                        _blockedFullDays.add(selectedKey);
+                      } else {
+                        _blockedFullDays.remove(selectedKey);
+                      }
+                    });
+                  },
+                ),
+                ActionChip(
+                  key: const Key('tech_cal_block_window'),
+                  avatar: const Icon(Icons.schedule_outlined, size: 16),
+                  label: const Text('Block Time Window'),
+                  onPressed: _openBlockTimeWindowSheet,
+                ),
+              ],
+            ),
+            if (blockedWindows.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: blockedWindows.map((window) {
+                  return InputChip(
+                    label: Text('Blocked: $window'),
+                    onDeleted: () {
+                      setState(() {
+                        _blockedTimeWindowsByDay[selectedKey]?.remove(window);
+                      });
+                    },
+                  );
+                }).toList(),
               ),
-              const SizedBox(height: 14),
             ],
+            const SizedBox(height: 18),
+            Text(
+              _isSelectedToday
+                  ? "Today's Bookings"
+                  : 'Bookings for ${_shortWeekday(_selectedDate.weekday)}, ${_selectedDate.day} ${_shortMonth(_selectedDate.month)}',
+              style: textTheme.titleLarge,
+            ),
+            const SizedBox(height: 10),
+            if (isDayBlocked)
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: BrandConfig.surfaceCard,
+                  borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+                  border: Border.all(color: BrandConfig.borderWarm),
+                ),
+                child: Text(
+                  'You have blocked this full day. Clients cannot book you on this date.',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: BrandConfig.textMuted,
+                  ),
+                ),
+              )
+            else if (dayBookings.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: BrandConfig.surfaceCard,
+                  borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+                  border: Border.all(color: BrandConfig.borderWarm),
+                ),
+                child: Text(
+                  'No bookings scheduled for this day yet.',
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: BrandConfig.textMuted,
+                  ),
+                ),
+              )
+            else
+              for (final booking in dayBookings) ...<Widget>[
+                _TechJobCard(
+                  booking: booking,
+                  onStart: () => widget.onStartAppointment(booking),
+                  onComplete: () => widget.onCompleteAppointment(booking),
+                  onTechCancel: () => _confirmTechCancel(booking),
+                ),
+                const SizedBox(height: 14),
+              ],
           ],
         ),
       ),
@@ -97,7 +500,8 @@ class _TechJobCard extends StatelessWidget {
     final int abeFeeZar = (booking.totalPriceZar * 0.15).round();
     final int chairFeeZar = booking.isPartnerChair ? booking.chairFeeZar : 0;
     final int netEarningsZar =
-        (booking.totalPriceZar - abeFeeZar - chairFeeZar).clamp(0, booking.totalPriceZar);
+        (booking.totalPriceZar - abeFeeZar - chairFeeZar)
+            .clamp(0, booking.totalPriceZar);
     final bool isConfirmed = booking.stage == BookingLifecycleStage.confirmed;
     final bool isInProgress = booking.stage == BookingLifecycleStage.inProgress;
     final bool isCompleted = booking.stage == BookingLifecycleStage.completed;
@@ -139,9 +543,7 @@ class _TechJobCard extends StatelessWidget {
                 ),
               ),
               Text(
-                booking.isPartnerChair && chairFeeZar > 0
-                    ? 'Net R$netEarningsZar (after 15% + R$chairFeeZar chair)'
-                    : 'Net R$netEarningsZar (85%)',
+                'Net R$netEarningsZar',
                 style: textTheme.titleSmall?.copyWith(
                   color: BrandConfig.sageSuccess,
                   fontWeight: FontWeight.w700,
@@ -164,7 +566,7 @@ class _TechJobCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '${booking.venueName} (${booking.city}) • ${booking.durationMinutes} mins',
+            '${booking.venueName} • ${BrandConfig.formatDuration(booking.durationMinutes)}',
             style: textTheme.bodySmall?.copyWith(color: BrandConfig.espresso),
           ),
           if (booking.isPartnerChair && isConfirmed) ...<Widget>[
@@ -178,7 +580,7 @@ class _TechJobCard extends StatelessWidget {
                 border: Border.all(color: BrandConfig.champagne),
               ),
               child: Text(
-                'Partner Chair Prep: Arrive 15 mins early to set up your kit (bring your own lamp, gels, and tools).'
+                'Partner Chair Prep: Arrive 15 mins early to set up your kit.'
                 '${booking.salonHouseNote != null ? ' House note: ${booking.salonHouseNote}' : ''}',
                 style: textTheme.bodySmall?.copyWith(
                   color: BrandConfig.espresso,
@@ -195,7 +597,7 @@ class _TechJobCard extends StatelessWidget {
                 key: Key('tech_start_job_${booking.bookingId}'),
                 onPressed: onStart,
                 icon: const Icon(Icons.lock_open_rounded, size: 18),
-                label: const Text('Start Appointment (Biometric + PIN)'),
+                label: const Text('Start Appointment'),
               ),
             ),
             const SizedBox(height: 8),
@@ -204,7 +606,7 @@ class _TechJobCard extends StatelessWidget {
               child: OutlinedButton.icon(
                 onPressed: onTechCancel,
                 icon: const Icon(Icons.event_busy_outlined, size: 18),
-                label: const Text('Cancel as Tech (100% Client Wallet + Voucher)'),
+                label: const Text('Cancel Booking'),
               ),
             ),
           ] else if (isInProgress) ...<Widget>[
@@ -214,7 +616,7 @@ class _TechJobCard extends StatelessWidget {
                 key: Key('tech_complete_job_${booking.bookingId}'),
                 onPressed: onComplete,
                 icon: const Icon(Icons.camera_alt_outlined, size: 18),
-                label: const Text('Complete with Live Camera Photo'),
+                label: const Text('Complete Booking'),
               ),
             ),
           ] else if (booking.statusNote != null) ...<Widget>[

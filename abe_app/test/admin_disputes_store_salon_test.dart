@@ -135,9 +135,9 @@ void main() {
         ),
       );
 
-      expect(find.text('1. Booked Contract'), findsWidgets);
-      expect(find.text('2. Live Camera Proof'), findsWidgets);
-      expect(find.text('3. Client Dispute'), findsWidgets);
+      expect(find.text('1. Booked Look'), findsWidgets);
+      expect(find.text('2. Finished Nails'), findsWidgets);
+      expect(find.text('3. Client Photo'), findsWidgets);
 
       final refundBtn = find.byKey(const Key('dispute_refund_client_disp_01'));
       await tester.ensureVisible(refundBtn);
@@ -245,37 +245,25 @@ void main() {
           home: SalonPartnerPortalScreen(portalService: salonService),
         ),
       );
-      expect(find.text('Free Live Chair Diary'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('salon_guaranteed_revenue_value')),
-        220,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('R900'), findsOneWidget); // (4*120) + (3*140)
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('salon_name_input')),
-        220,
-        scrollable: find.byType(Scrollable).first,
-      );
+      expect(find.text('Salon Calendar'), findsOneWidget);
+      expect(find.byKey(const Key('salon_pick_date_button')), findsOneWidget);
+      expect(find.byKey(const Key('salon_chair_card_1')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('salon_add_walkin_button')));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.byKey(const Key('salon_name_input')),
-        'The Velvet Nail Bar',
+        find.byKey(const Key('salon_walkin_client_input')),
+        'Sarah Walk-In',
       );
-      final publishBtn = find.byKey(const Key('salon_publish_chair_button'));
+      await tester.tap(find.byKey(const Key('salon_walkin_save_button')));
+      await tester.pumpAndSettle();
+
       await tester.scrollUntilVisible(
-        publishBtn,
+        find.textContaining('Sarah Walk-In'),
         220,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.pumpAndSettle();
-      await tester.tap(publishBtn);
-      await tester.pumpAndSettle();
-
-      await tester.drag(find.byType(ListView), const Offset(0, -320));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('The Velvet Nail Bar'), findsWidgets);
+      expect(find.textContaining('Sarah Walk-In'), findsOneWidget);
     });
   });
 }

@@ -40,6 +40,7 @@ class TechPortfolioUploadScreen extends StatefulWidget {
     this.repository,
     this.onContractPublished,
     this.onBack,
+    this.appBarActions,
   });
 
   final String techId;
@@ -50,6 +51,7 @@ class TechPortfolioUploadScreen extends StatefulWidget {
   final VisualContractRepository? repository;
   final void Function(VisualContractItem createdContract)? onContractPublished;
   final VoidCallback? onBack;
+  final List<Widget>? appBarActions;
 
   /// Minimum and maximum bounds for Visual Contract base prices and durations.
   static const int minBasePriceZar = 150;
@@ -134,6 +136,7 @@ class TechPortfolioUploadScreen extends StatefulWidget {
 
 class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
   final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _styleController = TextEditingController();
   final TextEditingController _priceController =
       TextEditingController(text: '450');
   final TextEditingController _durationController =
@@ -142,15 +145,11 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
   late final VisualContractRepository _repository;
   late final List<CommercialVenue> _venues;
   late final List<BookingModifier> _modifierPresets;
-  final Set<String> _enabledModifierIds = <String>{
-    'mod_soak_off',
-    'mod_extra_length',
-    'mod_nail_repair',
-  };
 
   late StudioPhotoSample _selectedPhoto;
   late String _selectedCity;
   late CommercialVenue _selectedVenue;
+  bool _confirmedOwnWork = true;
   String? _validationErrorMessage;
   VisualContractItem? _lastPublishedContract;
 
@@ -174,38 +173,21 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
   @override
   void dispose() {
     _titleController.dispose();
+    _styleController.dispose();
     _priceController.dispose();
     _durationController.dispose();
     super.dispose();
   }
 
-  List<CommercialVenue> get _cityVenues => _venues
-      .where((v) => v.city == _selectedCity && v.isVerified)
-      .toList(growable: false);
-
-  void _selectCity(String cityCode) {
-    setState(() {
-      _selectedCity = cityCode;
-      final matching = _cityVenues;
-      if (matching.isNotEmpty) {
-        _selectedVenue = matching.first;
-      }
-      _validationErrorMessage = null;
-    });
-  }
-
-  void _toggleModifierPreset(String modifierId) {
-    setState(() {
-      if (_enabledModifierIds.contains(modifierId)) {
-        _enabledModifierIds.remove(modifierId);
-      } else {
-        _enabledModifierIds.add(modifierId);
-      }
-      _validationErrorMessage = null;
-    });
-  }
-
   void _handlePublish() {
+    if (!_confirmedOwnWork) {
+      setState(() {
+        _validationErrorMessage =
+            'Please confirm this photo is your own work before publishing.';
+      });
+      return;
+    }
+
     final rawTitle = InputSanitiser.sanitiseText(
       _titleController.text,
       maxLength: 140,
@@ -213,7 +195,7 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
     if (rawTitle.length < 4) {
       setState(() {
         _validationErrorMessage =
-            'Please enter a descriptive look title of at least 4 characters.';
+            'Please enter a title of at least 4 characters.';
       });
       return;
     }
@@ -235,7 +217,7 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
         parsedDuration > TechPortfolioUploadScreen.maxBaseDurationMinutes) {
       setState(() {
         _validationErrorMessage =
-            'Base duration must be between ${TechPortfolioUploadScreen.minBaseDurationMinutes} and ${TechPortfolioUploadScreen.maxBaseDurationMinutes} minutes.';
+            'Est. duration must be between ${TechPortfolioUploadScreen.minBaseDurationMinutes} and ${TechPortfolioUploadScreen.maxBaseDurationMinutes} minutes.';
       });
       return;
     }
@@ -243,13 +225,16 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
     if (!_selectedVenue.isVerified) {
       setState(() {
         _validationErrorMessage =
-            'Every Visual Contract must link to a verified commercial studio or partner salon.';
+            'Every nail look must link to a verified commercial studio or partner salon.';
       });
       return;
     }
 
+    final rawStyle = InputSanitiser.sanitiseText(
+      _styleController.text,
+      maxLength: 80,
+    );
     final selectedModifiers = _modifierPresets
-        .where((m) => _enabledModifierIds.contains(m.id))
         .map((m) => m.toContractModifier())
         .toList(growable: false);
 
@@ -264,13 +249,13 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
         basePriceZar: parsedPrice,
         baseDurationMinutes: parsedDuration,
         venueId: _selectedVenue.id,
-        styleCategory: _selectedPhoto.styleCategory,
+        styleCategory: rawStyle.isNotEmpty ? rawStyle : 'Custom Nail Set',
         allowedModifiers: selectedModifiers,
       );
     } on ArgumentError catch (error) {
       setState(() {
         _validationErrorMessage = error.message?.toString() ??
-            'Could not publish Visual Contract. Please check your inputs.';
+            'Could not publish nail look. Please check your inputs.';
       });
       return;
     }
@@ -294,6 +279,7 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         leading: widget.onBack != null
             ? IconButton(
                 key: const Key('portfolio_upload_back_button'),
@@ -302,7 +288,8 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
                 onPressed: widget.onBack,
               )
             : null,
-        title: const Text('New Visual Contract'),
+        title: const Text('My Looks'),
+        actions: widget.appBarActions,
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -311,12 +298,12 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Text(
-                'Publish a Visual Contract Set',
+                'Add a Nail Look',
                 style: textTheme.displaySmall,
               ),
               const SizedBox(height: 4),
               Text(
-                'Upload a crisp 4:5 photo of your nail work, lock in the exact Rand price and duration, and select which optional add-ons clients can toggle.',
+                'Upload a photo of your work and set your price and estimated time. Your preferred salons and optional extras are pulled automatically from your Profile settings.',
                 style: textTheme.bodyMedium,
               ),
               const SizedBox(height: 18),
@@ -327,10 +314,6 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
               ),
               const SizedBox(height: 20),
               _buildContractDetailsCard(textTheme),
-              const SizedBox(height: 20),
-              _buildVenueLinkCard(textTheme),
-              const SizedBox(height: 20),
-              _buildModifiersToggleCard(textTheme),
               if (_validationErrorMessage != null) ...<Widget>[
                 const SizedBox(height: 16),
                 Semantics(
@@ -370,7 +353,7 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
                       border: Border.all(color: BrandConfig.sageSuccess),
                     ),
                     child: Text(
-                      'Published "${_lastPublishedContract!.title}" (${_lastPublishedContract!.formattedBasePrice} • ${_lastPublishedContract!.formattedBaseDuration}) at ${_lastPublishedContract!.venueName}.',
+                      'Published "${_lastPublishedContract!.title}" (${_lastPublishedContract!.formattedBasePrice} • ${BrandConfig.formatDuration(_lastPublishedContract!.baseDurationMinutes)}).',
                       style: const TextStyle(
                         fontFamily: BrandConfig.bodyFontFamily,
                         fontSize: 13,
@@ -386,7 +369,7 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
                 key: const Key('portfolio_publish_button'),
                 onPressed: _handlePublish,
                 icon: const Icon(Icons.verified_outlined, size: 18),
-                label: const Text('Publish Visual Contract'),
+                label: const Text('Publish Nail Set'),
               ),
             ],
           ),
@@ -413,17 +396,17 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            '1. Studio Nail Photography (4:5 Aspect Ratio)',
+            '1. Photo of Your Work',
             style: textTheme.titleMedium,
           ),
           const SizedBox(height: 6),
           Text(
-            'Select a verified studio photo of your completed work. Clients book this exact look.',
+            'Upload a clear photo of your completed nail set.',
             style: textTheme.bodyMedium?.copyWith(fontSize: 13),
           ),
           const SizedBox(height: 14),
           Container(
-            height: 190,
+            height: 180,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: BrandConfig.borderWarm),
@@ -440,20 +423,20 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
             child: Stack(
               fit: StackFit.expand,
               children: <Widget>[
-                Center(
+                const Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      const Icon(
-                        Icons.camera_enhance_outlined,
+                      Icon(
+                        Icons.add_photo_alternate_outlined,
                         color: BrandConfig.roseDark,
-                        size: 32,
+                        size: 34,
                       ),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       Text(
-                        _selectedPhoto.label,
+                        'Tap to upload photo',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: BrandConfig.bodyFontFamily,
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -482,12 +465,12 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
                       children: <Widget>[
                         Flexible(
                           child: Text(
-                            'Live Contract Stamp: R$previewPrice',
+                            'R$previewPrice',
                             key: const Key('portfolio_live_price_stamp'),
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontFamily: BrandConfig.bodyFontFamily,
-                              fontSize: 13,
+                              fontSize: 14,
                               fontWeight: FontWeight.w700,
                               color: BrandConfig.espresso,
                             ),
@@ -496,7 +479,7 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            '$previewDuration mins • $_selectedCity',
+                            'Est. ${BrandConfig.formatDuration(previewDuration)}',
                             key: const Key('portfolio_live_duration_stamp'),
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -514,24 +497,24 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final sample
-                  in TechPortfolioUploadScreen.studioPhotoSamples)
-                ChoiceChip(
-                  key: Key('photo_sample_chip_${sample.id}'),
-                  label: Text(sample.styleCategory),
-                  selected: _selectedPhoto.id == sample.id,
-                  onSelected: (_) {
-                    setState(() {
-                      _selectedPhoto = sample;
-                    });
-                  },
+          const SizedBox(height: 10),
+          Material(
+            type: MaterialType.transparency,
+            child: CheckboxListTile(
+              key: const Key('portfolio_own_work_checkbox'),
+              contentPadding: EdgeInsets.zero,
+              activeColor: BrandConfig.roseDark,
+              title: Text(
+                'I confirm this photo is my own work',
+                style: textTheme.bodySmall?.copyWith(
+                  color: BrandConfig.espresso,
+                  fontWeight: FontWeight.w600,
                 ),
-            ],
+              ),
+              value: _confirmedOwnWork,
+              onChanged: (value) =>
+                  setState(() => _confirmedOwnWork = value ?? false),
+            ),
           ),
         ],
       ),
@@ -550,13 +533,8 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            '2. Fixed Base Price & Appointment Duration',
+            '2. Look Details & Pricing',
             style: textTheme.titleMedium,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'No hidden surprises: set the exact Rand price and minutes required to recreate this photo.',
-            style: textTheme.bodyMedium?.copyWith(fontSize: 13),
           ),
           const SizedBox(height: 14),
           TextField(
@@ -564,8 +542,17 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
             controller: _titleController,
             onChanged: (_) => setState(() => _validationErrorMessage = null),
             decoration: const InputDecoration(
-              labelText: 'Visual Contract Look Title',
+              labelText: 'Title',
               hintText: 'e.g. Sculpted Almond BIAB & Micro French',
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            key: const Key('portfolio_style_input'),
+            controller: _styleController,
+            decoration: const InputDecoration(
+              labelText: 'Style / Description',
+              hintText: 'e.g. Gel-X, BIAB, Chrome, Nail Art',
             ),
           ),
           const SizedBox(height: 14),
@@ -578,7 +565,7 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
                   keyboardType: TextInputType.number,
                   onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(
-                    labelText: 'Base Price (ZAR)',
+                    labelText: 'Base Price',
                     prefixText: 'R ',
                     hintText: '450',
                   ),
@@ -592,7 +579,7 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
                   keyboardType: TextInputType.number,
                   onChanged: (_) => setState(() {}),
                   decoration: const InputDecoration(
-                    labelText: 'Base Duration (mins)',
+                    labelText: 'Est. duration',
                     suffixText: 'mins',
                     hintText: '90',
                   ),
@@ -600,203 +587,6 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
               ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildVenueLinkCard(TextTheme textTheme) {
-    final venuesForCity = _cityVenues;
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: BrandConfig.surfaceCard,
-        borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
-        border: Border.all(color: BrandConfig.borderWarm),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            '3. Verified Commercial Studio or Partner Salon',
-            style: textTheme.titleMedium,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            BrandConfig.venueSafetyStatement,
-            style: textTheme.bodyMedium?.copyWith(fontSize: 13),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            children: <Widget>[
-              ChoiceChip(
-                key: const Key('upload_city_CPT'),
-                label: const Text('Cape Town (CPT)'),
-                selected: _selectedCity == 'CPT',
-                onSelected: (_) => _selectCity('CPT'),
-              ),
-              ChoiceChip(
-                key: const Key('upload_city_JHB'),
-                label: const Text('Johannesburg (JHB)'),
-                selected: _selectedCity == 'JHB',
-                onSelected: (_) => _selectCity('JHB'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          for (final venue in venuesForCity) ...<Widget>[
-            Semantics(
-              button: true,
-              selected: _selectedVenue.id == venue.id,
-              child: InkWell(
-                key: Key('upload_venue_option_${venue.id}'),
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => setState(() => _selectedVenue = venue),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: _selectedVenue.id == venue.id
-                        ? BrandConfig.blushSoft
-                        : BrandConfig.bgCream,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: _selectedVenue.id == venue.id
-                          ? BrandConfig.rosePrimary
-                          : BrandConfig.borderWarm,
-                    ),
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      Icon(
-                        _selectedVenue.id == venue.id
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_off,
-                        color: _selectedVenue.id == venue.id
-                            ? BrandConfig.roseDark
-                            : BrandConfig.textMuted,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              venue.name,
-                              style: const TextStyle(
-                                fontFamily: BrandConfig.bodyFontFamily,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: BrandConfig.espresso,
-                              ),
-                            ),
-                            Text(
-                              '${venue.type.label} • ${venue.address}',
-                              style: const TextStyle(
-                                fontFamily: BrandConfig.bodyFontFamily,
-                                fontSize: 12,
-                                color: BrandConfig.textMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildModifiersToggleCard(TextTheme textTheme) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: BrandConfig.surfaceCard,
-        borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
-        border: Border.all(color: BrandConfig.borderWarm),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            '4. Optional Add-On Modifiers Offered',
-            style: textTheme.titleMedium,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Toggle which add-ons clients are allowed to select when booking this set.',
-            style: textTheme.bodyMedium?.copyWith(fontSize: 13),
-          ),
-          const SizedBox(height: 12),
-          for (final mod in _modifierPresets) ...<Widget>[
-            Semantics(
-              button: true,
-              toggled: _enabledModifierIds.contains(mod.id),
-              child: InkWell(
-                key: Key('portfolio_modifier_toggle_${mod.id}'),
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => _toggleModifierPreset(mod.id),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  decoration: BoxDecoration(
-                    color: _enabledModifierIds.contains(mod.id)
-                        ? BrandConfig.blushSoft
-                        : BrandConfig.bgCream,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: _enabledModifierIds.contains(mod.id)
-                          ? BrandConfig.rosePrimary
-                          : BrandConfig.borderWarm,
-                    ),
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      Icon(
-                        _enabledModifierIds.contains(mod.id)
-                            ? Icons.check_box
-                            : Icons.check_box_outline_blank,
-                        color: _enabledModifierIds.contains(mod.id)
-                            ? BrandConfig.roseDark
-                            : BrandConfig.textMuted,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          mod.name,
-                          style: const TextStyle(
-                            fontFamily: BrandConfig.bodyFontFamily,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: BrandConfig.espresso,
-                          ),
-                        ),
-                      ),
-                      Text(
-                        mod.formattedSummary,
-                        style: const TextStyle(
-                          fontFamily: BrandConfig.bodyFontFamily,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: BrandConfig.roseDark,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
         ],
       ),
     );

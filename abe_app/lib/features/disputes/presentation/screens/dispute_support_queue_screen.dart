@@ -19,6 +19,7 @@ class DisputeSupportQueueScreen extends StatefulWidget {
     required this.disputeService,
     this.actorIsActive = true,
     this.onBack,
+    this.appBarActions,
   });
 
   final String actorId;
@@ -26,6 +27,7 @@ class DisputeSupportQueueScreen extends StatefulWidget {
   final DisputeResolutionService disputeService;
   final bool actorIsActive;
   final VoidCallback? onBack;
+  final List<Widget>? appBarActions;
 
   @override
   State<DisputeSupportQueueScreen> createState() =>
@@ -102,6 +104,7 @@ class _DisputeSupportQueueScreenState extends State<DisputeSupportQueueScreen> {
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         leading: widget.onBack != null
             ? IconButton(
                 key: const Key('dispute_queue_back_button'),
@@ -110,7 +113,8 @@ class _DisputeSupportQueueScreenState extends State<DisputeSupportQueueScreen> {
                 onPressed: widget.onBack,
               )
             : null,
-        title: const Text('Dispute Queue'),
+        title: const Text('Disputes'),
+        actions: widget.appBarActions,
       ),
       body: SafeArea(
         child: accessError != null
@@ -139,7 +143,7 @@ class _DisputeSupportQueueScreenState extends State<DisputeSupportQueueScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
                 children: <Widget>[
                   Text(
-                    'Compare the booked Visual Contract, the tech live camera proof, and the client complaint photo side-by-side.',
+                    'Compare the booked nail look, the tech live camera proof, and the client complaint photo side-by-side.',
                     style: textTheme.bodyMedium,
                   ),
                   if (_statusMessage != null) ...<Widget>[
@@ -232,17 +236,17 @@ class _DisputeSupportQueueScreenState extends State<DisputeSupportQueueScreen> {
             builder: (context, constraints) {
               final tiles = <Widget>[
                 _PhotoComparisonTile(
-                  label: '1. Booked Contract',
+                  label: '1. Booked Look',
                   url: ticket.portfolioPhotoUrl,
                   accent: BrandConfig.champagne,
                 ),
                 _PhotoComparisonTile(
-                  label: '2. Live Camera Proof',
+                  label: '2. Finished Nails',
                   url: ticket.techLiveCompletionPhotoUrl,
                   accent: BrandConfig.sageSuccess,
                 ),
                 _PhotoComparisonTile(
-                  label: '3. Client Dispute',
+                  label: '3. Client Photo',
                   url: ticket.clientComplaintPhotoUrl,
                   accent: BrandConfig.rosePrimary,
                 ),

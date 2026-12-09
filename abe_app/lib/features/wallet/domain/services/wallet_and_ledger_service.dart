@@ -204,12 +204,14 @@ class WalletAndLedgerService {
     return updated;
   }
 
-  /// Automatically applies closed-loop client wallet balance at checkout.
+  /// Applies closed-loop client wallet balance at checkout.
+  /// Pass [maxWalletToApplyCents] to let the client spend only part of their balance.
   CheckoutWalletApplicationResult applyClientWalletAtCheckout({
     required String clientId,
     required int bookingTotalCents,
     required String idempotencyKey,
     required String bookingId,
+    int? maxWalletToApplyCents,
   }) {
     final cleanKey = _requireIdempotencyKey(idempotencyKey);
     final existing = _checkoutResultsByKey[cleanKey];
@@ -224,7 +226,13 @@ class WalletAndLedgerService {
       strictlyPositive: true,
     );
     final wallet = getClientWallet(cleanClientId);
-    final appliedCents = wallet.balanceCents.clamp(0, validTotal);
+    final int capCents = maxWalletToApplyCents == null
+        ? validTotal
+        : InputSanitiser.requireNonNegativeInt(
+            maxWalletToApplyCents,
+            fieldName: 'maxWalletToApplyCents',
+          ).clamp(0, validTotal);
+    final appliedCents = wallet.balanceCents.clamp(0, capCents);
     final remainingDue = validTotal - appliedCents;
     final remainingWallet = wallet.balanceCents - appliedCents;
     final now = _clock().toUtc();
@@ -240,7 +248,7 @@ class WalletAndLedgerService {
         entryType: LedgerEntryType.clientWalletSpend,
         amountZarCents: appliedCents,
         direction: 'debit',
-        description: 'Closed-loop wallet applied to booking $bookingId',
+        description: 'Wallet credit used for booking $bookingId',
         bookingId: bookingId,
         now: now,
       );
@@ -258,7 +266,7 @@ class WalletAndLedgerService {
   }
 
   /// Automated Cancellation Split Engine:
-  /// - **Client Late Cancellation:** 75% to Client's ABE Wallet, 25% to Tech's earnings ledger.
+  /// - **Client Cancellation (Phase 1 Launch):** 100% to Client's ABE Wallet (0% penalty fee).
   /// - **Tech Cancellation:** 100% to Client's ABE Wallet + single-use apology discount voucher.
   CancellationSplitOutcome processCancellationSplit({
     required String bookingId,
@@ -267,6 +275,7 @@ class WalletAndLedgerService {
     required int paidAmountCents,
     required bool cancelledByTech,
     required String idempotencyKey,
+    bool isUnder24HoursNotice = true,
   }) {
     final cleanKey = 'cancel:${_requireIdempotencyKey(idempotencyKey)}';
     final existing = _cancellationOutcomesByKey[cleanKey];
@@ -341,41 +350,41 @@ class WalletAndLedgerService {
         updatedAtUtc: now,
       );
 
-      final techAcct = getTechAccount(cleanTechId);
-      _techAccounts[cleanTechId] = techAcct.copyWith(
-        unpaidNetEarningsCents: techAcct.unpaidNetEarningsCents + techCompCents,
-      );
-
       _appendEntry(
         idempotencyKey: cleanKey,
         userId: cleanClientId,
         entryType: LedgerEntryType.clientLateCancelRefund,
         amountZarCents: clientCreditCents,
         direction: 'credit',
-        description:
-            '75% client late cancellation wallet credit for booking $cleanBookingId',
+        description: 'Cancellation refund for booking $cleanBookingId',
         bookingId: cleanBookingId,
         now: now,
       );
-      _appendEntry(
-        idempotencyKey: cleanKey,
-        userId: cleanTechId,
-        entryType: LedgerEntryType.clientLateCancelTechComp,
-        amountZarCents: techCompCents,
-        direction: 'credit',
-        description:
-            '25% chair-time compensation for late client cancellation on $cleanBookingId',
-        bookingId: cleanBookingId,
-        now: now,
-      );
+
+      if (techCompCents > 0) {
+        final techAcct = getTechAccount(cleanTechId);
+        _techAccounts[cleanTechId] = techAcct.copyWith(
+          unpaidNetEarningsCents:
+              techAcct.unpaidNetEarningsCents + techCompCents,
+        );
+        _appendEntry(
+          idempotencyKey: cleanKey,
+          userId: cleanTechId,
+          entryType: LedgerEntryType.clientLateCancelTechComp,
+          amountZarCents: techCompCents,
+          direction: 'credit',
+          description: 'Late cancellation fee for booking $cleanBookingId',
+          bookingId: cleanBookingId,
+          now: now,
+        );
+      }
 
       outcome = CancellationSplitOutcome(
         bookingId: cleanBookingId,
         cancelledByTech: false,
         clientWalletCreditedCents: clientCreditCents,
         techCompensatedCents: techCompCents,
-        message:
-            'Client late cancellation split processed: 75% to client ABE Wallet and 25% to technician earnings.',
+        message: '100% credited to your ABE Wallet.',
       );
     }
 

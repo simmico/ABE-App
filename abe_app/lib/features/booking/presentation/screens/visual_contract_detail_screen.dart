@@ -50,8 +50,6 @@ class _VisualContractDetailScreenState
     extends State<VisualContractDetailScreen> {
   late final List<BookingModifier> _modifiers;
   final Map<String, int> _selectedQuantities = <String, int>{};
-  final TextEditingController _voucherController = TextEditingController();
-  String? _appliedVoucherInput;
 
   @override
   void initState() {
@@ -60,18 +58,11 @@ class _VisualContractDetailScreenState
         widget.calculatorService.resolveModifiersForContract(widget.contract);
   }
 
-  @override
-  void dispose() {
-    _voucherController.dispose();
-    super.dispose();
-  }
-
   BookingPriceQuote get _currentQuote {
     return widget.calculatorService.calculateQuote(
       contract: widget.contract,
       modifiers: _modifiers,
       selectedQuantities: _selectedQuantities,
-      rawVoucherCode: _appliedVoucherInput,
     );
   }
 
@@ -94,22 +85,6 @@ class _VisualContractDetailScreenState
     });
   }
 
-  void _applyVoucherCode([String? presetCode]) {
-    setState(() {
-      if (presetCode != null) {
-        _voucherController.text = presetCode;
-      }
-      _appliedVoucherInput = _voucherController.text.trim();
-    });
-  }
-
-  void _clearVoucherCode() {
-    setState(() {
-      _voucherController.clear();
-      _appliedVoucherInput = null;
-    });
-  }
-
   void _handleConfirmTap(BookingPriceQuote quote) {
     if (widget.techSchedule != null && widget.onConfirmBookingWithSlot != null) {
       final venues = widget.approvedVenues.isNotEmpty
@@ -123,7 +98,9 @@ class _VisualContractDetailScreenState
           return ClientSlotPickerSheet(
             schedule: widget.techSchedule!,
             totalServiceDurationMinutes: quote.totalDurationMinutes,
+            baseServiceDurationMinutes: widget.contract.baseDurationMinutes,
             availableVenues: venues,
+            onAdjustExtras: () => Navigator.of(sheetContext).pop(),
             onSlotConfirmed: (_) {},
             onSlotAndVenueConfirmed: (slot, venueName) {
               Navigator.of(sheetContext).pop();
@@ -173,7 +150,7 @@ class _VisualContractDetailScreenState
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Visual Contract Locked In',
+                        'Booking Summary',
                         style: textTheme.headlineMedium,
                       ),
                     ),
@@ -183,11 +160,6 @@ class _VisualContractDetailScreenState
                 Text(
                   '${widget.contract.title} with ${widget.contract.techDisplayName}',
                   style: textTheme.titleMedium,
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Commercial Venue: ${widget.contract.venueName} (${widget.contract.city})',
-                  style: textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 16),
                 Container(
@@ -204,7 +176,7 @@ class _VisualContractDetailScreenState
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
                           const Text(
-                            'Total Contract Price',
+                            'Total Price',
                             style: TextStyle(
                               fontFamily: BrandConfig.bodyFontFamily,
                               fontSize: 12,
@@ -229,7 +201,7 @@ class _VisualContractDetailScreenState
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: <Widget>[
                           const Text(
-                            'Locked Duration',
+                            'Estimated Duration',
                             style: TextStyle(
                               fontFamily: BrandConfig.bodyFontFamily,
                               fontSize: 12,
@@ -239,7 +211,9 @@ class _VisualContractDetailScreenState
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            quote.formattedTotalDuration,
+                            BrandConfig.formatDuration(
+                              quote.totalDurationMinutes,
+                            ),
                             key: const Key('modal_confirmed_total_duration'),
                             style: const TextStyle(
                               fontFamily: BrandConfig.bodyFontFamily,
@@ -255,7 +229,7 @@ class _VisualContractDetailScreenState
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Your unique 4-digit appointment start PIN will be generated once your time slot is confirmed at ${widget.contract.venueName}.',
+                  'Your 4-digit session PIN will be ready in My Bookings once your time slot is confirmed.',
                   style: textTheme.bodyMedium?.copyWith(fontSize: 13),
                 ),
                 const SizedBox(height: 20),
@@ -298,13 +272,9 @@ class _VisualContractDetailScreenState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               _buildContractHeroHeader(textTheme),
-              const SizedBox(height: 18),
-              _buildVenueGuaranteeBanner(textTheme),
-              const SizedBox(height: 24),
+              const SizedBox(height: 22),
               _buildModifiersSection(textTheme),
-              const SizedBox(height: 24),
-              _buildVoucherSection(textTheme, quote),
-              const SizedBox(height: 24),
+              const SizedBox(height: 22),
               _buildPriceBreakdownCard(textTheme, quote),
             ],
           ),
@@ -471,75 +441,14 @@ class _VisualContractDetailScreenState
                   children: <Widget>[
                     _InfoPill(
                       icon: Icons.payments_outlined,
-                      label: 'Base Look: ${item.formattedBasePrice}',
+                      label: item.formattedBasePrice,
                     ),
                     _InfoPill(
                       icon: Icons.schedule_outlined,
-                      label: 'Base Time: ${item.formattedBaseDuration}',
+                      label:
+                          'Est. time: ${BrandConfig.formatDuration(item.baseDurationMinutes)}',
                     ),
                   ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildVenueGuaranteeBanner(TextTheme textTheme) {
-    final item = widget.contract;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: BrandConfig.surfaceCard,
-        borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
-        border: Border.all(color: BrandConfig.borderWarm),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Container(
-            width: 40,
-            height: 40,
-            decoration: const BoxDecoration(
-              color: BrandConfig.blushSoft,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.storefront_outlined,
-              color: BrandConfig.sageSuccess,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  '${item.venueName} • ${item.venueType.label}',
-                  style: const TextStyle(
-                    fontFamily: BrandConfig.bodyFontFamily,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: BrandConfig.espresso,
-                  ),
-                ),
-                if (widget.approvedVenues.length > 1) ...<Widget>[
-                  const SizedBox(height: 4),
-                  Text(
-                    'Also works at: ${widget.approvedVenues.skip(1).join(' • ')}',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: BrandConfig.roseDark,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 4),
-                Text(
-                  BrandConfig.venueSafetyStatement,
-                  style: textTheme.bodyMedium?.copyWith(fontSize: 13),
                 ),
               ],
             ),
@@ -554,12 +463,12 @@ class _VisualContractDetailScreenState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text(
-          'Optional Studio Add-Ons',
+          'Optional Extras',
           style: textTheme.headlineMedium,
         ),
         const SizedBox(height: 4),
         Text(
-          'Toggle any extras you need below. The total Rand price and appointment duration update immediately.',
+          'These are extras offered by ${widget.contract.techDisplayName}.',
           style: textTheme.bodyMedium,
         ),
         const SizedBox(height: 14),
@@ -572,7 +481,7 @@ class _VisualContractDetailScreenState
               border: Border.all(color: BrandConfig.borderWarm),
             ),
             child: Text(
-              'No extra add-ons are needed for this Visual Contract look.',
+              'No optional extras are listed for this look.',
               style: textTheme.bodyMedium,
             ),
           )
@@ -765,126 +674,6 @@ class _VisualContractDetailScreenState
     );
   }
 
-  Widget _buildVoucherSection(TextTheme textTheme, BookingPriceQuote quote) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: BrandConfig.surfaceCard,
-        borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
-        border: Border.all(color: BrandConfig.borderWarm),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            'Promo or Courtesy Voucher',
-            style: textTheme.titleMedium,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Have an ABE welcome code or a tech-cancellation courtesy voucher? Apply it below.',
-            style: textTheme.bodyMedium?.copyWith(fontSize: 13),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: <Widget>[
-              Expanded(
-                child: TextField(
-                  key: const Key('booking_voucher_input'),
-                  controller: _voucherController,
-                  textCapitalization: TextCapitalization.characters,
-                  onSubmitted: (_) => _applyVoucherCode(),
-                  decoration: const InputDecoration(
-                    labelText: 'Voucher Code',
-                    hintText: 'e.g. ABEWELCOME50',
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              ElevatedButton(
-                key: const Key('booking_voucher_apply_button'),
-                onPressed: () => _applyVoucherCode(),
-                child: const Text('Apply'),
-              ),
-              if (_appliedVoucherInput != null &&
-                  _appliedVoucherInput!.isNotEmpty) ...<Widget>[
-                const SizedBox(width: 6),
-                IconButton(
-                  key: const Key('booking_voucher_clear_button'),
-                  tooltip: 'Clear voucher code',
-                  onPressed: _clearVoucherCode,
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: <Widget>[
-              for (final preset
-                  in widget.calculatorService.voucherCatalog)
-                ActionChip(
-                  key: Key('voucher_preset_${preset.code}'),
-                  label: Text('${preset.code} (-R${preset.discountAmountZar})'),
-                  onPressed: () => _applyVoucherCode(preset.code),
-                ),
-            ],
-          ),
-          if (quote.voucherMessage != null) ...<Widget>[
-            const SizedBox(height: 12),
-            Semantics(
-              container: true,
-              liveRegion: true,
-              child: Container(
-                key: const Key('booking_voucher_message'),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(
-                  color: quote.isVoucherValid
-                      ? const Color(0x1A5E8C76)
-                      : const Color(0x1AB85450),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: quote.isVoucherValid
-                        ? BrandConfig.sageSuccess
-                        : BrandConfig.errorTerracotta,
-                  ),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    Icon(
-                      quote.isVoucherValid
-                          ? Icons.check_circle_outline
-                          : Icons.error_outline,
-                      size: 18,
-                      color: quote.isVoucherValid
-                          ? BrandConfig.sageSuccess
-                          : BrandConfig.errorTerracotta,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        quote.voucherMessage!,
-                        style: const TextStyle(
-                          fontFamily: BrandConfig.bodyFontFamily,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: BrandConfig.espresso,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
   Widget _buildPriceBreakdownCard(
     TextTheme textTheme,
     BookingPriceQuote quote,
@@ -900,30 +689,22 @@ class _VisualContractDetailScreenState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Text(
-            'Visual Contract Breakdown',
+            'Price Breakdown',
             style: textTheme.titleMedium,
           ),
           const SizedBox(height: 12),
           _BreakdownRow(
             label:
-                'Base Look (${widget.contract.formattedBaseDuration})',
+                '${widget.contract.title} (${BrandConfig.formatDuration(widget.contract.baseDurationMinutes)})',
             value: 'R${quote.basePriceZar}',
           ),
           for (final item in quote.selectedLineItems) ...<Widget>[
             const SizedBox(height: 8),
             _BreakdownRow(
               label: item.quantity > 1
-                  ? '${item.modifier.name} x${item.quantity} (+${item.lineDurationMinutes} mins)'
-                  : '${item.modifier.name} (+${item.lineDurationMinutes} mins)',
+                  ? '${item.modifier.name} x${item.quantity} (+${BrandConfig.formatDuration(item.lineDurationMinutes)})'
+                  : '${item.modifier.name} (+${BrandConfig.formatDuration(item.lineDurationMinutes)})',
               value: '+R${item.linePriceZar}',
-            ),
-          ],
-          if (quote.voucherDiscountZar > 0) ...<Widget>[
-            const SizedBox(height: 8),
-            _BreakdownRow(
-              label: 'Voucher (${quote.appliedVoucherCode})',
-              value: '-R${quote.voucherDiscountZar}',
-              isHighlight: true,
             ),
           ],
           const Padding(
@@ -931,13 +712,13 @@ class _VisualContractDetailScreenState
             child: Divider(),
           ),
           _BreakdownRow(
-            label: 'Total Locked Duration',
-            value: quote.formattedTotalDuration,
+            label: 'Estimated duration',
+            value: BrandConfig.formatDuration(quote.totalDurationMinutes),
             isBold: true,
           ),
           const SizedBox(height: 6),
           _BreakdownRow(
-            label: 'Total Payable Today',
+            label: 'Total price',
             value: quote.formattedTotalPayable,
             isBold: true,
           ),
@@ -1008,7 +789,9 @@ class _VisualContractDetailScreenState
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              quote.formattedTotalDuration,
+                              BrandConfig.formatDuration(
+                                quote.totalDurationMinutes,
+                              ),
                               key: const Key('booking_sticky_total_duration'),
                               style: const TextStyle(
                                 fontFamily: BrandConfig.bodyFontFamily,
@@ -1085,17 +868,15 @@ class _BreakdownRow extends StatelessWidget {
     required this.label,
     required this.value,
     this.isBold = false,
-    this.isHighlight = false,
   });
 
   final String label;
   final String value;
   final bool isBold;
-  final bool isHighlight;
 
   @override
   Widget build(BuildContext context) {
-    final color = isHighlight ? const Color(0xFF3D6B55) : BrandConfig.espresso;
+    const color = BrandConfig.espresso;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: <Widget>[
