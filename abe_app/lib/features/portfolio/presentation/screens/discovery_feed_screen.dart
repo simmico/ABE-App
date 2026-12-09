@@ -15,6 +15,7 @@ class DiscoveryFeedScreen extends StatefulWidget {
     super.key,
     this.initialCityFilter = 'CPT',
     this.seedItems,
+    this.verifiedVenues,
     this.onOpenAuthOrSwitchRole,
     this.onSelectContract,
     this.onOpenTechPortfolioUpload,
@@ -26,6 +27,7 @@ class DiscoveryFeedScreen extends StatefulWidget {
   /// Active city code: `'CPT'`, `'JHB'`, or `'ALL'`.
   final String initialCityFilter;
   final List<VisualContractItem>? seedItems;
+  final List<CommercialVenue>? verifiedVenues;
   final VoidCallback? onOpenAuthOrSwitchRole;
   final void Function(VisualContractItem item)? onSelectContract;
   final VoidCallback? onOpenTechPortfolioUpload;
@@ -161,9 +163,9 @@ class DiscoveryFeedScreen extends StatefulWidget {
 }
 
 class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
-  // Reference demo user coordinates (Sea Point CPT / Rosebank JHB) for R0-cost
-  // Haversine "Near Me" sorting before device GPS (`geolocator`) is wired.
-  static const Map<String, (double, double)> _venueCoords =
+  // Reference demo venue coordinates (Sea Point CPT / Rosebank JHB) for R0-cost
+  // Haversine "Near You" sorting when live venue coordinates are absent.
+  static const Map<String, (double, double)> _defaultVenueCoords =
       <String, (double, double)>{
     'venue_cpt_seapoint_01': (-33.9180, 18.3880),
     'venue_cpt_claremont_02': (-33.9806, 18.4648),
@@ -175,6 +177,7 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
 
   late String _cityFilter;
   late List<VisualContractItem> _catalog;
+  late Map<String, (double, double)> _venueCoords;
   DeviceCoordinates? _liveUserCoords;
 
   @override
@@ -183,7 +186,18 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
     _cityFilter = widget.initialCityFilter.toUpperCase();
     _catalog =
         widget.seedItems ?? DiscoveryFeedScreen.buildDefaultSeedCatalog();
+    _refreshVenueCoords();
     _resolveDeviceLocation();
+  }
+
+  void _refreshVenueCoords() {
+    final resolved = Map<String, (double, double)>.of(_defaultVenueCoords);
+    for (final venue in widget.verifiedVenues ?? const <CommercialVenue>[]) {
+      if (venue.latitude != null && venue.longitude != null) {
+        resolved[venue.id] = (venue.latitude!, venue.longitude!);
+      }
+    }
+    _venueCoords = resolved;
   }
 
   Future<void> _resolveDeviceLocation() async {
@@ -210,6 +224,9 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
     if (oldWidget.seedItems != widget.seedItems) {
       _catalog =
           widget.seedItems ?? DiscoveryFeedScreen.buildDefaultSeedCatalog();
+    }
+    if (oldWidget.verifiedVenues != widget.verifiedVenues) {
+      _refreshVenueCoords();
     }
   }
 

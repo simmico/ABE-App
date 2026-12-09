@@ -1,9 +1,160 @@
 import '../../../../core/uac/uac_permission_matrix.dart';
 import '../../../../core/utils/input_sanitiser.dart';
+import '../../../auth/domain/models/tech_profile.dart';
 import '../../../disputes/domain/models/dispute_and_audit_models.dart';
+import '../../../disputes/domain/services/dispute_resolution_service.dart';
+import '../../../venue/domain/models/commercial_venue.dart';
 import '../../../wallet/domain/models/wallet_ledger_models.dart';
 import '../../../wallet/domain/services/coupon_voucher_service.dart';
 import '../../../wallet/domain/services/wallet_and_ledger_service.dart';
+
+/// Artist studio/salon move request stored in `location_move_requests/{requestId}`.
+class LocationMoveRequest {
+  LocationMoveRequest({
+    required String id,
+    required String techId,
+    required String techName,
+    required String fromVenueName,
+    required String toVenueId,
+    required String toVenueName,
+    required String city,
+    String? reason,
+    String status = 'pending',
+    required String createdAtIso,
+    String? reviewedBy,
+    String? reviewedAtIso,
+  })  : id = InputSanitiser.sanitiseText(id, maxLength: 128),
+        techId = InputSanitiser.sanitiseText(techId, maxLength: 128),
+        techName = InputSanitiser.sanitiseText(techName, maxLength: 120),
+        fromVenueName =
+            InputSanitiser.sanitiseText(fromVenueName, maxLength: 140),
+        toVenueId = InputSanitiser.sanitiseText(toVenueId, maxLength: 128),
+        toVenueName = InputSanitiser.sanitiseText(toVenueName, maxLength: 140),
+        city = InputSanitiser.validateCityCode(city),
+        reason = _normaliseOptionalText(reason, maxLength: 300),
+        status = _validateStatus(status),
+        createdAtIso = InputSanitiser.sanitiseText(createdAtIso, maxLength: 64),
+        reviewedBy = _normaliseOptionalText(reviewedBy, maxLength: 128),
+        reviewedAtIso = _normaliseOptionalText(reviewedAtIso, maxLength: 64) {
+    if (this.id.isEmpty ||
+        this.techId.isEmpty ||
+        this.techName.isEmpty ||
+        this.fromVenueName.isEmpty ||
+        this.toVenueId.isEmpty ||
+        this.toVenueName.isEmpty ||
+        this.createdAtIso.isEmpty) {
+      throw ArgumentError(
+        'LocationMoveRequest requires id, techId, techName, fromVenueName, toVenueId, toVenueName, and createdAtIso.',
+      );
+    }
+    final combined =
+        '${this.fromVenueName} ${this.toVenueId} ${this.toVenueName} ${this.reason ?? ''}'
+            .toLowerCase();
+    const forbidden = <String>[
+      'house call',
+      'house_call',
+      'housecall',
+      'home visit',
+      'home_visit',
+      'residential',
+      'private home',
+      'client address',
+      'mobile tech',
+    ];
+    if (forbidden.any(combined.contains)) {
+      throw ArgumentError(
+        'Strict Venue-Only Policy violation: location move must target a commercial venue.',
+      );
+    }
+  }
+
+  static String? _normaliseOptionalText(String? raw, {required int maxLength}) {
+    if (raw == null) return null;
+    final clean = InputSanitiser.sanitiseText(raw, maxLength: maxLength);
+    return clean.isEmpty ? null : clean;
+  }
+
+  static String _validateStatus(String raw) {
+    final clean = InputSanitiser.sanitiseText(raw, maxLength: 32).toLowerCase();
+    if (clean != 'pending' && clean != 'approved' && clean != 'declined') {
+      throw ArgumentError.value(
+        raw,
+        'status',
+        'Location move status must be pending, approved, or declined.',
+      );
+    }
+    return clean;
+  }
+
+  final String id;
+  final String techId;
+  final String techName;
+  final String fromVenueName;
+  final String toVenueId;
+  final String toVenueName;
+  final String city;
+  final String? reason;
+  final String status;
+  final String createdAtIso;
+  final String? reviewedBy;
+  final String? reviewedAtIso;
+
+  LocationMoveRequest copyWith({
+    String? status,
+    String? reviewedBy,
+    String? reviewedAtIso,
+  }) {
+    return LocationMoveRequest(
+      id: id,
+      techId: techId,
+      techName: techName,
+      fromVenueName: fromVenueName,
+      toVenueId: toVenueId,
+      toVenueName: toVenueName,
+      city: city,
+      reason: reason,
+      status: status ?? this.status,
+      createdAtIso: createdAtIso,
+      reviewedBy: reviewedBy ?? this.reviewedBy,
+      reviewedAtIso: reviewedAtIso ?? this.reviewedAtIso,
+    );
+  }
+
+  factory LocationMoveRequest.fromJson(Map<String, dynamic> json) {
+    return LocationMoveRequest(
+      id: (json['id'] ?? '').toString(),
+      techId: (json['techId'] ?? '').toString(),
+      techName: (json['techName'] ?? '').toString(),
+      fromVenueName: (json['fromVenueName'] ?? '').toString(),
+      toVenueId: (json['toVenueId'] ?? '').toString(),
+      toVenueName: (json['toVenueName'] ?? '').toString(),
+      city: (json['city'] ?? 'CPT').toString(),
+      reason: json['reason']?.toString(),
+      status: (json['status'] ?? 'pending').toString(),
+      createdAtIso: (json['createdAtIso'] ?? '').toString(),
+      reviewedBy: json['reviewedBy']?.toString(),
+      reviewedAtIso: json['reviewedAtIso']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'techId': techId,
+      'techName': techName,
+      'fromVenueName': fromVenueName,
+      'toVenueId': toVenueId,
+      'toVenueName': toVenueName,
+      'city': city,
+      if (reason != null && reason!.isNotEmpty) 'reason': reason,
+      'status': status,
+      'createdAtIso': createdAtIso,
+      if (reviewedBy != null && reviewedBy!.isNotEmpty) 'reviewedBy': reviewedBy,
+      if (reviewedAtIso != null && reviewedAtIso!.isNotEmpty)
+        'reviewedAtIso': reviewedAtIso,
+    };
+  }
+}
 
 /// Staff / partner directory entry visible inside the Dynamic UAC Manager.
 class StaffDirectoryMember {
@@ -151,6 +302,16 @@ class AdminCommandService {
       uacMatrix.assignUserGroup(member.userId, member.uacGroupId);
       uacMatrix.setUserActiveStatus(member.userId, isActive: member.isActive);
     }
+
+    for (final artist in _buildDefaultDemoArtists()) {
+      _artists[artist.userId] = artist;
+    }
+    for (final venue in _buildDefaultDemoVenues()) {
+      _venues[venue.id] = venue;
+    }
+    for (final req in _buildDefaultDemoMoveRequests()) {
+      _locationMoveRequests[req.id] = req;
+    }
   }
 
   final UacPermissionMatrix uacMatrix;
@@ -160,14 +321,21 @@ class AdminCommandService {
   int cptBookingsCount;
   int jhbBookingsCount;
   double chairTurnoverRate;
+  bool _globalDemoModeEnabled = true;
 
   final Map<String, UacGroupMetadata> _groupDefinitions =
       <String, UacGroupMetadata>{};
   final Map<String, StaffDirectoryMember> _staffDirectory =
       <String, StaffDirectoryMember>{};
   final List<StaffAuditLog> _auditLogs = <StaffAuditLog>[];
+  final Map<String, TechProfile> _artists = <String, TechProfile>{};
+  final Map<String, CommercialVenue> _venues = <String, CommercialVenue>{};
+  final Map<String, LocationMoveRequest> _locationMoveRequests =
+      <String, LocationMoveRequest>{};
 
   CouponVoucherService get voucherService => walletService.voucherService;
+
+  bool get globalDemoModeEnabled => _globalDemoModeEnabled;
 
   List<UacGroupMetadata> get groups =>
       List<UacGroupMetadata>.unmodifiable(_groupDefinitions.values);
@@ -177,6 +345,15 @@ class AdminCommandService {
 
   List<StaffAuditLog> get auditLogs =>
       List<StaffAuditLog>.unmodifiable(_auditLogs);
+
+  List<TechProfile> get artists =>
+      List<TechProfile>.unmodifiable(_artists.values);
+
+  List<CommercialVenue> get venues =>
+      List<CommercialVenue>.unmodifiable(_venues.values);
+
+  List<LocationMoveRequest> get locationMoveRequests =>
+      List<LocationMoveRequest>.unmodifiable(_locationMoveRequests.values);
 
   AdminTelemetrySnapshot buildTelemetrySnapshot() {
     final totalFloat = walletService.totalClientWalletFloatCents +
@@ -426,5 +603,485 @@ class AdminCommandService {
       notes: '${isActive ? 'Resumed' : 'Paused'} coupon ${updated.code}',
     );
     return updated;
+  }
+
+  /// Creates a single-use-per-account promo voucher (`perUserLimit: 1`, no stacking).
+  PromoCouponRecord createSingleUsePromo({
+    required String actorId,
+    required String id,
+    required String code,
+    required VoucherDiscountType discountType,
+    required int discountValue,
+    int minSpendZar = 200,
+    int maxRedemptions = 250,
+    DateTime? expiresAtUtc,
+    String issuedForReason = 'admin_campaign',
+  }) {
+    final coupon = PromoCouponRecord(
+      id: id,
+      code: code,
+      discountType: discountType,
+      discountValue: discountValue,
+      minSpendZar: minSpendZar,
+      maxRedemptions: maxRedemptions,
+      perUserLimit: 1,
+      expiresAtUtc: expiresAtUtc,
+      issuedForReason: issuedForReason,
+    );
+    return createCoupon(actorId: actorId, coupon: coupon);
+  }
+
+  /// Permanently deactivates a promo voucher (`vouchers.manage` required).
+  PromoCouponRecord revokeCoupon({
+    required String actorId,
+    required String code,
+  }) {
+    _requirePermission(actorId, AbePermissions.vouchersManage);
+    final updated = voucherService.setCouponActive(code, isActive: false);
+    recordAuditLog(
+      actorId: actorId,
+      action: 'voucher.revoke',
+      targetId: updated.code,
+      notes: 'Revoked coupon ${updated.code}',
+    );
+    return updated;
+  }
+
+  /// Registers or updates an authenticated staff member from Firestore `users/{uid}`.
+  void ensureStaffMember({
+    required String userId,
+    required String displayName,
+    required String email,
+    required String uacGroupId,
+    required String city,
+    bool isActive = true,
+  }) {
+    final member = StaffDirectoryMember(
+      userId: userId,
+      displayName: displayName,
+      email: email,
+      uacGroupId: uacGroupId,
+      city: city,
+      isActive: isActive,
+    );
+    _staffDirectory[member.userId] = member;
+    uacMatrix.assignUserGroup(member.userId, member.uacGroupId);
+    uacMatrix.setUserActiveStatus(member.userId, isActive: member.isActive);
+  }
+
+  /// Hydrates Founder Admin Console collections from Firestore and honours Global Demo Mode.
+  void hydrateFounderConsoleData({
+    required List<TechProfile> liveArtists,
+    required List<CommercialVenue> liveVenues,
+    required List<LocationMoveRequest> liveMoveRequests,
+    required List<PromoCouponRecord> liveCoupons,
+    required bool fallbackToDemoSeed,
+    DisputeResolutionService? disputeService,
+    List<DisputeTicket> liveDisputes = const <DisputeTicket>[],
+  }) {
+    _globalDemoModeEnabled = fallbackToDemoSeed;
+
+    _artists.clear();
+    final artistSource = liveArtists.isNotEmpty
+        ? liveArtists
+        : (fallbackToDemoSeed
+            ? _buildDefaultDemoArtists()
+            : const <TechProfile>[]);
+    for (final artist in artistSource) {
+      _artists[artist.userId] = artist;
+    }
+
+    _venues.clear();
+    final venueSource = liveVenues.isNotEmpty
+        ? liveVenues
+        : (fallbackToDemoSeed
+            ? _buildDefaultDemoVenues()
+            : const <CommercialVenue>[]);
+    for (final venue in venueSource) {
+      _venues[venue.id] = venue;
+    }
+
+    _locationMoveRequests.clear();
+    final moveSource = liveMoveRequests.isNotEmpty
+        ? liveMoveRequests
+        : (fallbackToDemoSeed
+            ? _buildDefaultDemoMoveRequests()
+            : const <LocationMoveRequest>[]);
+    for (final req in moveSource) {
+      _locationMoveRequests[req.id] = req;
+    }
+
+    voucherService.hydrateFromBackend(
+      liveCoupons,
+      fallbackToDemoSeed: fallbackToDemoSeed,
+    );
+    disputeService?.hydrateFromBackend(
+      liveDisputes,
+      fallbackToDemoSeed: fallbackToDemoSeed,
+    );
+  }
+
+  /// Updates the Global Demo Mode fallback flag (`uac.manage_roles` or `techs.approve`).
+  bool setGlobalDemoMode({
+    required String actorId,
+    required bool enabled,
+  }) {
+    if (!_actorHasPermission(actorId, AbePermissions.uacManageRoles) &&
+        !_actorHasPermission(actorId, AbePermissions.techsApprove)) {
+      throw StateError(
+        'Access denied: actor $actorId lacks permission to toggle Global Demo Mode.',
+      );
+    }
+    _globalDemoModeEnabled = enabled;
+    recordAuditLog(
+      actorId: actorId,
+      action: 'config.toggle_demo_mode',
+      targetId: 'runtime_flags',
+      notes: enabled
+          ? 'Enabled demo seed fallback mode'
+          : 'Disabled demo seed fallback (live CPT & JHB data only)',
+    );
+    return _globalDemoModeEnabled;
+  }
+
+  /// Adds or edits a nail artist profile (`techs.approve` required).
+  TechProfile upsertArtist({
+    required String actorId,
+    required TechProfile artist,
+  }) {
+    _requirePermission(actorId, AbePermissions.techsApprove);
+    final isNew = !_artists.containsKey(artist.userId);
+    _artists[artist.userId] = artist;
+    recordAuditLog(
+      actorId: actorId,
+      action: isNew ? 'tech.add' : 'tech.edit',
+      targetId: artist.userId,
+      notes: '${isNew ? 'Added' : 'Updated'} artist ${artist.displayName} (${artist.city})',
+    );
+    return artist;
+  }
+
+  /// Approves or unapproves a nail artist (`techs.approve` required).
+  TechProfile setArtistApproved({
+    required String actorId,
+    required String techId,
+    required bool isApproved,
+  }) {
+    _requirePermission(actorId, AbePermissions.techsApprove);
+    final existing = _artists[techId];
+    if (existing == null) {
+      throw StateError('Artist $techId not found.');
+    }
+    final updated = existing.copyWith(isApproved: isApproved);
+    _artists[techId] = updated;
+    recordAuditLog(
+      actorId: actorId,
+      action: isApproved ? 'tech.approve' : 'tech.unapprove',
+      targetId: techId,
+      notes: '${isApproved ? 'Approved' : 'Unapproved'} ${existing.displayName}',
+    );
+    return updated;
+  }
+
+  /// Suspends or reactivates a nail artist (`techs.approve` required).
+  TechProfile setArtistSuspended({
+    required String actorId,
+    required String techId,
+    required bool isSuspended,
+    String reason = '',
+  }) {
+    _requirePermission(actorId, AbePermissions.techsApprove);
+    final existing = _artists[techId];
+    if (existing == null) {
+      throw StateError('Artist $techId not found.');
+    }
+    final updated = existing.copyWith(isSuspended: isSuspended);
+    _artists[techId] = updated;
+    final cleanReason = InputSanitiser.sanitiseText(reason, maxLength: 200);
+    recordAuditLog(
+      actorId: actorId,
+      action: isSuspended ? 'tech.suspend' : 'tech.reactivate',
+      targetId: techId,
+      notes: cleanReason.isNotEmpty
+          ? cleanReason
+          : '${isSuspended ? 'Suspended' : 'Reactivated'} ${existing.displayName}',
+    );
+    return updated;
+  }
+
+  /// Applies a merit tier fast-track override (`techs.award_pro` required).
+  TechProfile applyTierOverride({
+    required String actorId,
+    required String techId,
+    required TechTierBadge newTier,
+    required String reason,
+  }) {
+    _requirePermission(actorId, AbePermissions.techsAwardPro);
+    final existing = _artists[techId];
+    if (existing == null) {
+      throw StateError('Artist $techId not found.');
+    }
+    final cleanReason = InputSanitiser.sanitiseText(reason, maxLength: 200);
+    if (cleanReason.isEmpty) {
+      throw ArgumentError('A reason is required for a tier fast-track override.');
+    }
+    final updated = existing.copyWith(
+      tierBadge: newTier,
+      adminTierOverride: newTier,
+      adminTierOverrideReason: cleanReason,
+    );
+    _artists[techId] = updated;
+    recordAuditLog(
+      actorId: actorId,
+      action: 'tech.tier_override',
+      targetId: techId,
+      notes: 'Set ${existing.displayName} to ${newTier.code}: $cleanReason',
+    );
+    return updated;
+  }
+
+  /// Records a pending commercial venue move request.
+  LocationMoveRequest submitLocationMoveRequest(LocationMoveRequest request) {
+    _locationMoveRequests[request.id] = request;
+    return request;
+  }
+
+  /// Approves or declines a pending artist location move request (`techs.approve` required).
+  LocationMoveRequest resolveLocationMoveRequest({
+    required String actorId,
+    required String requestId,
+    required bool approved,
+  }) {
+    _requirePermission(actorId, AbePermissions.techsApprove);
+    final existing = _locationMoveRequests[requestId];
+    if (existing == null) {
+      throw StateError('Location move request $requestId not found.');
+    }
+    if (existing.status != 'pending') {
+      throw StateError('Location move request $requestId is already ${existing.status}.');
+    }
+    if (approved) {
+      final targetVenue = _venues[existing.toVenueId];
+      if (targetVenue != null &&
+          (!targetVenue.isVerified || targetVenue.city != existing.city)) {
+        throw StateError(
+          'Destination venue ${existing.toVenueId} must be verified in ${existing.city}.',
+        );
+      }
+      final existingArtist = _artists[existing.techId];
+      if (existingArtist != null) {
+        _artists[existing.techId] = existingArtist.copyWith(
+          verifiedStudioId: existing.toVenueId,
+          city: existing.city,
+        );
+      }
+    }
+
+    final updated = existing.copyWith(
+      status: approved ? 'approved' : 'declined',
+      reviewedBy: actorId,
+      reviewedAtIso: _clock().toUtc().toIso8601String(),
+    );
+    _locationMoveRequests[requestId] = updated;
+    recordAuditLog(
+      actorId: actorId,
+      action: approved ? 'tech.move_approve' : 'tech.move_decline',
+      targetId: requestId,
+      notes:
+          '${approved ? 'Approved' : 'Declined'} move for ${existing.techName} to ${existing.toVenueName}',
+    );
+    return updated;
+  }
+
+  /// Adds or edits a commercial studio or partner salon (`techs.approve` required).
+  CommercialVenue upsertVenue({
+    required String actorId,
+    required CommercialVenue venue,
+  }) {
+    _requirePermission(actorId, AbePermissions.techsApprove);
+    final isNew = !_venues.containsKey(venue.id);
+    _venues[venue.id] = venue;
+    recordAuditLog(
+      actorId: actorId,
+      action: isNew ? 'venue.add' : 'venue.edit',
+      targetId: venue.id,
+      notes: '${isNew ? 'Added' : 'Updated'} venue ${venue.name} (${venue.city})',
+    );
+    return venue;
+  }
+
+  /// Verifies or unverifies a commercial venue (`techs.approve` required).
+  CommercialVenue setVenueVerified({
+    required String actorId,
+    required String venueId,
+    required bool isVerified,
+  }) {
+    _requirePermission(actorId, AbePermissions.techsApprove);
+    final existing = _venues[venueId];
+    if (existing == null) {
+      throw StateError('Commercial venue $venueId not found.');
+    }
+    final updated = CommercialVenue(
+      id: existing.id,
+      name: existing.name,
+      city: existing.city,
+      suburb: existing.suburb,
+      address: existing.address,
+      type: existing.type,
+      isVerified: isVerified,
+      emptyChairFeeZar: existing.emptyChairFeeZar,
+      latitude: existing.latitude,
+      longitude: existing.longitude,
+      operatingHours: existing.operatingHours,
+      chairCount: existing.chairCount,
+      abeChairAllocation: existing.abeChairAllocation,
+    );
+    _venues[venueId] = updated;
+    recordAuditLog(
+      actorId: actorId,
+      action: isVerified ? 'venue.verify' : 'venue.unverify',
+      targetId: venueId,
+      notes: '${isVerified ? 'Verified' : 'Unverified'} ${existing.name}',
+    );
+    return updated;
+  }
+
+  static List<TechProfile> _buildDefaultDemoArtists() {
+    return <TechProfile>[
+      TechProfile(
+        userId: 'tech_cpt_01',
+        displayName: 'Nadia Jacobs',
+        tierBadge: TechTierBadge.certifiedPro,
+        verifiedStudioId: 'venue_cpt_seapoint_01',
+        city: 'CPT',
+        bio: 'Structured BIAB and micro French specialist in Sea Point.',
+        rating: 4.95,
+        completedBookingsCount: 42,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_jhb_01',
+        displayName: 'Lerato Khumalo',
+        tierBadge: TechTierBadge.certifiedPro,
+        verifiedStudioId: 'venue_jhb_rosebank_01',
+        city: 'JHB',
+        bio: 'Gel-X extensions and glazed chrome sets in Rosebank.',
+        rating: 4.9,
+        completedBookingsCount: 36,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_cpt_02',
+        displayName: 'Amina Abrahams',
+        tierBadge: TechTierBadge.verified,
+        verifiedStudioId: 'venue_cpt_claremont_02',
+        city: 'CPT',
+        bio: 'Soft blush ombre and natural nail strengthening.',
+        rating: 4.85,
+        completedBookingsCount: 24,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_jhb_02',
+        displayName: 'Thando Mokoena',
+        tierBadge: TechTierBadge.verified,
+        verifiedStudioId: 'venue_jhb_sandton_02',
+        city: 'JHB',
+        bio: 'Tortoiseshell nail art and sculpted gel sets in Sandton.',
+        rating: 4.8,
+        completedBookingsCount: 19,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_cpt_03',
+        displayName: 'Chloe van der Merwe',
+        tierBadge: TechTierBadge.rising,
+        verifiedStudioId: 'venue_cpt_seapoint_01',
+        city: 'CPT',
+        bio: 'Established Cape Town nail artist onboarding into ABE.',
+        rating: 5.0,
+        completedBookingsCount: 0,
+        isApproved: false,
+      ),
+    ];
+  }
+
+  static List<CommercialVenue> _buildDefaultDemoVenues() {
+    return <CommercialVenue>[
+      CommercialVenue(
+        id: 'venue_cpt_seapoint_01',
+        name: 'Atelier Rose Studio, Sea Point',
+        city: 'CPT',
+        suburb: 'Sea Point',
+        address: '142 Regent Road, Sea Point, Cape Town',
+        type: CommercialVenueType.verifiedStudio,
+        isVerified: true,
+        latitude: -33.9180,
+        longitude: 18.3880,
+        operatingHours: 'Tue - Sat 09:00 - 18:00',
+        chairCount: 6,
+        abeChairAllocation: 4,
+      ),
+      CommercialVenue(
+        id: 'venue_cpt_claremont_02',
+        name: 'Cavendish Lane Nail Bar, Claremont',
+        city: 'CPT',
+        suburb: 'Claremont',
+        address: '18 Dreyer Street, Claremont, Cape Town',
+        type: CommercialVenueType.partnerSalon,
+        isVerified: true,
+        emptyChairFeeZar: 65,
+        latitude: -33.9806,
+        longitude: 18.4650,
+        operatingHours: 'Mon - Sat 08:30 - 17:30',
+        chairCount: 8,
+        abeChairAllocation: 3,
+      ),
+      CommercialVenue(
+        id: 'venue_jhb_rosebank_01',
+        name: 'House of Alabaster, Rosebank',
+        city: 'JHB',
+        suburb: 'Rosebank',
+        address: '24 Cradock Avenue, Rosebank, Johannesburg',
+        type: CommercialVenueType.verifiedStudio,
+        isVerified: true,
+        latitude: -26.1467,
+        longitude: 28.0416,
+        operatingHours: 'Tue - Sun 09:00 - 18:00',
+        chairCount: 6,
+        abeChairAllocation: 4,
+      ),
+      CommercialVenue(
+        id: 'venue_jhb_sandton_02',
+        name: 'Sandton Square Studio, Sandton',
+        city: 'JHB',
+        suburb: 'Sandton',
+        address: '88 Maude Street, Sandton, Johannesburg',
+        type: CommercialVenueType.verifiedStudio,
+        isVerified: true,
+        latitude: -26.1076,
+        longitude: 28.0567,
+        operatingHours: 'Mon - Sat 09:00 - 18:00',
+        chairCount: 5,
+        abeChairAllocation: 3,
+      ),
+    ];
+  }
+
+  static List<LocationMoveRequest> _buildDefaultDemoMoveRequests() {
+    return <LocationMoveRequest>[
+      LocationMoveRequest(
+        id: 'loc_req_01',
+        techId: 'tech_jhb_02',
+        techName: 'Thando Mokoena',
+        fromVenueName: 'Sandton Square Studio, Sandton',
+        toVenueId: 'venue_jhb_rosebank_01',
+        toVenueName: 'House of Alabaster, Rosebank',
+        city: 'JHB',
+        reason: 'Moving closer to existing Rosebank clientele.',
+        status: 'pending',
+        createdAtIso: '2026-12-08T10:00:00.000Z',
+      ),
+    ];
   }
 }

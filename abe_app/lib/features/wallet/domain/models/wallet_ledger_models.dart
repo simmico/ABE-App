@@ -397,6 +397,66 @@ class PromoCouponRecord {
     }
     return ((subtotalZar * discountValue) / 100.0).round().clamp(0, subtotalZar);
   }
+
+  factory PromoCouponRecord.fromJson(Map<String, dynamic> json) {
+    final rawType = json['discountType']?.toString().trim();
+    final discountType = rawType == VoucherDiscountType.percentage.code
+        ? VoucherDiscountType.percentage
+        : VoucherDiscountType.fixedZar;
+    final rawDiscountValue =
+        (json['discountValue'] as num?)?.toInt() ??
+        (json['discountAmountZar'] as num?)?.toInt() ??
+        1;
+    final rawMaxRedemptions =
+        (json['maxRedemptions'] as num?)?.toInt() ??
+        (json['maxUses'] as num?)?.toInt() ??
+        1;
+    final rawCurrentRedemptions =
+        (json['currentRedemptions'] as num?)?.toInt() ??
+        (json['currentUses'] as num?)?.toInt() ??
+        0;
+    final rawExpires = json['expiresAtIso']?.toString().trim();
+    final rawReason = (json['issuedForReason'] ?? 'promotional').toString().trim();
+    final rawAssigned = json['assignedToUserId']?.toString().trim();
+
+    return PromoCouponRecord(
+      id: (json['id'] ?? '').toString(),
+      code: (json['code'] ?? '').toString(),
+      discountType: discountType,
+      discountValue: rawDiscountValue,
+      minSpendZar: (json['minSpendZar'] as num?)?.toInt() ?? 0,
+      maxRedemptions: rawMaxRedemptions,
+      perUserLimit: (json['perUserLimit'] as num?)?.toInt() ?? 1,
+      currentRedemptions: rawCurrentRedemptions,
+      isActive: json['isActive'] as bool? ?? true,
+      expiresAtUtc: (rawExpires != null && rawExpires.isNotEmpty)
+          ? DateTime.tryParse(rawExpires)?.toUtc()
+          : null,
+      issuedForReason: rawReason.isEmpty ? 'promotional' : rawReason,
+      assignedToUserId: (rawAssigned != null && rawAssigned.isNotEmpty)
+          ? rawAssigned
+          : null,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'code': code,
+      'discountType': discountType.code,
+      'discountValue': discountValue,
+      'minSpendZar': minSpendZar,
+      'maxRedemptions': maxRedemptions,
+      'perUserLimit': perUserLimit,
+      'currentRedemptions': currentRedemptions,
+      'isActive': isActive,
+      if (expiresAtUtc != null)
+        'expiresAtIso': expiresAtUtc!.toUtc().toIso8601String(),
+      'issuedForReason': issuedForReason,
+      if (assignedToUserId != null && assignedToUserId!.isNotEmpty)
+        'assignedToUserId': assignedToUserId,
+    };
+  }
 }
 
 /// Outcome returned when evaluating or redeeming a coupon/voucher code.

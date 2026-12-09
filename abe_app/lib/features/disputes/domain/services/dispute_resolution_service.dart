@@ -59,6 +59,21 @@ class DisputeResolutionService {
     return List<DisputeTicket>.unmodifiable(_tickets.values);
   }
 
+  void hydrateFromBackend(
+    List<DisputeTicket> liveTickets, {
+    required bool fallbackToDemoSeed,
+  }) {
+    _tickets.clear();
+    final source = liveTickets.isNotEmpty
+        ? liveTickets
+        : (fallbackToDemoSeed
+            ? _buildDefaultDemoTickets()
+            : const <DisputeTicket>[]);
+    for (final ticket in source) {
+      _tickets[ticket.id] = ticket;
+    }
+  }
+
   void registerTicket(DisputeTicket ticket, {required int bookingAmountCents}) {
     _tickets[ticket.id] = ticket;
     _ticketAmountsCents[ticket.id] = InputSanitiser.requireNonNegativeInt(

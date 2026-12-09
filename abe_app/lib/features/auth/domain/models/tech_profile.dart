@@ -92,6 +92,7 @@ class TechProfile {
     this.adminTierOverride,
     String? adminTierOverrideReason,
     this.isApproved = true,
+    this.isSuspended = false,
   })  : userId = InputSanitiser.sanitiseText(userId, maxLength: 128),
         displayName = InputSanitiser.sanitiseText(displayName, maxLength: 120),
         verifiedStudioId =
@@ -171,6 +172,48 @@ class TechProfile {
   final TechTierBadge? adminTierOverride;
   final String? adminTierOverrideReason;
   final bool isApproved;
+  final bool isSuspended;
+
+  TechProfile copyWith({
+    String? displayName,
+    TechTierBadge? tierBadge,
+    String? verifiedStudioId,
+    List<String>? preferredVenueIds,
+    List<TechExtraOption>? defaultExtras,
+    String? city,
+    String? bio,
+    double? pendingStoreCreditZar,
+    double? rating,
+    int? completedBookingsCount,
+    int? cancellationsLast90Days,
+    TechTierBadge? adminTierOverride,
+    String? adminTierOverrideReason,
+    bool? isApproved,
+    bool? isSuspended,
+  }) {
+    return TechProfile(
+      userId: userId,
+      displayName: displayName ?? this.displayName,
+      tierBadge: tierBadge ?? this.tierBadge,
+      verifiedStudioId: verifiedStudioId ?? this.verifiedStudioId,
+      preferredVenueIds: preferredVenueIds ?? this.preferredVenueIds,
+      defaultExtras: defaultExtras ?? this.defaultExtras,
+      city: city ?? this.city,
+      bio: bio ?? this.bio,
+      pendingStoreCreditZar:
+          pendingStoreCreditZar ?? this.pendingStoreCreditZar,
+      rating: rating ?? this.rating,
+      completedBookingsCount:
+          completedBookingsCount ?? this.completedBookingsCount,
+      cancellationsLast90Days:
+          cancellationsLast90Days ?? this.cancellationsLast90Days,
+      adminTierOverride: adminTierOverride ?? this.adminTierOverride,
+      adminTierOverrideReason:
+          adminTierOverrideReason ?? this.adminTierOverrideReason,
+      isApproved: isApproved ?? this.isApproved,
+      isSuspended: isSuspended ?? this.isSuspended,
+    );
+  }
 
   factory TechProfile.fromJson(Map<String, dynamic> json) {
     final rawVenues = json['preferredVenueIds'];
@@ -205,6 +248,7 @@ class TechProfile {
           : null,
       adminTierOverrideReason: json['adminTierOverrideReason']?.toString(),
       isApproved: json['isApproved'] as bool? ?? true,
+      isSuspended: json['isSuspended'] as bool? ?? false,
     );
   }
 
@@ -227,6 +271,7 @@ class TechProfile {
       if (adminTierOverrideReason != null)
         'adminTierOverrideReason': adminTierOverrideReason,
       'isApproved': isApproved,
+      'isSuspended': isSuspended,
     };
   }
 }

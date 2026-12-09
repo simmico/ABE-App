@@ -1,5 +1,14 @@
 {
   "projects": {
     "default": "abe-beauty-sa-6cc5a"
+  },
+  "targets": {
+    "abe-beauty-sa-6cc5a": {
+      "hosting": {
+        "web-dashboards": [
+          "abe-beauty-sa-6cc5a"
+        ]
+      }
+    }
   }
 }

@@ -3,6 +3,7 @@
 import '../../../../core/config/brand_config.dart';
 import '../../../../core/services/firebase_backend_service.dart';
 import '../../../legal/presentation/screens/legal_document_screen.dart';
+import '../../../venue/domain/models/commercial_venue.dart';
 
 /// Top-level workspace roles supported by the ABE application shell.
 enum AbeAppRole {
@@ -34,6 +35,8 @@ class AccountProfileScreen extends StatefulWidget {
     this.onAccountDeleted,
     this.initialBookingRemindersEnabled = true,
     this.onBookingRemindersChanged,
+    this.verifiedVenues,
+    this.onSubmitLocationMoveRequest,
     this.appBarActions,
   });
 
@@ -49,6 +52,13 @@ class AccountProfileScreen extends StatefulWidget {
   final VoidCallback? onAccountDeleted;
   final bool initialBookingRemindersEnabled;
   final ValueChanged<bool>? onBookingRemindersChanged;
+  final List<CommercialVenue>? verifiedVenues;
+  final Future<bool> Function({
+    required String toVenueId,
+    required String toVenueName,
+    required String city,
+    String? reason,
+  })? onSubmitLocationMoveRequest;
   final List<Widget>? appBarActions;
 
   @override
@@ -86,8 +96,38 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
   String get _effectiveCity =>
       widget.activeCityFilter.toUpperCase() == 'JHB' ? 'JHB' : 'CPT';
 
-  List<String> get _citySalons =>
-      _salonsByCity[_effectiveCity] ?? _salonsByCity['CPT']!;
+  static const Map<String, List<({String id, String name})>> _fallbackVenueSpecs =
+      <String, List<({String id, String name})>>{
+    'CPT': <({String id, String name})>[
+      (id: 'venue_cpt_seapoint_01', name: 'Atelier Rose Studio, Sea Point'),
+      (id: 'venue_cpt_claremont_02', name: 'Cavendish Lane Nail Bar, Claremont'),
+      (id: 'venue_cpt_century_03', name: 'Canal Walk Partner Salon, Century City'),
+    ],
+    'JHB': <({String id, String name})>[
+      (id: 'venue_jhb_rosebank_01', name: 'House of Alabaster, Rosebank'),
+      (id: 'venue_jhb_sandton_02', name: 'Sandton Square Studio, Sandton'),
+      (id: 'venue_jhb_melville_03', name: '7th Street Beauty Collective, Melville'),
+    ],
+  };
+
+  List<({String id, String name})> _venueOptionsForCity(String cityCode) {
+    final code = cityCode.toUpperCase() == 'JHB' ? 'JHB' : 'CPT';
+    final live = (widget.verifiedVenues ?? const <CommercialVenue>[])
+        .where((v) => v.isVerified && v.city == code)
+        .map((v) => (id: v.id, name: v.name))
+        .toList();
+    if (live.isNotEmpty) return live;
+    return _fallbackVenueSpecs[code] ?? _fallbackVenueSpecs['CPT']!;
+  }
+
+  List<String> get _citySalons {
+    final live = (widget.verifiedVenues ?? const <CommercialVenue>[])
+        .where((v) => v.isVerified && v.city == _effectiveCity)
+        .map((v) => v.name)
+        .toList();
+    if (live.isNotEmpty) return live;
+    return _salonsByCity[_effectiveCity] ?? _salonsByCity['CPT']!;
+  }
 
   Set<String> get _activeCitySelectedSalons {
     final valid = _preferredSalons.where(_citySalons.contains).toSet();
@@ -116,11 +156,47 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
   }
 
   void _syncPreferredSalonsToCity(String cityCode) {
-    final citySalons = _salonsByCity[cityCode] ?? _salonsByCity['CPT']!;
+    final live = (widget.verifiedVenues ?? const <CommercialVenue>[])
+        .where((v) => v.isVerified && v.city == cityCode)
+        .map((v) => v.name)
+        .toList();
+    final citySalons =
+        live.isNotEmpty ? live : (_salonsByCity[cityCode] ?? _salonsByCity['CPT']!);
     _preferredSalons.removeWhere((s) => !citySalons.contains(s));
     if (_preferredSalons.isEmpty && citySalons.isNotEmpty) {
       _preferredSalons.add(citySalons.first);
     }
+  }
+
+  Future<void> _openLocationMoveRequestDialog() async {
+    final callback = widget.onSubmitLocationMoveRequest;
+    if (callback == null) return;
+
+    final submission = await showDialog<
+        ({String toVenueId, String toVenueName, String city, String? reason})>(
+      context: context,
+      builder: (_) => _LocationMoveRequestDialog(
+        initialCity: _effectiveCity,
+        venueOptionsForCity: _venueOptionsForCity,
+      ),
+    );
+    if (submission == null || !mounted) return;
+    final ok = await callback(
+      toVenueId: submission.toVenueId,
+      toVenueName: submission.toVenueName,
+      city: submission.city,
+      reason: submission.reason,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Location move request submitted to ABE Support for review.'
+              : 'Could not submit location move request right now.',
+        ),
+      ),
+    );
   }
 
   void _openPreferredSalonsSheet() {
@@ -184,13 +260,17 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                       key: const Key('profile_request_location_move_button'),
                       onPressed: () {
                         Navigator.of(sheetContext).pop();
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Location move request submitted to ABE Support for review.',
+                        if (widget.onSubmitLocationMoveRequest != null) {
+                          _openLocationMoveRequestDialog();
+                        } else {
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Location move request submitted to ABE Support for review.',
+                              ),
                             ),
-                          ),
-                        );
+                          );
+                        }
                       },
                       icon: const Icon(Icons.location_on_outlined, size: 18),
                       label: const Text('Request Location Move'),
@@ -1172,51 +1252,11 @@ class _PersonalDetailsPageState extends State<_PersonalDetailsPage> {
     );
   }
 
-  Future<String?> _promptPasswordForReauth() async {
-    final controller = TextEditingController();
-    final password = await showDialog<String>(
+  Future<String?> _promptPasswordForReauth() {
+    return showDialog<String>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: BrandConfig.surfaceCard,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
-          ),
-          title: const Text('Confirm Your Password'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              const Text(
-                'For your security, please re-enter your password to permanently delete your account.',
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const Key('delete_account_reauth_password_input'),
-                controller: controller,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Password',
-                ),
-              ),
-            ],
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () =>
-                  Navigator.of(dialogContext).pop(controller.text.trim()),
-              child: const Text('Confirm & Delete'),
-            ),
-          ],
-        );
-      },
+      builder: (_) => const _PasswordReauthDialog(),
     );
-    controller.dispose();
-    return password;
   }
 
   Future<void> _confirmDeleteAccount() async {
@@ -1419,6 +1459,231 @@ class _PersonalDetailsPageState extends State<_PersonalDetailsPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _LocationMoveRequestDialog extends StatefulWidget {
+  const _LocationMoveRequestDialog({
+    required this.initialCity,
+    required this.venueOptionsForCity,
+  });
+
+  final String initialCity;
+  final List<({String id, String name})> Function(String cityCode)
+      venueOptionsForCity;
+
+  @override
+  State<_LocationMoveRequestDialog> createState() =>
+      _LocationMoveRequestDialogState();
+}
+
+class _LocationMoveRequestDialogState
+    extends State<_LocationMoveRequestDialog> {
+  late final TextEditingController _reasonController;
+  late String _selectedCity;
+  late List<({String id, String name})> _options;
+  late String _selectedVenueId;
+  String? _inlineError;
+
+  @override
+  void initState() {
+    super.initState();
+    _reasonController = TextEditingController();
+    _selectedCity = widget.initialCity;
+    _options = widget.venueOptionsForCity(_selectedCity);
+    _selectedVenueId = _options.first.id;
+  }
+
+  @override
+  void dispose() {
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: BrandConfig.surfaceCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+      ),
+      title: const Text('Request Location Move'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            const Text(
+              'Choose the verified commercial studio or partner salon you want to move to.',
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              children: <Widget>[
+                for (final city in const <String>['CPT', 'JHB'])
+                  ChoiceChip(
+                    label: Text(city),
+                    selected: _selectedCity == city,
+                    onSelected: (_) {
+                      setState(() {
+                        _selectedCity = city;
+                        _options = widget.venueOptionsForCity(city);
+                        _selectedVenueId = _options.first.id;
+                      });
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              key: const Key('location_move_venue_dropdown'),
+              initialValue: _selectedVenueId,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Target Commercial Venue',
+              ),
+              items: <DropdownMenuItem<String>>[
+                for (final v in _options)
+                  DropdownMenuItem<String>(
+                    value: v.id,
+                    child: Text(
+                      v.name,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value != null) {
+                  setState(() => _selectedVenueId = value);
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('location_move_reason_input'),
+              controller: _reasonController,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Reason (optional)',
+                hintText: 'Moving closer to existing studio clientele',
+              ),
+            ),
+            if (_inlineError != null) ...<Widget>[
+              const SizedBox(height: 10),
+              Text(
+                _inlineError!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: BrandConfig.errorTerracotta,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          key: const Key('submit_location_move_dialog_button'),
+          onPressed: () {
+            final reason = _reasonController.text.trim();
+            final lowerReason = reason.toLowerCase();
+            const forbidden = <String>[
+              'house call',
+              'housecall',
+              'home visit',
+              'residential',
+              'private home',
+              'mobile tech',
+            ];
+            if (forbidden.any(lowerReason.contains)) {
+              setState(() {
+                _inlineError =
+                    'Strict Venue-Only Policy: only commercial studios and partner salons are permitted.';
+              });
+              return;
+            }
+            final chosen = _options.firstWhere(
+              (o) => o.id == _selectedVenueId,
+              orElse: () => _options.first,
+            );
+            Navigator.of(context).pop((
+              toVenueId: chosen.id,
+              toVenueName: chosen.name,
+              city: _selectedCity,
+              reason: reason.isEmpty ? null : reason,
+            ));
+          },
+          child: const Text('Submit Request'),
+        ),
+      ],
+    );
+  }
+}
+
+class _PasswordReauthDialog extends StatefulWidget {
+  const _PasswordReauthDialog();
+
+  @override
+  State<_PasswordReauthDialog> createState() => _PasswordReauthDialogState();
+}
+
+class _PasswordReauthDialogState extends State<_PasswordReauthDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: BrandConfig.surfaceCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+      ),
+      title: const Text('Confirm Your Password'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Text(
+            'For your security, please re-enter your password to permanently delete your account.',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('delete_account_reauth_password_input'),
+            controller: _controller,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'Password',
+            ),
+          ),
+        ],
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: () =>
+              Navigator.of(context).pop(_controller.text.trim()),
+          child: const Text('Confirm & Delete'),
+        ),
+      ],
     );
   }
 }

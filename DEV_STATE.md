@@ -6,11 +6,11 @@
 
 ## 1. Current Overall Build Status
 - **Active Phase:** Phase 3 Launch & Firebase Backend (`abe-beauty-sa-6cc5a`) -> **See [PHASE_3_LAUNCH_PLAN.md](PHASE_3_LAUNCH_PLAN.md) for the active checklist, Firebase details, and new-chat handoff.**
-- **Active Branch:** `feat/firebase-backend` (branched from `dev` after merging `ui/page-by-page-polish` at `d19351b`)
+- **Active Branch:** `feat/firebase-backend` (branched from `dev` after merging `ui/page-by-page-polish` at `d19351b`; `0` analyzer issues, `166/166` Flutter tests passing)
 - **Completed Foundation & UI Polish:**
   - Phase 1 Foundation (`Item 1` through `Item 18`, `18 / 18` completed on `dev`)
   - Phase 2 Page-by-Page UI Polish (`Page 1` through `Page 15`, merged into `dev`, archived in [PHASE_2_UI_POLISH_PLAN.md](PHASE_2_UI_POLISH_PLAN.md))
-  - Phase 3 Milestone A (A1-A4) + Milestones B1-B3 complete (Firebase Auth, Cloud Firestore `africa-south1`, rules/indexes, live hydration with demo fallback toggle, POPIA legal placeholders, real account deletion, live `geolocator` GPS distance sorting, FCM push token sync, and Firebase Crashlytics)
+  - Phase 3 Milestones A (A1-A4), B (B1-B4), and C1 complete: Firebase Auth, Cloud Firestore `africa-south1`, rules/indexes, live hydration with demo fallback toggle, POPIA legal placeholders, real account deletion, live `geolocator` GPS distance sorting (including custom Firestore `commercial_venues` coordinates), FCM push token sync, Firebase Crashlytics, live web preview deployed at `https://abe-beauty-sa-6cc5a.web.app`, and 6-tab Founder Admin Console (`MasterAdminCommandCentreScreen`) + Deferred & Physical QA Verification Checklist tracked in [PHASE_3_LAUNCH_PLAN.md](PHASE_3_LAUNCH_PLAN.md)
 
 ---
 

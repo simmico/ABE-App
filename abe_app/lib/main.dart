@@ -22,6 +22,7 @@ import 'features/booking/presentation/screens/tech_start_appointment_screen.dart
 import 'features/booking/presentation/screens/visual_contract_detail_screen.dart';
 import 'features/calendar/domain/models/calendar_models.dart';
 import 'features/calendar/presentation/screens/tech_calendar_setup_screen.dart';
+import 'features/disputes/domain/models/dispute_and_audit_models.dart';
 import 'features/disputes/domain/services/dispute_resolution_service.dart';
 import 'features/disputes/presentation/screens/dispute_support_queue_screen.dart';
 import 'features/payment/domain/services/checkout_payment_service.dart';
@@ -38,6 +39,7 @@ import 'features/store/presentation/screens/stock_up_store_and_warehouse_screen.
 import 'features/tech_dashboard/domain/models/tech_dashboard_models.dart';
 import 'features/tech_dashboard/presentation/screens/nail_tech_dashboard_screen.dart';
 import 'features/venue/domain/models/commercial_venue.dart';
+import 'features/wallet/domain/models/wallet_ledger_models.dart';
 import 'features/wallet/domain/services/wallet_and_ledger_service.dart';
 import 'features/wallet/presentation/screens/client_wallet_screen.dart';
 import 'features/wallet/presentation/screens/tech_earnings_screen.dart';
@@ -114,10 +116,19 @@ class _AbeAppState extends State<AbeApp> {
   late ActiveBookingSummary _demoSeedBooking;
   List<VisualContractItem> _liveLooks = const <VisualContractItem>[];
   List<CommercialVenue> _liveVenues = const <CommercialVenue>[];
+  List<CommercialVenue> _liveAllVenues = const <CommercialVenue>[];
+  List<TechProfile> _liveArtists = const <TechProfile>[];
+  List<LocationMoveRequest> _liveMoveRequests = const <LocationMoveRequest>[];
+  List<PromoCouponRecord> _liveCoupons = const <PromoCouponRecord>[];
+  List<DisputeTicket> _liveDisputes = const <DisputeTicket>[];
   List<ActiveBookingSummary> _liveBookings = const <ActiveBookingSummary>[];
   bool _useDemoFallback = true;
+  bool _userToggledDemoModeLocally = false;
   bool _hasAutoDetectedCity = false;
   bool _bookingRemindersEnabled = true;
+  String? _signedInStaffUid;
+  String _signedInStaffUacGroup = AbeUacGroupId.superAdmin.code;
+  bool _signedInStaffIsActive = true;
   int _catalogVersion = 0;
   int _bookingCounter = 2;
   int _techCancellationsLast90Days = 0;
@@ -180,6 +191,7 @@ class _AbeAppState extends State<AbeApp> {
     _disputeService = DisputeResolutionService(
       uacMatrix: _uacMatrix,
       walletService: _walletService,
+      adminCommandService: _adminService,
     );
     _storeService = HybridInventoryAndStoreService(
       uacMatrix: _uacMatrix,
@@ -188,7 +200,19 @@ class _AbeAppState extends State<AbeApp> {
     _salonPortalService = SalonPartnerPortalService();
     _salonWorkspace = SalonWorkspaceState();
     _techSchedule = _buildDefaultTechSchedule();
+    _hydrateGlobalRuntimeConfig();
     _hydrateSignedInUser();
+  }
+
+  Future<void> _hydrateGlobalRuntimeConfig() async {
+    final backend = FirebaseBackendService.instance;
+    if (!backend.isReady) return;
+    final remoteFlag = await backend.loadGlobalDemoFallback();
+    if (!mounted || _userToggledDemoModeLocally) return;
+    setState(() {
+      _useDemoFallback = remoteFlag;
+      _applyHydratedData();
+    });
   }
 
   Future<void> _hydrateSignedInUser() async {
@@ -202,51 +226,141 @@ class _AbeAppState extends State<AbeApp> {
       backend.loadUserProfile(user.uid),
       backend.loadPublishedLooks(),
       backend.loadVerifiedVenues(),
+      backend.loadGlobalDemoFallback(),
     ]);
     if (!mounted) return;
     final profile = results[0] as Map<String, dynamic>?;
     final liveLooks = results[1] as List<VisualContractItem>;
-    final liveVenues = results[2] as List<CommercialVenue>;
+    final liveVerifiedVenues = results[2] as List<CommercialVenue>;
+    final remoteDemoFallback = results[3] as bool;
 
     var resolvedName = _userFullName;
+    var resolvedEmail = user.email?.trim().isNotEmpty == true
+        ? user.email!.trim()
+        : _userEmail;
+    var resolvedCity = _activeCityFilter;
+    String? roleCode;
+    bool isUserActive = true;
     if (profile != null) {
       final name = ((profile['name'] ?? profile['fullName']) as String?)?.trim();
       if (name != null && name.isNotEmpty) resolvedName = name;
+      final email = (profile['email'] as String?)?.trim();
+      if (email != null && email.isNotEmpty) resolvedEmail = email;
+      final city = (profile['city'] as String?)?.trim();
+      if (city == 'CPT' || city == 'JHB') resolvedCity = city!;
+      roleCode =
+          ((profile['uacGroupId'] ?? profile['roleCode']) as String?)?.trim();
+      final activeFlag = profile['isActive'];
+      if (activeFlag is bool) isUserActive = activeFlag;
     }
+
+    final isStaffAdmin = roleCode == AbeUacGroupId.superAdmin.code ||
+        roleCode == AbeUacGroupId.opsAdmin.code ||
+        roleCode == AbeUacGroupId.supportAgent.code;
+
+    if (isStaffAdmin && !_isPreviewMode) {
+      _adminService.ensureStaffMember(
+        userId: user.uid,
+        displayName: resolvedName,
+        email: resolvedEmail,
+        uacGroupId: roleCode!,
+        city: resolvedCity,
+        isActive: isUserActive,
+      );
+    }
+
+    List<TechProfile> liveArtists = const <TechProfile>[];
+    List<CommercialVenue> liveAllVenues = const <CommercialVenue>[];
+    List<LocationMoveRequest> liveMoveRequests = const <LocationMoveRequest>[];
+    List<PromoCouponRecord> liveCoupons = const <PromoCouponRecord>[];
+    List<DisputeTicket> liveDisputes = const <DisputeTicket>[];
+
+    if (isStaffAdmin && !_isPreviewMode && isUserActive) {
+      final canApprove =
+          _adminService.hasActivePermission(user.uid, AbePermissions.techsApprove);
+      final canVouchers =
+          _adminService.hasActivePermission(user.uid, AbePermissions.vouchersManage);
+      final canDisputes = _adminService.hasActivePermission(
+            user.uid,
+            AbePermissions.disputesView,
+          ) ||
+          _adminService.hasActivePermission(
+            user.uid,
+            AbePermissions.disputesResolve,
+          );
+      final adminResults = await Future.wait<Object?>(<Future<Object?>>[
+        backend.loadTechProfiles(),
+        backend.loadAllCommercialVenues(),
+        canApprove
+            ? backend.loadLocationMoveRequests()
+            : Future<List<LocationMoveRequest>>.value(
+                const <LocationMoveRequest>[],
+              ),
+        canVouchers
+            ? backend.loadVouchers()
+            : Future<List<PromoCouponRecord>>.value(const <PromoCouponRecord>[]),
+        canDisputes
+            ? backend.loadDisputeTickets()
+            : Future<List<DisputeTicket>>.value(const <DisputeTicket>[]),
+      ]);
+      if (!mounted) return;
+      liveArtists = adminResults[0] as List<TechProfile>;
+      liveAllVenues = adminResults[1] as List<CommercialVenue>;
+      liveMoveRequests = adminResults[2] as List<LocationMoveRequest>;
+      liveCoupons = adminResults[3] as List<PromoCouponRecord>;
+      liveDisputes = adminResults[4] as List<DisputeTicket>;
+    }
+
+    final effectiveVerifiedVenues = liveAllVenues.isNotEmpty
+        ? liveAllVenues.where((v) => v.isVerified).toList()
+        : liveVerifiedVenues;
 
     final liveBookings = await backend.loadUserBookings(
       uid: user.uid,
       knownLooks: liveLooks,
-      knownVenues: liveVenues,
+      knownVenues: effectiveVerifiedVenues,
       defaultClientName: resolvedName,
     );
     if (!mounted) return;
 
     setState(() {
       if (profile != null) {
-        final name =
-            ((profile['name'] ?? profile['fullName']) as String?)?.trim();
-        final email = (profile['email'] as String?)?.trim();
-        final city = (profile['city'] as String?)?.trim();
-        final roleCode =
-            ((profile['uacGroupId'] ?? profile['roleCode']) as String?)?.trim();
         final reminders = profile['bookingRemindersEnabled'];
-        if (name != null && name.isNotEmpty) _userFullName = name;
-        if (email != null && email.isNotEmpty) _userEmail = email;
-        if (city == 'CPT' || city == 'JHB') _activeCityFilter = city!;
+        _userFullName = resolvedName;
+        _userEmail = resolvedEmail;
+        _activeCityFilter = resolvedCity;
         if (reminders is bool) _bookingRemindersEnabled = reminders;
-        if (roleCode == 'tech') {
-          _activeRole = AbeAppRole.tech;
-        } else if ((roleCode == 'salon_partner' ||
-                roleCode == 'salonPartner') &&
-            !_isPreviewMode) {
-          _activeRole = AbeAppRole.salonPartner;
-        } else if (roleCode == 'client') {
-          _activeRole = AbeAppRole.client;
+
+        if (isStaffAdmin && !_isPreviewMode) {
+          _activeRole = AbeAppRole.admin;
+          _signedInStaffUid = user.uid;
+          _signedInStaffUacGroup = roleCode!;
+          _signedInStaffIsActive = isUserActive;
+        } else {
+          _signedInStaffUid = null;
+          _signedInStaffUacGroup = AbeUacGroupId.superAdmin.code;
+          _signedInStaffIsActive = true;
+          if (roleCode == 'tech') {
+            _activeRole = AbeAppRole.tech;
+          } else if ((roleCode == 'salon_partner' ||
+                  roleCode == 'salonPartner') &&
+              !_isPreviewMode) {
+            _activeRole = AbeAppRole.salonPartner;
+          } else if (roleCode == 'client') {
+            _activeRole = AbeAppRole.client;
+          }
         }
       }
+      if (!_userToggledDemoModeLocally) {
+        _useDemoFallback = remoteDemoFallback;
+      }
       _liveLooks = liveLooks;
-      _liveVenues = liveVenues;
+      _liveVenues = effectiveVerifiedVenues;
+      _liveAllVenues = liveAllVenues;
+      _liveArtists = liveArtists;
+      _liveMoveRequests = liveMoveRequests;
+      _liveCoupons = liveCoupons;
+      _liveDisputes = liveDisputes;
       _liveBookings = liveBookings;
       _applyHydratedData();
     });
@@ -263,6 +377,15 @@ class _AbeAppState extends State<AbeApp> {
       liveItems: _liveLooks,
       liveVenues: _liveVenues,
       fallbackToDemoSeed: _useDemoFallback,
+    );
+    _adminService.hydrateFounderConsoleData(
+      liveArtists: _liveArtists,
+      liveVenues: _liveAllVenues,
+      liveMoveRequests: _liveMoveRequests,
+      liveCoupons: _liveCoupons,
+      fallbackToDemoSeed: _useDemoFallback,
+      disputeService: _disputeService,
+      liveDisputes: _liveDisputes,
     );
     _catalogVersion++;
     if (_liveBookings.isNotEmpty) {
@@ -453,9 +576,24 @@ class _AbeAppState extends State<AbeApp> {
                   onDemoFallbackChanged: (enabled) {
                     Navigator.of(sheetContext).pop();
                     setState(() {
+                      _userToggledDemoModeLocally = true;
                       _useDemoFallback = enabled;
                       _applyHydratedData();
                     });
+                    if (_signedInStaffUid != null &&
+                        (_adminService.hasActivePermission(
+                              _signedInStaffUid!,
+                              AbePermissions.uacManageRoles,
+                            ) ||
+                            _adminService.hasActivePermission(
+                              _signedInStaffUid!,
+                              AbePermissions.techsApprove,
+                            ))) {
+                      FirebaseBackendService.instance.saveGlobalDemoFallback(
+                        useDemoSeedFallback: enabled,
+                        updatedBy: _signedInStaffUid,
+                      );
+                    }
                   },
                   onRoleSelected: (role) {
                     Navigator.of(sheetContext).pop();
@@ -504,6 +642,7 @@ class _AbeAppState extends State<AbeApp> {
             key: ValueKey<String>('feed_${_activeCityFilter}_$_catalogVersion'),
             initialCityFilter: _activeCityFilter,
             seedItems: _repository.items,
+            verifiedVenues: _repository.verifiedVenues,
             appBarActions: devActions,
             onCityAutoDetected: (detectedCity) {
               if (!_hasAutoDetectedCity && _activeCityFilter != detectedCity) {
@@ -732,19 +871,166 @@ class _AbeAppState extends State<AbeApp> {
   }
 
   Widget _buildAdminShell() {
+    final adminActorId = _signedInStaffUid ?? 'admin_rio';
+    final adminActorGroup = _signedInStaffUid != null
+        ? _signedInStaffUacGroup
+        : AbeUacGroupId.superAdmin.code;
+    final disputeActorId = _signedInStaffUid ?? 'staff_support_01';
+    final disputeActorGroup = _signedInStaffUid != null
+        ? _signedInStaffUacGroup
+        : AbeUacGroupId.supportAgent.code;
+
     return Builder(
       builder: (shellContext) {
         final devActions = _devSwitchActions(shellContext);
         final List<Widget> pages = <Widget>[
           MasterAdminCommandCentreScreen(
-            actorId: 'admin_rio',
+            actorId: adminActorId,
+            actorUacGroup: adminActorGroup,
             adminService: _adminService,
+            disputeService: _disputeService,
             onOpenDisputeQueue: () => setState(() => _adminTabIndex = 1),
+            onToggleGlobalDemoMode: (enabled) async {
+              final prevFallback = _useDemoFallback;
+              setState(() {
+                _userToggledDemoModeLocally = true;
+                _useDemoFallback = enabled;
+                _applyHydratedData();
+              });
+              final res =
+                  await FirebaseBackendService.instance.saveGlobalDemoFallback(
+                useDemoSeedFallback: enabled,
+                updatedBy: _signedInStaffUid,
+              );
+              if (!res.success && mounted) {
+                setState(() {
+                  _useDemoFallback = prevFallback;
+                  _applyHydratedData();
+                });
+              }
+              return res;
+            },
+            onSaveArtist: (artist) async {
+              _liveArtists = _upsertByKey(
+                _liveArtists,
+                artist,
+                (a) => a.userId == artist.userId,
+              );
+              return FirebaseBackendService.instance.saveTechProfile(artist);
+            },
+            onUpdateArtistSuspension: ({
+              required String userId,
+              required bool isSuspended,
+            }) async {
+              _liveArtists = _liveArtists
+                  .map(
+                    (a) => a.userId == userId
+                        ? a.copyWith(isSuspended: isSuspended)
+                        : a,
+                  )
+                  .toList();
+              return FirebaseBackendService.instance.updateTechSuspension(
+                userId: userId,
+                isSuspended: isSuspended,
+                updateUserIsActive: _adminService.hasActivePermission(
+                  adminActorId,
+                  AbePermissions.uacManageRoles,
+                ),
+              );
+            },
+            onResolveLocationMove: (resolved) async {
+              _liveMoveRequests = _upsertByKey(
+                _liveMoveRequests,
+                resolved,
+                (r) => r.id == resolved.id,
+              );
+              if (resolved.status == 'approved') {
+                _liveArtists = _liveArtists
+                    .map(
+                      (a) => a.userId == resolved.techId
+                          ? a.copyWith(
+                              verifiedStudioId: resolved.toVenueId,
+                              city: resolved.city,
+                            )
+                          : a,
+                    )
+                    .toList();
+              }
+              return FirebaseBackendService.instance.resolveLocationMoveRequest(
+                requestId: resolved.id,
+                approved: resolved.status == 'approved',
+                reviewerId: adminActorId,
+                techId: resolved.techId,
+                toVenueId: resolved.toVenueId,
+                city: resolved.city,
+              );
+            },
+            onSaveVenue: (venue) async {
+              _liveAllVenues = _upsertByKey(
+                _liveAllVenues,
+                venue,
+                (v) => v.id == venue.id,
+              );
+              final verified =
+                  _adminService.venues.where((v) => v.isVerified).toList();
+              setState(() {
+                _liveVenues = verified;
+                _repository.hydrateFromBackend(
+                  liveItems: _liveLooks,
+                  liveVenues: verified,
+                  fallbackToDemoSeed: _useDemoFallback,
+                );
+                _catalogVersion++;
+              });
+              return FirebaseBackendService.instance.saveCommercialVenue(venue);
+            },
+            onSaveCoupon: (coupon) async {
+              _liveCoupons = _upsertByKey(
+                _liveCoupons,
+                coupon,
+                (c) => c.id == coupon.id,
+              );
+              return FirebaseBackendService.instance.saveVoucher(coupon);
+            },
+            onSetCouponActive: ({
+              required String voucherId,
+              required bool isActive,
+            }) async {
+              _liveCoupons = _liveCoupons
+                  .map(
+                    (c) => c.id == voucherId ? c.copyWith(isActive: isActive) : c,
+                  )
+                  .toList();
+              return FirebaseBackendService.instance.setVoucherActive(
+                voucherId: voucherId,
+                isActive: isActive,
+              );
+            },
+            onResolveDispute: ({
+              required DisputeTicket ticket,
+              required String bookingStatus,
+            }) async {
+              _liveDisputes = _upsertByKey(
+                _liveDisputes,
+                ticket,
+                (d) => d.id == ticket.id,
+              );
+              return FirebaseBackendService.instance.resolveDisputeTicket(
+                ticketId: ticket.id,
+                status: ticket.status,
+                resolutionNotes: ticket.resolutionNotes ?? '',
+                bookingId: ticket.bookingId,
+                bookingStatus: bookingStatus,
+              );
+            },
+            onAuditLog: (log) =>
+                FirebaseBackendService.instance.appendStaffAuditLog(log),
             appBarActions: devActions,
           ),
           DisputeSupportQueueScreen(
-            actorId: 'staff_support_01',
-            actorUacGroup: AbeUacGroupId.supportAgent.code,
+            actorId: disputeActorId,
+            actorUacGroup: disputeActorGroup,
+            actorIsActive: _signedInStaffIsActive,
             disputeService: _disputeService,
             appBarActions: devActions,
           ),
@@ -829,6 +1115,21 @@ class _AbeAppState extends State<AbeApp> {
     );
   }
 
+  static List<T> _upsertByKey<T>(
+    List<T> source,
+    T item,
+    bool Function(T existing) matches,
+  ) {
+    final next = List<T>.of(source);
+    final idx = next.indexWhere(matches);
+    if (idx >= 0) {
+      next[idx] = item;
+    } else {
+      next.add(item);
+    }
+    return next;
+  }
+
   Widget _buildProfileScreen({List<Widget>? appBarActions}) {
     return AccountProfileScreen(
       userFullName: _userFullName,
@@ -836,6 +1137,50 @@ class _AbeAppState extends State<AbeApp> {
       activeCityFilter: _activeCityFilter,
       activeRole: _activeRole,
       previewMode: _isPreviewMode,
+      verifiedVenues: _repository.verifiedVenues,
+      onSubmitLocationMoveRequest: ({
+        required String toVenueId,
+        required String toVenueName,
+        required String city,
+        String? reason,
+      }) async {
+        final techId =
+            FirebaseBackendService.instance.currentUser?.uid ?? 'tech_cpt_01';
+        String fromVenueName = 'Verified Studio';
+        for (final artist in _adminService.artists) {
+          if (artist.userId == techId) {
+            for (final v in _adminService.venues) {
+              if (v.id == artist.verifiedStudioId) {
+                fromVenueName = v.name;
+                break;
+              }
+            }
+            break;
+          }
+        }
+        final request = LocationMoveRequest(
+          id: 'loc_req_${DateTime.now().millisecondsSinceEpoch}',
+          techId: techId,
+          techName: _userFullName,
+          fromVenueName: fromVenueName,
+          toVenueId: toVenueId,
+          toVenueName: toVenueName,
+          city: city,
+          reason: reason,
+          createdAtIso: DateTime.now().toUtc().toIso8601String(),
+        );
+        _adminService.submitLocationMoveRequest(request);
+        _liveMoveRequests = _upsertByKey(
+          _liveMoveRequests,
+          request,
+          (r) => r.id == request.id,
+        );
+        final res =
+            await FirebaseBackendService.instance.submitLocationMoveRequest(
+          request: request,
+        );
+        return res.success;
+      },
       onCityChanged: (city) => setState(() => _activeCityFilter = city),
       onRoleSelected: _switchRole,
       initialBookingRemindersEnabled: _bookingRemindersEnabled,
@@ -856,6 +1201,14 @@ class _AbeAppState extends State<AbeApp> {
             .clearTokenForUser(uid)
             .whenComplete(() => FirebaseBackendService.instance.signOut());
         setState(() {
+          _signedInStaffUid = null;
+          _signedInStaffUacGroup = AbeUacGroupId.superAdmin.code;
+          _signedInStaffIsActive = true;
+          _liveArtists = const <TechProfile>[];
+          _liveAllVenues = const <CommercialVenue>[];
+          _liveMoveRequests = const <LocationMoveRequest>[];
+          _liveCoupons = const <PromoCouponRecord>[];
+          _liveDisputes = const <DisputeTicket>[];
           _liveBookings = const <ActiveBookingSummary>[];
           _applyHydratedData();
         });
@@ -867,6 +1220,14 @@ class _AbeAppState extends State<AbeApp> {
           _userEmail = 'aqeelah@abe.co.za';
           _activeRole = AbeAppRole.client;
           _clientTabIndex = 0;
+          _signedInStaffUid = null;
+          _signedInStaffUacGroup = AbeUacGroupId.superAdmin.code;
+          _signedInStaffIsActive = true;
+          _liveArtists = const <TechProfile>[];
+          _liveAllVenues = const <CommercialVenue>[];
+          _liveMoveRequests = const <LocationMoveRequest>[];
+          _liveCoupons = const <PromoCouponRecord>[];
+          _liveDisputes = const <DisputeTicket>[];
           _liveBookings = const <ActiveBookingSummary>[];
           _applyHydratedData();
           _overlayRoute = _AbeOverlayRoute.welcomeAuth;
@@ -879,7 +1240,7 @@ class _AbeAppState extends State<AbeApp> {
           _userEmail = email;
         });
         final uid = FirebaseBackendService.instance.currentUser?.uid;
-        if (uid != null) {
+        if (uid != null && _activeRole != AbeAppRole.admin) {
           FirebaseBackendService.instance.saveUserProfile(
             uid: uid,
             fullName: fullName,

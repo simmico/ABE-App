@@ -41,6 +41,11 @@ class CommercialVenue {
     required this.type,
     required this.isVerified,
     num emptyChairFeeZar = 0,
+    double? latitude,
+    double? longitude,
+    String? operatingHours,
+    int? chairCount,
+    int? abeChairAllocation,
   })  : id = InputSanitiser.sanitiseText(id, maxLength: 128),
         name = InputSanitiser.sanitiseText(name, maxLength: 140),
         city = InputSanitiser.validateCityCode(city),
@@ -49,7 +54,22 @@ class CommercialVenue {
         emptyChairFeeZar = InputSanitiser.requireNonNegativeInt(
           emptyChairFeeZar,
           fieldName: 'emptyChairFeeZar',
-        ) {
+        ),
+        latitude = _validateCoordinate(latitude, min: -90, max: 90, fieldName: 'latitude'),
+        longitude = _validateCoordinate(longitude, min: -180, max: 180, fieldName: 'longitude'),
+        operatingHours = _normaliseOperatingHours(operatingHours),
+        chairCount = chairCount != null
+            ? InputSanitiser.requireNonNegativeInt(
+                chairCount,
+                fieldName: 'chairCount',
+              )
+            : null,
+        abeChairAllocation = abeChairAllocation != null
+            ? InputSanitiser.requireNonNegativeInt(
+                abeChairAllocation,
+                fieldName: 'abeChairAllocation',
+              )
+            : null {
     if (this.id.isEmpty) {
       throw ArgumentError('CommercialVenue.id cannot be empty.');
     }
@@ -59,7 +79,18 @@ class CommercialVenue {
     if (this.address.isEmpty) {
       throw ArgumentError('CommercialVenue.address cannot be empty.');
     }
-    final lowerAddr = '${this.name} ${this.address}'.toLowerCase();
+    if (this.chairCount != null &&
+        this.abeChairAllocation != null &&
+        this.abeChairAllocation! > this.chairCount!) {
+      throw ArgumentError.value(
+        abeChairAllocation,
+        'abeChairAllocation',
+        'abeChairAllocation cannot exceed chairCount.',
+      );
+    }
+    final lowerAddr =
+        '${this.name} ${this.address} ${this.operatingHours ?? ''}'
+            .toLowerCase();
     const forbiddenResidentialTerms = <String>[
       'house call',
       'house_call',
@@ -78,6 +109,29 @@ class CommercialVenue {
     }
   }
 
+  static double? _validateCoordinate(
+    double? value, {
+    required double min,
+    required double max,
+    required String fieldName,
+  }) {
+    if (value == null) return null;
+    if (value.isNaN || value.isInfinite || value < min || value > max) {
+      throw ArgumentError.value(
+        value,
+        fieldName,
+        '$fieldName must be a finite coordinate between $min and $max.',
+      );
+    }
+    return value;
+  }
+
+  static String? _normaliseOperatingHours(String? raw) {
+    if (raw == null) return null;
+    final clean = InputSanitiser.sanitiseText(raw, maxLength: 140);
+    return clean.isEmpty ? null : clean;
+  }
+
   final String id;
   final String name;
 
@@ -92,6 +146,12 @@ class CommercialVenue {
   /// Optional chair fee in ZAR when booked as an Empty Chair partner salon.
   final int emptyChairFeeZar;
 
+  final double? latitude;
+  final double? longitude;
+  final String? operatingHours;
+  final int? chairCount;
+  final int? abeChairAllocation;
+
   factory CommercialVenue.fromJson(Map<String, dynamic> json) {
     return CommercialVenue(
       id: (json['id'] ?? '').toString(),
@@ -102,6 +162,11 @@ class CommercialVenue {
       type: CommercialVenueType.fromCode((json['type'] ?? '').toString()),
       isVerified: json['isVerified'] as bool? ?? false,
       emptyChairFeeZar: (json['emptyChairFeeZar'] as num?) ?? 0,
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      operatingHours: json['operatingHours']?.toString(),
+      chairCount: (json['chairCount'] as num?)?.toInt(),
+      abeChairAllocation: (json['abeChairAllocation'] as num?)?.toInt(),
     );
   }
 
@@ -115,6 +180,14 @@ class CommercialVenue {
       'type': type.code,
       'isVerified': isVerified,
       'emptyChairFeeZar': emptyChairFeeZar,
+      if (latitude != null && longitude != null) ...<String, dynamic>{
+        'latitude': latitude,
+        'longitude': longitude,
+      },
+      if (operatingHours != null && operatingHours!.isNotEmpty)
+        'operatingHours': operatingHours,
+      if (chairCount != null) 'chairCount': chairCount,
+      if (abeChairAllocation != null) 'abeChairAllocation': abeChairAllocation,
     };
   }
 }

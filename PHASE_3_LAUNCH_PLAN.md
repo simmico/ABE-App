@@ -2,7 +2,7 @@
 
 > **Active Working Document (Single Source of Truth for Next Chat):**
 > All Phase 1 foundation items (`Item 1` to `Item 18`) and Phase 2 UI Polish (`Page 1` to `Page 15`) are **completed and merged into `dev`**.
-> Current working branch: **`feat/firebase-backend`** (`0` analyzer issues, `158/158` Flutter tests passing).
+> Current working branch: **`feat/firebase-backend`** (`0` analyzer issues, `166/166` Flutter tests passing).
 
 ---
 
@@ -48,16 +48,22 @@
   - Updated `firestore.rules` `isValidUser` to allow optional `fcmToken` (0..512 clean chars) and `bookingRemindersEnabled` (bool). *(WhatsApp and transactional Email APIs deferred to post-launch).*
 - [x] **B3. Crash Reporting (Firebase Crashlytics):**
   - Added `firebase_crashlytics` (`^6.1.0`), wired `com.google.gms.google-services` + `com.google.firebase.crashlytics` Gradle plugins for Android, and built `CrashReportingService` (`!kIsWeb` and offline-test safe) hooked into `FlutterError.onError` and `PlatformDispatcher.instance.onError` with anonymous UID tagging.
-- [ ] **B4. Shareable Web Preview Deploy (for Aqeelah & Rio):**
-  - Build Flutter web (`flutter build web`) and deploy to **Firebase Hosting** (`abe-beauty-sa-6cc5a.web.app`) or **Cloudflare Pages** so Aqeelah can test real accounts and bookings on her phone.
+- [x] **B4. Shareable Web Preview Deploy (for Aqeelah & Rio):**
+  - Built release Flutter web bundle (`flutter build web --release`) and deployed via `npx -y firebase-tools@latest deploy --only firestore:rules,hosting:web-dashboards --project abe-beauty-sa-6cc5a`.
+  - Bound `.firebaserc` hosting target `web-dashboards`, updated `web/index.html` CSP for `https:` and `blob:` images, and verified the live preview at `https://abe-beauty-sa-6cc5a.web.app` (HTTP 200).
+  - Completed live Firestore verification against seeded `commercial_venues/venue_cpt_seapoint_01` (valid `bookings` write returned HTTP 200, invalid/unverified venue was rejected with `403 PERMISSION_DENIED`, and the temporary test booking and auth user were cleaned up).
 
 ### Milestone C: Founder Admin Console Overhaul & Real Artist/Studio Management
-- [ ] **C1. Rebuild Admin Screens (Backed by Live Firestore):**
-  - Redesign the cluttered Admin UI into a clean **Founder Admin Console** connected directly to `abe-beauty-sa-6cc5a` Firestore (no separate backend server needed):
-    - **Artists:** Add, approve, edit, suspend, tier fast-track override, and approve/deny location move requests.
-    - **Studios & Partner Salons:** Add, verify, and edit commercial venues (name, city, suburb, address, GPS `lat`/`lng`, operating hours, chair count & ABE chair allocation).
-    - **Promo Vouchers & Disputes:** Create/revoke single-use-per-account promo codes (no stacking) and resolve 3-photo disputes.
-    - **Demo Mode Switch:** Global flag to hide demo seed data once Aqeelah's first real CPT and JHB artists and studios are live.
+- [x] **C1. Rebuild Admin Screens (Backed by Live Firestore):**
+  - Rebuilt the Founder Admin Console (`MasterAdminCommandCentreScreen`) as a clean 6-tab console backed directly by Cloud Firestore (`abe-beauty-sa-6cc5a`) via `FirebaseBackendService` and `AdminCommandService`:
+    - **Overview & Global Demo Mode Switch:** Live platform summary and global `app_config/runtime_flags` toggle to hide demo seed data once real CPT and JHB artists and studios are live.
+    - **Artists:** Add, approve, edit, suspend, apply tier fast-track overrides, and review location move requests (paired with `AccountProfileScreen` location move request picker).
+    - **Studios & Partner Salons:** Add, verify, and edit `commercial_venues` records (name, city, suburb, address, GPS `latitude`/`longitude`, operating hours, chair count, and ABE chair allocation).
+    - **Promo Vouchers:** Create and revoke single-use-per-account, non-stackable promo codes.
+    - **Disputes:** Resolve 3-photo disputes on the Spark plan without client-side wallet writes.
+    - **Team & Access:** Staff UAC permission matrix and audit log aligned with signed-in staff UIDs in `main.dart`.
+  - Wired custom Firestore `commercial_venues` `latitude` and `longitude` into `DiscoveryFeedScreen` `_venueCoords` (via `verifiedVenues` and `didUpdateWidget`) for live Haversine distance sorting.
+  - Updated `firestore.rules` (following `firestore_rules_creation` and `firebase_security_rules_auditor` governance) for `commercial_venues`, `tech_profiles`, `location_move_requests`, and `app_config/runtime_flags`.
 
 ### Milestone D: Cloud Storage, Automation & Live Payments (Blaze Plan + Merchant Keys)
 - [ ] **D1. Firebase Storage (Real Nail Photography):**
@@ -80,5 +86,24 @@
 
 ---
 
-## 3. Recommended Opening Prompt for Your New Chat
-> Read `AGENTS.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `feat/firebase-backend` (project `abe-beauty-sa-6cc5a`). Milestone A (A1-A4) and Milestones B1-B3 (Live GPS, FCM Push, Crashlytics) are complete. Let's pick up at **Milestone B4** in `PHASE_3_LAUNCH_PLAN.md`.
+## 3. Deferred & Physical QA Verification Checklist (Consolidated A3-B3 & Pre-Launch)
+
+### Completed in This Batch (Software & Live Spark-Plan Checks)
+- [x] Custom Firestore `commercial_venues` `latitude` and `longitude` hydration into `_venueCoords` Haversine distance sorting (verified by unit/widget tests and live `commercial_venues/venue_cpt_seapoint_01` read).
+- [x] Live Firestore `bookings` write passing `firestore.rules` once a verified commercial venue (`venue_cpt_seapoint_01`) is seeded (and invalid/unverified venue booking rejected with `PERMISSION_DENIED`).
+
+### Remaining Deferred & Physical QA Items (Must Stay Checked Off Before Store Launch)
+- [ ] **A4 Live Auth Deletion & Re-Auth QA:** Test live Firebase Auth + `users/{uid}` deletion (including `requires-recent-login` password re-authentication) with a disposable account on physical device / web preview.
+- [ ] **A4 / E3 Lawyer-Approved POPIA Copy:** Replace draft POPIA Privacy Policy and Terms of Service copy in `LegalDocumentScreen` with lawyer-approved legal text.
+- [ ] **B1 / E3 Physical Device GPS & Custom Coordinates:** Verify `geolocator` runtime permission prompt, real device GPS coordinates, CPT/JHB city auto-detection, and live custom venue distance badges on physical Android and iOS devices.
+- [ ] **B2 / E3 Physical Device Push Delivery:** Verify real FCM push notification token registration and foreground/background delivery on physical Android and iOS devices (APNs + FCM).
+- [ ] **B2 Optional Web Push VAPID Key:** Configure `vapidKey` in `PushNotificationService` if browser push notifications are enabled post-preview.
+- [ ] **B2 / D2 Automated Reminders, WhatsApp & Email:** Deploy scheduled 24h/2h appointment reminders, WhatsApp alerts, and transactional emails in `functions/` after upgrading to Blaze plan.
+- [ ] **B3 / E3 Android Release Crashlytics Check:** Run `flutter build apk --release --flavor prod` and confirm non-fatal/test crash reporting appears in Firebase Crashlytics console.
+- [ ] **B3 / E3 iOS Crashlytics & `GoogleService-Info.plist`:** Add `GoogleService-Info.plist` and Xcode Crashlytics dSYM upload run-script phase on macOS/Xcode.
+- [ ] **E3 Pre-Launch Cleanup & E2E Device QA:** Remove temporary `Key('dev_switch_view_button')` and run end-to-end physical R1 test booking + 4-digit PIN + biometric start lock + live camera completion lock QA.
+
+---
+
+## 4. Recommended Opening Prompt for Your New Chat
+> Read `AGENTS.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `feat/firebase-backend` (`0` analyzer issues, `166/166` tests passing, project `abe-beauty-sa-6cc5a`). Milestones A (A1-A4), B (B1-B4), and C1 (Founder Admin Console + live web preview at `https://abe-beauty-sa-6cc5a.web.app`) are complete. Let's begin **Milestone D1** (Firebase Storage for real nail photography) or support live artist/studio onboarding tests on `https://abe-beauty-sa-6cc5a.web.app`.

@@ -2,11 +2,16 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
+import '../../features/admin/domain/services/admin_command_service.dart';
+import '../../features/auth/domain/models/tech_profile.dart';
 import '../../features/booking/domain/models/booking_venue_models.dart';
 import '../../features/booking/presentation/screens/client_bookings_screen.dart';
+import '../../features/disputes/domain/models/dispute_and_audit_models.dart';
 import '../../features/portfolio/domain/models/visual_contract_item.dart';
 import '../../features/venue/domain/models/commercial_venue.dart';
+import '../../features/wallet/domain/models/wallet_ledger_models.dart';
 import '../../firebase_options.dart';
+import '../utils/input_sanitiser.dart';
 
 /// Result returned from Firebase Auth sign-in or registration.
 class FirebaseAuthResult {
@@ -35,6 +40,17 @@ class FirebaseDeleteAccountResult {
 
   final bool success;
   final bool requiresRecentLogin;
+  final String? errorMessage;
+}
+
+/// Result returned from a Firestore write operation.
+class FirebaseWriteResult {
+  const FirebaseWriteResult({
+    required this.success,
+    this.errorMessage,
+  });
+
+  final bool success;
   final String? errorMessage;
 }
 
@@ -568,6 +584,493 @@ class FirebaseBackendService {
     } catch (_) {
       // Non-fatal while offline.
     }
+  }
+
+  /// Builds a strict `firestore.rules`-compliant payload for `tech_profiles/{userId}`.
+  static Map<String, dynamic> buildTechProfileFirestorePayload(
+    TechProfile profile,
+  ) {
+    return <String, dynamic>{
+      'userId': profile.userId,
+      'displayName': profile.displayName,
+      'tierBadge': profile.tierBadge.code,
+      'verifiedStudioId': profile.verifiedStudioId,
+      'city': profile.city,
+      'bio': profile.bio,
+      'pendingStoreCreditZar': profile.pendingStoreCreditZar,
+      'rating': profile.rating,
+      'completedBookingsCount': profile.completedBookingsCount,
+      'isApproved': profile.isApproved,
+      if (profile.preferredVenueIds.isNotEmpty)
+        'preferredVenueIds': profile.preferredVenueIds,
+      'cancellationsLast90Days': profile.cancellationsLast90Days,
+      if (profile.adminTierOverride != null)
+        'adminTierOverride': profile.adminTierOverride!.code,
+      if (profile.adminTierOverrideReason != null &&
+          profile.adminTierOverrideReason!.isNotEmpty)
+        'adminTierOverrideReason': profile.adminTierOverrideReason,
+      'isSuspended': profile.isSuspended,
+    };
+  }
+
+  /// Reads `app_config/runtime_flags.useDemoSeedFallback` (defaults to `true`).
+  Future<bool> loadGlobalDemoFallback() async {
+    final db = _db;
+    if (db == null) return true;
+    try {
+      final snap =
+          await db.collection('app_config').doc('runtime_flags').get();
+      final data = snap.data();
+      if (!snap.exists || data == null) return true;
+      return (data['useDemoSeedFallback'] as bool?) ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Persists `app_config/runtime_flags` in Cloud Firestore.
+  Future<FirebaseWriteResult> saveGlobalDemoFallback({
+    required bool useDemoSeedFallback,
+    String? updatedBy,
+  }) async {
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    try {
+      final cleanActor = updatedBy?.trim();
+      await db.collection('app_config').doc('runtime_flags').set(<String, dynamic>{
+        'useDemoSeedFallback': useDemoSeedFallback,
+        'updatedAtIso': DateTime.now().toUtc().toIso8601String(),
+        if (cleanActor != null && cleanActor.isNotEmpty)
+          'updatedBy': cleanActor,
+      });
+      return const FirebaseWriteResult(success: true);
+    } on FirebaseException catch (e) {
+      return FirebaseWriteResult(
+        success: false,
+        errorMessage: _friendlyFirestoreError(e),
+      );
+    } catch (_) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Could not update Global Demo Mode in Firestore.',
+      );
+    }
+  }
+
+  /// Loads all nail artist profiles from `tech_profiles`.
+  Future<List<TechProfile>> loadTechProfiles() async {
+    final db = _db;
+    if (db == null) return const <TechProfile>[];
+    try {
+      final snap = await db.collection('tech_profiles').get();
+      final results = <TechProfile>[];
+      for (final doc in snap.docs) {
+        try {
+          final data = Map<String, dynamic>.of(doc.data());
+          data['userId'] =
+              (data['userId'] as String?)?.trim().isNotEmpty == true
+                  ? data['userId']
+                  : doc.id;
+          results.add(TechProfile.fromJson(data));
+        } catch (_) {
+          // Skip malformed tech profile documents.
+        }
+      }
+      return results;
+    } catch (_) {
+      return const <TechProfile>[];
+    }
+  }
+
+  /// Saves a nail artist profile to `tech_profiles/{userId}`.
+  Future<FirebaseWriteResult> saveTechProfile(TechProfile profile) async {
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    try {
+      await db
+          .collection('tech_profiles')
+          .doc(profile.userId)
+          .set(buildTechProfileFirestorePayload(profile));
+      return const FirebaseWriteResult(success: true);
+    } on FirebaseException catch (e) {
+      return FirebaseWriteResult(
+        success: false,
+        errorMessage: _friendlyFirestoreError(e),
+      );
+    } catch (_) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Could not save artist profile to Firestore.',
+      );
+    }
+  }
+
+  /// Updates `tech_profiles/{userId}.isSuspended` and optionally `users/{userId}.isActive`.
+  Future<FirebaseWriteResult> updateTechSuspension({
+    required String userId,
+    required bool isSuspended,
+    bool updateUserIsActive = false,
+  }) async {
+    final db = _db;
+    if (db == null || userId.trim().isEmpty) {
+      return const FirebaseWriteResult(success: true);
+    }
+    try {
+      await db
+          .collection('tech_profiles')
+          .doc(userId)
+          .update(<String, dynamic>{'isSuspended': isSuspended});
+      if (updateUserIsActive) {
+        try {
+          await db
+              .collection('users')
+              .doc(userId)
+              .update(<String, dynamic>{'isActive': !isSuspended});
+        } catch (_) {
+          // Non-fatal if user doc does not exist or caller lacks uac.manage_roles.
+        }
+      }
+      return const FirebaseWriteResult(success: true);
+    } on FirebaseException catch (e) {
+      return FirebaseWriteResult(
+        success: false,
+        errorMessage: _friendlyFirestoreError(e),
+      );
+    } catch (_) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Could not update artist suspension status.',
+      );
+    }
+  }
+
+  /// Loads artist location move requests from `location_move_requests`.
+  Future<List<LocationMoveRequest>> loadLocationMoveRequests() async {
+    final db = _db;
+    if (db == null) return const <LocationMoveRequest>[];
+    try {
+      final snap = await db.collection('location_move_requests').get();
+      final results = <LocationMoveRequest>[];
+      for (final doc in snap.docs) {
+        try {
+          final data = Map<String, dynamic>.of(doc.data());
+          data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
+              ? data['id']
+              : doc.id;
+          results.add(LocationMoveRequest.fromJson(data));
+        } catch (_) {
+          // Skip malformed move request documents.
+        }
+      }
+      return results;
+    } catch (_) {
+      return const <LocationMoveRequest>[];
+    }
+  }
+
+  /// Submits a pending studio/salon location move request to `location_move_requests`.
+  Future<FirebaseWriteResult> submitLocationMoveRequest({
+    required LocationMoveRequest request,
+  }) async {
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    try {
+      final payload = request.toJson()
+        ..['status'] = 'pending'
+        ..remove('reviewedBy')
+        ..remove('reviewedAtIso');
+      await db
+          .collection('location_move_requests')
+          .doc(request.id)
+          .set(payload);
+      return const FirebaseWriteResult(success: true);
+    } on FirebaseException catch (e) {
+      return FirebaseWriteResult(
+        success: false,
+        errorMessage: _friendlyFirestoreError(e),
+      );
+    } catch (_) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Could not submit location move request.',
+      );
+    }
+  }
+
+  /// Approves or declines a `location_move_requests/{requestId}` document.
+  Future<FirebaseWriteResult> resolveLocationMoveRequest({
+    required String requestId,
+    required bool approved,
+    required String reviewerId,
+    String? techId,
+    String? toVenueId,
+    String? city,
+  }) async {
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    try {
+      await db.collection('location_move_requests').doc(requestId).update(
+        <String, dynamic>{
+          'status': approved ? 'approved' : 'declined',
+          'reviewedBy': reviewerId.trim(),
+          'reviewedAtIso': DateTime.now().toUtc().toIso8601String(),
+        },
+      );
+      if (approved &&
+          techId != null &&
+          techId.trim().isNotEmpty &&
+          toVenueId != null &&
+          toVenueId.trim().isNotEmpty) {
+        try {
+          await db.collection('tech_profiles').doc(techId.trim()).update(
+            <String, dynamic>{
+              'verifiedStudioId': toVenueId.trim(),
+              if (city == 'CPT' || city == 'JHB') 'city': city,
+            },
+          );
+        } catch (_) {
+          // Non-fatal if tech profile document does not yet exist.
+        }
+      }
+      return const FirebaseWriteResult(success: true);
+    } on FirebaseException catch (e) {
+      return FirebaseWriteResult(
+        success: false,
+        errorMessage: _friendlyFirestoreError(e),
+      );
+    } catch (_) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Could not resolve location move request.',
+      );
+    }
+  }
+
+  /// Loads all commercial venues (verified and pending) for the Founder Admin Console.
+  Future<List<CommercialVenue>> loadAllCommercialVenues() async {
+    final db = _db;
+    if (db == null) return const <CommercialVenue>[];
+    try {
+      final snap = await db.collection('commercial_venues').get();
+      final results = <CommercialVenue>[];
+      for (final doc in snap.docs) {
+        try {
+          final data = Map<String, dynamic>.of(doc.data());
+          data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
+              ? data['id']
+              : doc.id;
+          results.add(CommercialVenue.fromJson(data));
+        } catch (_) {
+          // Skip malformed venue documents.
+        }
+      }
+      return results;
+    } catch (_) {
+      return const <CommercialVenue>[];
+    }
+  }
+
+  /// Saves a commercial studio or partner salon to `commercial_venues/{id}`.
+  Future<FirebaseWriteResult> saveCommercialVenue(CommercialVenue venue) async {
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    try {
+      final docRef = db.collection('commercial_venues').doc(venue.id);
+      final payload = venue.toJson();
+      final existing = await docRef.get();
+      final existingOwnerId = existing.data()?['ownerId']?.toString().trim();
+      if (existingOwnerId != null && existingOwnerId.isNotEmpty) {
+        payload['ownerId'] = existingOwnerId;
+      }
+      await docRef.set(payload);
+      return const FirebaseWriteResult(success: true);
+    } on FirebaseException catch (e) {
+      return FirebaseWriteResult(
+        success: false,
+        errorMessage: _friendlyFirestoreError(e),
+      );
+    } catch (_) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Could not save commercial venue to Firestore.',
+      );
+    }
+  }
+
+  /// Loads promo vouchers from `vouchers` (for staff with `vouchers.manage`).
+  Future<List<PromoCouponRecord>> loadVouchers() async {
+    final db = _db;
+    if (db == null) return const <PromoCouponRecord>[];
+    try {
+      final snap = await db.collection('vouchers').get();
+      final results = <PromoCouponRecord>[];
+      for (final doc in snap.docs) {
+        try {
+          final data = Map<String, dynamic>.of(doc.data());
+          data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
+              ? data['id']
+              : doc.id;
+          results.add(PromoCouponRecord.fromJson(data));
+        } catch (_) {
+          // Skip malformed voucher documents.
+        }
+      }
+      return results;
+    } catch (_) {
+      return const <PromoCouponRecord>[];
+    }
+  }
+
+  /// Saves a promo voucher to `vouchers/{id}`.
+  Future<FirebaseWriteResult> saveVoucher(PromoCouponRecord coupon) async {
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    try {
+      await db.collection('vouchers').doc(coupon.id).set(coupon.toJson());
+      return const FirebaseWriteResult(success: true);
+    } on FirebaseException catch (e) {
+      return FirebaseWriteResult(
+        success: false,
+        errorMessage: _friendlyFirestoreError(e),
+      );
+    } catch (_) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Could not save voucher to Firestore.',
+      );
+    }
+  }
+
+  /// Activates or revokes a promo voucher (`vouchers/{voucherId}.isActive`).
+  Future<FirebaseWriteResult> setVoucherActive({
+    required String voucherId,
+    required bool isActive,
+  }) async {
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    try {
+      await db
+          .collection('vouchers')
+          .doc(voucherId)
+          .update(<String, dynamic>{'isActive': isActive});
+      return const FirebaseWriteResult(success: true);
+    } on FirebaseException catch (e) {
+      return FirebaseWriteResult(
+        success: false,
+        errorMessage: _friendlyFirestoreError(e),
+      );
+    } catch (_) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Could not update voucher status in Firestore.',
+      );
+    }
+  }
+
+  /// Loads 3-photo dispute tickets from `dispute_tickets`.
+  Future<List<DisputeTicket>> loadDisputeTickets() async {
+    final db = _db;
+    if (db == null) return const <DisputeTicket>[];
+    try {
+      final snap = await db.collection('dispute_tickets').get();
+      final results = <DisputeTicket>[];
+      for (final doc in snap.docs) {
+        try {
+          final data = Map<String, dynamic>.of(doc.data());
+          data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
+              ? data['id']
+              : doc.id;
+          results.add(DisputeTicket.fromJson(data));
+        } catch (_) {
+          // Skip malformed dispute documents.
+        }
+      }
+      return results;
+    } catch (_) {
+      return const <DisputeTicket>[];
+    }
+  }
+
+  /// Resolves a dispute ticket in `dispute_tickets/{ticketId}` (Spark-plan safe:
+  /// never attempts client-side writes to `wallets` or `financial_ledger`).
+  Future<FirebaseWriteResult> resolveDisputeTicket({
+    required String ticketId,
+    required String status,
+    required String resolutionNotes,
+    String? bookingId,
+    String? bookingStatus,
+  }) async {
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    try {
+      final cleanNotes =
+          InputSanitiser.sanitiseText(resolutionNotes, maxLength: 800);
+      await db.collection('dispute_tickets').doc(ticketId).update(
+        <String, dynamic>{
+          'status': status,
+          'resolutionNotes': cleanNotes,
+        },
+      );
+      if (bookingId != null &&
+          bookingId.trim().isNotEmpty &&
+          bookingStatus != null &&
+          bookingStatus.trim().isNotEmpty) {
+        try {
+          final bookingRef = db.collection('bookings').doc(bookingId.trim());
+          final bookingSnap = await bookingRef.get();
+          if (bookingSnap.exists &&
+              bookingSnap.data()?['status'] == 'disputed') {
+            await bookingRef.update(<String, dynamic>{'status': bookingStatus});
+          }
+        } catch (_) {
+          // Non-fatal if booking is absent or already transitioned.
+        }
+      }
+      return const FirebaseWriteResult(success: true);
+    } on FirebaseException catch (e) {
+      return FirebaseWriteResult(
+        success: false,
+        errorMessage: _friendlyFirestoreError(e),
+      );
+    } catch (_) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Could not resolve dispute ticket in Firestore.',
+      );
+    }
+  }
+
+  /// Best-effort append to immutable `staff_audit_logs/{logId}` when signed in as matching staff.
+  Future<FirebaseWriteResult> appendStaffAuditLog(StaffAuditLog log) async {
+    final db = _db;
+    final uid = _auth?.currentUser?.uid;
+    if (db == null || uid == null || log.actorId != uid) {
+      return const FirebaseWriteResult(success: true);
+    }
+    try {
+      await db.collection('staff_audit_logs').doc(log.id).set(log.toJson());
+      return const FirebaseWriteResult(success: true);
+    } on FirebaseException catch (e) {
+      return FirebaseWriteResult(
+        success: false,
+        errorMessage: _friendlyFirestoreError(e),
+      );
+    } catch (_) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Could not write staff audit log to Firestore.',
+      );
+    }
+  }
+
+  static String _friendlyFirestoreError(FirebaseException e) {
+    if (e.code == 'permission-denied') {
+      return 'Permission denied by Firestore rules. Ensure your staff account is active with the required UAC permission.';
+    }
+    if (e.code == 'unavailable') {
+      return 'Cloud Firestore is temporarily unavailable. Please try again.';
+    }
+    return e.message ?? 'Firestore operation failed (${e.code}).';
   }
 
   static String _friendlyAuthError(String code) {

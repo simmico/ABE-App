@@ -40,6 +40,11 @@ rules_version = '2';
 //   - rating: number (required, 0..5, protected system field)
 //   - completedBookingsCount: int (required, 0..1000000, protected system field)
 //   - isApproved: bool (required, protected admin field)
+//   - preferredVenueIds: list of strings (optional, max 5 items, 1..128 chars each)
+//   - cancellationsLast90Days: int (optional, 0..1000, protected system/admin field)
+//   - adminTierOverride: string (optional, in ['rising', 'verified', 'certified_pro'], protected admin field)
+//   - adminTierOverrideReason: string (optional, clean text, 0..200 chars, protected admin field)
+//   - isSuspended: bool (optional, protected admin field)
 //
 // Collection: commercial_venues/{venueId}
 // Fields:
@@ -52,6 +57,32 @@ rules_version = '2';
 //   - type: string (required, in ['verified_studio', 'partner_salon'])
 //   - isVerified: bool (required, only settable by techs.approve)
 //   - emptyChairFeeZar: int (required, 0..50000)
+//   - latitude: number (optional, paired with longitude, -90..90)
+//   - longitude: number (optional, paired with latitude, -180..180)
+//   - operatingHours: string (optional, clean text, 1..140 chars)
+//   - chairCount: int (optional, 0..200)
+//   - abeChairAllocation: int (optional, 0..200, <= chairCount when chairCount present)
+//
+// Collection: location_move_requests/{requestId}
+// Fields:
+//   - id: string (required, immutable, matches requestId, 1..128 chars)
+//   - techId: string (required, immutable, 1..128 chars)
+//   - techName: string (required, immutable, clean text, 1..120 chars)
+//   - fromVenueName: string (required, immutable, clean commercial text, 1..140 chars)
+//   - toVenueId: string (required, immutable, commercial-clean, 1..128 chars)
+//   - toVenueName: string (required, immutable, clean commercial text, 1..140 chars)
+//   - city: string (required, immutable, in ['CPT', 'JHB'])
+//   - reason: string (optional, immutable, clean commercial text, 0..300 chars)
+//   - status: string (required, in ['pending', 'approved', 'declined'])
+//   - createdAtIso: string (required, immutable, valid ISO 8601, 10..64 chars)
+//   - reviewedBy: string (optional, 1..128 chars, set on admin review)
+//   - reviewedAtIso: string (optional, valid ISO 8601, 10..64 chars, set on admin review)
+//
+// Collection: app_config/runtime_flags
+// Fields:
+//   - useDemoSeedFallback: bool (required, toggles demo seed fallback visibility)
+//   - updatedAtIso: string (optional, valid ISO 8601, 10..64 chars)
+//   - updatedBy: string (optional, clean text, 1..128 chars, matches request.auth.uid)
 //
 // Collection: visual_contract_items/{itemId}
 // Fields:
@@ -608,7 +639,9 @@ service cloud.firestore {
         hasOnlyAllowedFields([
           'userId', 'displayName', 'tierBadge', 'verifiedStudioId',
           'city', 'bio', 'pendingStoreCreditZar', 'rating',
-          'completedBookingsCount', 'isApproved'
+          'completedBookingsCount', 'isApproved',
+          'preferredVenueIds', 'cancellationsLast90Days',
+          'adminTierOverride', 'adminTierOverrideReason', 'isSuspended'
         ]) &&
         data.userId == userId &&
         validString(data.userId, 1, 128) &&
@@ -627,12 +660,21 @@ service cloud.firestore {
         data.completedBookingsCount is int &&
         data.completedBookingsCount >= 0 &&
         data.completedBookingsCount <= 1000000 &&
-        data.isApproved is bool;
+        data.isApproved is bool &&
+        (!('preferredVenueIds' in data) || isValidShortIdList(data.preferredVenueIds, 5, 128)) &&
+        (!('cancellationsLast90Days' in data) || (data.cancellationsLast90Days is int && data.cancellationsLast90Days >= 0 && data.cancellationsLast90Days <= 1000)) &&
+        (!('adminTierOverride' in data) || isValidTechTier(data.adminTierOverride)) &&
+        (!('adminTierOverrideReason' in data) || validCleanString(data.adminTierOverrideReason, 0, 200)) &&
+        (!('isSuspended' in data) || data.isSuspended is bool);
     }
 
     function isValidCommercialVenue(data, venueId) {
       return hasRequiredFields(['id', 'name', 'city', 'suburb', 'address', 'type', 'isVerified', 'emptyChairFeeZar']) &&
-        hasOnlyAllowedFields(['id', 'ownerId', 'name', 'city', 'suburb', 'address', 'type', 'isVerified', 'emptyChairFeeZar']) &&
+        hasOnlyAllowedFields([
+          'id', 'ownerId', 'name', 'city', 'suburb', 'address', 'type',
+          'isVerified', 'emptyChairFeeZar', 'latitude', 'longitude',
+          'operatingHours', 'chairCount', 'abeChairAllocation'
+        ]) &&
         data.id == venueId &&
         validString(data.id, 1, 128) &&
         (!('ownerId' in data) || validString(data.ownerId, 1, 128)) &&
@@ -646,7 +688,54 @@ service cloud.firestore {
         data.isVerified is bool &&
         data.emptyChairFeeZar is int &&
         data.emptyChairFeeZar >= 0 &&
-        data.emptyChairFeeZar <= 50000;
+        data.emptyChairFeeZar <= 50000 &&
+        (('latitude' in data) == ('longitude' in data)) &&
+        (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
+        (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
+        (!('operatingHours' in data) || (validCleanString(data.operatingHours, 1, 140) && isCommercialAddressClean(data.operatingHours))) &&
+        (!('chairCount' in data) || (data.chairCount is int && data.chairCount >= 0 && data.chairCount <= 200)) &&
+        (!('abeChairAllocation' in data) || (
+          data.abeChairAllocation is int &&
+          data.abeChairAllocation >= 0 &&
+          data.abeChairAllocation <= 200 &&
+          (!('chairCount' in data) || data.abeChairAllocation <= data.chairCount)
+        ));
+    }
+
+    function isValidLocationMoveRequest(data, requestId) {
+      return hasRequiredFields([
+          'id', 'techId', 'techName', 'fromVenueName', 'toVenueId',
+          'toVenueName', 'city', 'status', 'createdAtIso'
+        ]) &&
+        hasOnlyAllowedFields([
+          'id', 'techId', 'techName', 'fromVenueName', 'toVenueId',
+          'toVenueName', 'city', 'reason', 'status', 'createdAtIso',
+          'reviewedBy', 'reviewedAtIso'
+        ]) &&
+        data.id == requestId &&
+        validString(data.id, 1, 128) &&
+        validString(data.techId, 1, 128) &&
+        validCleanString(data.techName, 1, 120) &&
+        validCleanString(data.fromVenueName, 1, 140) &&
+        isCommercialAddressClean(data.fromVenueName) &&
+        validCleanString(data.toVenueId, 1, 128) &&
+        isCommercialAddressClean(data.toVenueId) &&
+        validCleanString(data.toVenueName, 1, 140) &&
+        isCommercialAddressClean(data.toVenueName) &&
+        isValidCity(data.city) &&
+        (!('reason' in data) || (validCleanString(data.reason, 0, 300) && isCommercialAddressClean(data.reason))) &&
+        data.status in ['pending', 'approved', 'declined'] &&
+        isValidIsoString(data.createdAtIso) &&
+        (!('reviewedBy' in data) || validString(data.reviewedBy, 1, 128)) &&
+        (!('reviewedAtIso' in data) || isValidIsoString(data.reviewedAtIso));
+    }
+
+    function isValidRuntimeFlags(data) {
+      return hasRequiredFields(['useDemoSeedFallback']) &&
+        hasOnlyAllowedFields(['useDemoSeedFallback', 'updatedAtIso', 'updatedBy']) &&
+        data.useDemoSeedFallback is bool &&
+        (!('updatedAtIso' in data) || isValidIsoString(data.updatedAtIso)) &&
+        (!('updatedBy' in data) || validCleanString(data.updatedBy, 1, 128));
     }
 
     function isValidSalonPartner(data, salonId) {
@@ -1195,15 +1284,19 @@ service cloud.firestore {
           request.resource.data.pendingStoreCreditZar == 0 &&
           request.resource.data.completedBookingsCount == 0 &&
           request.resource.data.rating == 5.0 &&
-          request.resource.data.isApproved == false
+          request.resource.data.isApproved == false &&
+          !('adminTierOverride' in request.resource.data) &&
+          !('adminTierOverrideReason' in request.resource.data) &&
+          (!('cancellationsLast90Days' in request.resource.data) || request.resource.data.cancellationsLast90Days == 0) &&
+          (!('isSuspended' in request.resource.data) || request.resource.data.isSuspended == false)
         ) ||
         hasPermission('techs.approve') ||
         hasPermission('techs.award_pro')
       );
 
-      // Techs can update their own displayName, bio, verifiedStudioId, and city,
+      // Techs can update their own displayName, bio, verifiedStudioId, preferredVenueIds, and city,
       // but cannot self-promote tierBadge or modify pendingStoreCreditZar, rating,
-      // completedBookingsCount, or isApproved.
+      // completedBookingsCount, isApproved, admin overrides, cancellations, or suspension.
       allow update: if isValidTechProfile(request.resource.data, userId) &&
         areImmutableFieldsUnchanged(['userId']) && (
           (
@@ -1211,7 +1304,9 @@ service cloud.firestore {
             isActiveUser() &&
             areImmutableFieldsUnchanged([
               'tierBadge', 'pendingStoreCreditZar', 'rating',
-              'completedBookingsCount', 'isApproved'
+              'completedBookingsCount', 'isApproved',
+              'adminTierOverride', 'adminTierOverrideReason',
+              'cancellationsLast90Days', 'isSuspended'
             ])
           ) ||
           (
@@ -1220,6 +1315,55 @@ service cloud.firestore {
           )
         );
 
+      allow delete: if false;
+    }
+
+    match /location_move_requests/{requestId} {
+      allow read: if isActiveUser() && (
+        resource.data.techId == request.auth.uid ||
+        hasPermission('techs.approve')
+      );
+
+      allow create: if isActiveUser() &&
+        isValidLocationMoveRequest(request.resource.data, requestId) &&
+        (request.resource.data.techId == request.auth.uid || hasPermission('techs.approve')) &&
+        request.resource.data.status == 'pending' &&
+        !('reviewedBy' in request.resource.data) &&
+        !('reviewedAtIso' in request.resource.data);
+
+      allow update: if hasPermission('techs.approve') &&
+        isValidLocationMoveRequest(request.resource.data, requestId) &&
+        areImmutableFieldsUnchanged([
+          'id', 'techId', 'techName', 'fromVenueName',
+          'toVenueId', 'toVenueName', 'reason', 'city', 'createdAtIso'
+        ]) &&
+        resource.data.status == 'pending' &&
+        request.resource.data.status in ['approved', 'declined'] &&
+        'reviewedBy' in request.resource.data &&
+        request.resource.data.reviewedBy == request.auth.uid &&
+        'reviewedAtIso' in request.resource.data &&
+        isValidIsoString(request.resource.data.reviewedAtIso) &&
+        (
+          request.resource.data.status != 'approved' ||
+          (
+            exists(/databases/$(database)/documents/commercial_venues/$(request.resource.data.toVenueId)) &&
+            get(/databases/$(database)/documents/commercial_venues/$(request.resource.data.toVenueId)).data.isVerified == true &&
+            get(/databases/$(database)/documents/commercial_venues/$(request.resource.data.toVenueId)).data.city == request.resource.data.city
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    match /app_config/{configId} {
+      // Strictly scoped to runtime_flags only (boolean feature toggle, zero PII)
+      // so the client feed can respect Global Demo Mode before sign-in.
+      allow read: if configId == 'runtime_flags';
+      allow create, update: if isActiveStaff() &&
+        (hasPermission('uac.manage_roles') || hasPermission('techs.approve')) &&
+        configId == 'runtime_flags' &&
+        isValidRuntimeFlags(request.resource.data) &&
+        (!('updatedBy' in request.resource.data) || request.resource.data.updatedBy == request.auth.uid);
       allow delete: if false;
     }
 

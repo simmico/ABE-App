@@ -8,48 +8,45 @@ class CouponVoucherService {
     DateTime Function()? clock,
     List<PromoCouponRecord>? seedCoupons,
   }) : _clock = clock ?? DateTime.now {
-    if (seedCoupons != null) {
-      for (final coupon in seedCoupons) {
-        _coupons[coupon.code] = coupon;
-      }
-    } else {
-      createOrUpdateCoupon(
-        PromoCouponRecord(
-          id: 'promo_r1_event',
-          code: 'R1_EVENT',
-          discountType: VoucherDiscountType.fixedZar,
-          discountValue: 100,
-          minSpendZar: 250,
-          maxRedemptions: 500,
-          perUserLimit: 1,
-          issuedForReason: 'launch_event',
-        ),
-      );
-      createOrUpdateCoupon(
-        PromoCouponRecord(
-          id: 'vch_welcome_50',
-          code: 'ABEWELCOME50',
-          discountType: VoucherDiscountType.fixedZar,
-          discountValue: 50,
-          minSpendZar: 350,
-          maxRedemptions: 500,
-          perUserLimit: 1,
-          issuedForReason: 'First booking welcome voucher',
-        ),
-      );
-      createOrUpdateCoupon(
-        PromoCouponRecord(
-          id: 'vch_founding_100',
-          code: 'FOUNDING100',
-          discountType: VoucherDiscountType.fixedZar,
-          discountValue: 100,
-          minSpendZar: 500,
-          maxRedemptions: 200,
-          perUserLimit: 1,
-          issuedForReason: 'Cape Town & Johannesburg launch celebration',
-        ),
-      );
+    final initialCoupons = seedCoupons ?? _buildDefaultDemoCoupons();
+    for (final coupon in initialCoupons) {
+      _coupons[coupon.code] = coupon;
     }
+  }
+
+  static List<PromoCouponRecord> _buildDefaultDemoCoupons() {
+    return <PromoCouponRecord>[
+      PromoCouponRecord(
+        id: 'promo_r1_event',
+        code: 'R1_EVENT',
+        discountType: VoucherDiscountType.fixedZar,
+        discountValue: 100,
+        minSpendZar: 250,
+        maxRedemptions: 500,
+        perUserLimit: 1,
+        issuedForReason: 'launch_event',
+      ),
+      PromoCouponRecord(
+        id: 'vch_welcome_50',
+        code: 'ABEWELCOME50',
+        discountType: VoucherDiscountType.fixedZar,
+        discountValue: 50,
+        minSpendZar: 350,
+        maxRedemptions: 500,
+        perUserLimit: 1,
+        issuedForReason: 'First booking welcome voucher',
+      ),
+      PromoCouponRecord(
+        id: 'vch_founding_100',
+        code: 'FOUNDING100',
+        discountType: VoucherDiscountType.fixedZar,
+        discountValue: 100,
+        minSpendZar: 500,
+        maxRedemptions: 200,
+        perUserLimit: 1,
+        issuedForReason: 'Cape Town & Johannesburg launch celebration',
+      ),
+    ];
   }
 
   static const int maxValidationAttemptsPerWindow = 10;
@@ -67,6 +64,23 @@ class CouponVoucherService {
 
   List<PromoCouponRecord> get allCoupons =>
       List<PromoCouponRecord>.unmodifiable(_coupons.values);
+
+  /// Replaces cached vouchers with live Firestore records, optionally falling back
+  /// to demo seed vouchers when [fallbackToDemoSeed] is true.
+  void hydrateFromBackend(
+    List<PromoCouponRecord> liveCoupons, {
+    required bool fallbackToDemoSeed,
+  }) {
+    _coupons.clear();
+    final source = liveCoupons.isNotEmpty
+        ? liveCoupons
+        : (fallbackToDemoSeed
+            ? _buildDefaultDemoCoupons()
+            : const <PromoCouponRecord>[]);
+    for (final coupon in source) {
+      _coupons[coupon.code] = coupon;
+    }
+  }
 
   PromoCouponRecord createOrUpdateCoupon(PromoCouponRecord coupon) {
     _coupons[coupon.code] = coupon;
