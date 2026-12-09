@@ -823,6 +823,17 @@ class _AbeAppState extends State<AbeApp> {
         });
         _openOverlay(_AbeOverlayRoute.welcomeAuth);
       },
+      onAccountDeleted: () {
+        setState(() {
+          _userFullName = 'Aqeelah';
+          _userEmail = 'aqeelah@abe.co.za';
+          _activeRole = AbeAppRole.client;
+          _clientTabIndex = 0;
+          _liveBookings = const <ActiveBookingSummary>[];
+          _applyHydratedData();
+          _overlayRoute = _AbeOverlayRoute.welcomeAuth;
+        });
+      },
       appBarActions: appBarActions,
       onUpdateProfile: (fullName, email) {
         setState(() {

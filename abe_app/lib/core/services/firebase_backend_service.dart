@@ -25,6 +25,19 @@ class FirebaseAuthResult {
   final String? errorMessage;
 }
 
+/// Result returned when permanently deleting the signed-in account.
+class FirebaseDeleteAccountResult {
+  const FirebaseDeleteAccountResult({
+    required this.success,
+    this.requiresRecentLogin = false,
+    this.errorMessage,
+  });
+
+  final bool success;
+  final bool requiresRecentLogin;
+  final String? errorMessage;
+}
+
 /// Lean Firebase Auth + Cloud Firestore service for ABE (`abe-beauty-sa-6cc5a`).
 ///
 /// Safely falls back when Firebase is not initialised (such as inside offline
@@ -165,6 +178,64 @@ class FirebaseBackendService {
   /// Signs out the current Firebase Auth user.
   Future<void> signOut() async {
     await _auth?.signOut();
+  }
+
+  /// Permanently deletes the signed-in user's `users/{uid}` document and
+  /// Firebase Auth account (with optional email/password re-authentication).
+  Future<FirebaseDeleteAccountResult> deleteCurrentAccount({
+    String? passwordForReauth,
+  }) async {
+    final auth = _auth;
+    final user = auth?.currentUser;
+    if (auth == null || user == null) {
+      return const FirebaseDeleteAccountResult(success: true);
+    }
+
+    try {
+      final cleanPassword = passwordForReauth?.trim();
+      final email = user.email?.trim();
+      if (cleanPassword != null &&
+          cleanPassword.isNotEmpty &&
+          email != null &&
+          email.isNotEmpty) {
+        await user.reauthenticateWithCredential(
+          EmailAuthProvider.credential(
+            email: email,
+            password: cleanPassword,
+          ),
+        );
+      }
+
+      // Delete the Firestore profile doc while still authenticated (isOwner).
+      final db = _db;
+      if (db != null) {
+        try {
+          await db.collection('users').doc(user.uid).delete();
+        } catch (_) {
+          // Proceed with Auth deletion even if profile doc did not exist.
+        }
+      }
+
+      await user.delete();
+      return const FirebaseDeleteAccountResult(success: true);
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'requires-recent-login') {
+        return const FirebaseDeleteAccountResult(
+          success: false,
+          requiresRecentLogin: true,
+          errorMessage: 'Please enter your password to confirm account deletion.',
+        );
+      }
+      return FirebaseDeleteAccountResult(
+        success: false,
+        errorMessage: _friendlyAuthError(e.code),
+      );
+    } catch (_) {
+      return const FirebaseDeleteAccountResult(
+        success: false,
+        errorMessage: 'Could not delete your account right now. Please try again.',
+      );
+    }
   }
 
   /// Reads `users/{uid}` from Cloud Firestore, or returns `null` if unavailable.

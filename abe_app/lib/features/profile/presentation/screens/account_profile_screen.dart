@@ -1,6 +1,8 @@
 ﻿import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
+import '../../../../core/services/firebase_backend_service.dart';
+import '../../../legal/presentation/screens/legal_document_screen.dart';
 
 /// Top-level workspace roles supported by the ABE application shell.
 enum AbeAppRole {
@@ -29,6 +31,7 @@ class AccountProfileScreen extends StatefulWidget {
     required this.onRoleSelected,
     required this.onOpenAuth,
     this.onUpdateProfile,
+    this.onAccountDeleted,
     this.appBarActions,
   });
 
@@ -41,6 +44,7 @@ class AccountProfileScreen extends StatefulWidget {
   final ValueChanged<AbeAppRole> onRoleSelected;
   final VoidCallback onOpenAuth;
   final void Function(String fullName, String email)? onUpdateProfile;
+  final VoidCallback? onAccountDeleted;
   final List<Widget>? appBarActions;
 
   @override
@@ -430,6 +434,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
             });
             widget.onUpdateProfile?.call(fullName, email);
           },
+          onAccountDeleted: widget.onAccountDeleted ?? widget.onOpenAuth,
         ),
       ),
     );
@@ -735,6 +740,38 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                       onChanged: (value) =>
                           setState(() => _bookingRemindersEnabled = value),
                     ),
+                    const Divider(height: 1, color: BrandConfig.borderWarm),
+                    _ProfileMenuTile(
+                      key: const Key('profile_menu_privacy_policy'),
+                      icon: Icons.privacy_tip_outlined,
+                      title: 'Privacy Policy (POPIA)',
+                      subtitle: 'How we protect your personal information',
+                      onTap: () {
+                        Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const LegalDocumentScreen(
+                              documentType: LegalDocumentType.privacyPolicy,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const Divider(height: 1, color: BrandConfig.borderWarm),
+                    _ProfileMenuTile(
+                      key: const Key('profile_menu_terms_of_service'),
+                      icon: Icons.description_outlined,
+                      title: 'Terms of Service',
+                      subtitle: 'Bookings, venues, wallet & cancellations',
+                      onTap: () {
+                        Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const LegalDocumentScreen(
+                              documentType: LegalDocumentType.termsOfService,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                   ],
                 ),
               ),
@@ -1035,6 +1072,7 @@ class _PersonalDetailsPage extends StatefulWidget {
     required this.initialBio,
     required this.showBioField,
     required this.onSave,
+    required this.onAccountDeleted,
   });
 
   final String initialName;
@@ -1048,6 +1086,7 @@ class _PersonalDetailsPage extends StatefulWidget {
     required String phone,
     required String bio,
   }) onSave;
+  final VoidCallback onAccountDeleted;
 
   @override
   State<_PersonalDetailsPage> createState() => _PersonalDetailsPageState();
@@ -1102,14 +1141,66 @@ class _PersonalDetailsPageState extends State<_PersonalDetailsPage> {
     );
   }
 
-  void _handlePasswordReset() {
+  Future<void> _handlePasswordReset() async {
+    final email = _emailController.text.trim();
+    final err = await FirebaseBackendService.instance.sendPasswordResetEmail(
+      email,
+    );
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Password reset link sent to ${_emailController.text.trim()}.',
+          err ?? 'Password reset link sent to $email.',
         ),
       ),
     );
+  }
+
+  Future<String?> _promptPasswordForReauth() async {
+    final controller = TextEditingController();
+    final password = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: BrandConfig.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+          ),
+          title: const Text('Confirm Your Password'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const Text(
+                'For your security, please re-enter your password to permanently delete your account.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('delete_account_reauth_password_input'),
+                controller: controller,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Password',
+                ),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(controller.text.trim()),
+              child: const Text('Confirm & Delete'),
+            ),
+          ],
+        );
+      },
+    );
+    controller.dispose();
+    return password;
   }
 
   Future<void> _confirmDeleteAccount() async {
@@ -1122,8 +1213,8 @@ class _PersonalDetailsPageState extends State<_PersonalDetailsPage> {
             borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
           ),
           title: const Text('Delete Account?'),
-          content: const Text(
-            'This will submit a request to permanently close your ABE account and remove your personal details.',
+          content: Text(
+            'This will permanently delete your ${BrandConfig.appName} profile and login details. This action cannot be undone.',
           ),
           actions: <Widget>[
             TextButton(
@@ -1131,18 +1222,43 @@ class _PersonalDetailsPageState extends State<_PersonalDetailsPage> {
               child: const Text('Cancel'),
             ),
             ElevatedButton(
+              key: const Key('confirm_delete_account_button'),
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Request Deletion'),
+              child: const Text('Delete Permanently'),
             ),
           ],
         );
       },
     );
 
-    if (confirmed == true && mounted) {
+    if (confirmed != true || !mounted) return;
+
+    var result = await FirebaseBackendService.instance.deleteCurrentAccount();
+    if (!mounted) return;
+
+    if (result.requiresRecentLogin) {
+      final password = await _promptPasswordForReauth();
+      if (password == null || password.isEmpty || !mounted) return;
+      result = await FirebaseBackendService.instance.deleteCurrentAccount(
+        passwordForReauth: password,
+      );
+      if (!mounted) return;
+    }
+
+    if (result.success) {
+      Navigator.of(context).pop();
+      widget.onAccountDeleted();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Account deletion request submitted to ABE Support.'),
+          content: Text('Your account has been permanently deleted.'),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            result.errorMessage ?? 'Could not delete your account right now.',
+          ),
         ),
       );
     }

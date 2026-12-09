@@ -1147,7 +1147,11 @@ service cloud.firestore {
           hasPermission('uac.manage_roles')
         );
 
-      allow delete: if false;
+      // POPIA right to erasure and App Store self-service account deletion:
+      // only the active owning user may delete their own user document.
+      // Requiring isActiveUser() prevents suspended accounts from deleting
+      // and recreating their profile to bypass instant revocation.
+      allow delete: if isOwner(userId) && isActiveUser();
     }
 
     match /uac_groups/{groupId} {

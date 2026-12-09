@@ -4,6 +4,7 @@ import '../../../../core/config/brand_config.dart';
 import '../../../../core/services/firebase_backend_service.dart';
 import '../../../../core/uac/uac_permission_matrix.dart';
 import '../../../../core/utils/input_sanitiser.dart';
+import '../../../legal/presentation/screens/legal_document_screen.dart';
 
 /// Welcome, Sign In, and Registration screen for Aqeelah's Beauty Empire (ABE).
 ///
@@ -346,6 +347,46 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                   ),
                   const SizedBox(height: 20),
                   _buildSafetyAssuranceBanner(textTheme),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 4,
+                    children: <Widget>[
+                      TextButton(
+                        key: const Key('auth_privacy_policy_link'),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const LegalDocumentScreen(
+                                documentType: LegalDocumentType.privacyPolicy,
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text('Privacy Policy (POPIA)'),
+                      ),
+                      Text(
+                        '•',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: BrandConfig.textMuted,
+                        ),
+                      ),
+                      TextButton(
+                        key: const Key('auth_terms_of_service_link'),
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const LegalDocumentScreen(
+                                documentType: LegalDocumentType.termsOfService,
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text('Terms of Service'),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
