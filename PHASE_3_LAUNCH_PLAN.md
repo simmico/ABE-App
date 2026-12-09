@@ -2,7 +2,7 @@
 
 > **Active Working Document (Single Source of Truth for Next Chat):**
 > All Phase 1 foundation items (`Item 1` to `Item 18`) and Phase 2 UI Polish (`Page 1` to `Page 15`) are **completed and merged into `dev`**.
-> Current working branch: **`feat/firebase-backend`** (`0` analyzer issues, `150/150` Flutter tests passing).
+> Current working branch: **`feat/firebase-backend`** (`0` analyzer issues, `153/153` Flutter tests passing).
 
 ---
 
@@ -40,8 +40,9 @@
   - Wired **Delete Account** in `AccountProfileScreen` -> Personal Details to delete `users/{uid}` and Firebase Auth account (with password re-authentication prompt when Firebase requires a recent login), and deployed `allow delete: if isOwner(userId) && isActiveUser();` in `firestore.rules`.
 
 ### Milestone B: Live Device Features & Founder Preview (Free Spark Plan, R0)
-- [ ] **B1. Live GPS Distance Sorting (`geolocator`):**
-  - Request device location permission on the Client Discovery feed to calculate real `~X km` venue distances and auto-detect CPT vs JHB, with a clean fallback to the user's Preferred City if GPS is denied.
+- [x] **B1. Live GPS Distance Sorting (`geolocator`):**
+  - Added `geolocator`, Android/iOS location permissions, and `DeviceLocationService` (`resolveCurrentLocation`, `detectLaunchCity`, `haversineKm`).
+  - Wired `DiscoveryFeedScreen` and `AbeApp` to compute real `~X km` venue distances and auto-detect CPT vs JHB on startup, with a clean fallback to the user's Preferred City if GPS is denied or unavailable.
 - [ ] **B2. Push Notifications (Firebase Cloud Messaging):**
   - Wire FCM tokens on `users/{uid}` for booking confirmations, cancellation alerts, and 24-hour / 2-hour appointment reminders. *(WhatsApp and transactional Email APIs deferred to post-launch).*
 - [ ] **B3. Crash Reporting (Firebase Crashlytics):**
@@ -79,4 +80,4 @@
 ---
 
 ## 3. Recommended Opening Prompt for Your New Chat
-> Read `AGENTS.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `feat/firebase-backend` (project `abe-beauty-sa-6cc5a`). Milestone A (A1-A4: Auth, Firestore `africa-south1`, rules/indexes, live hydration, POPIA placeholders & real account deletion) is complete. Let's pick up at **Milestone B1** in `PHASE_3_LAUNCH_PLAN.md`.
+> Read `AGENTS.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `feat/firebase-backend` (project `abe-beauty-sa-6cc5a`). Milestone A (A1-A4) and Milestone B1 (Live GPS Distance Sorting) are complete. Let's pick up at **Milestone B2** in `PHASE_3_LAUNCH_PLAN.md`.

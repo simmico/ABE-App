@@ -10,7 +10,7 @@
 - **Completed Foundation & UI Polish:**
   - Phase 1 Foundation (`Item 1` through `Item 18`, `18 / 18` completed on `dev`)
   - Phase 2 Page-by-Page UI Polish (`Page 1` through `Page 15`, merged into `dev`, archived in [PHASE_2_UI_POLISH_PLAN.md](PHASE_2_UI_POLISH_PLAN.md))
-  - Phase 3 Milestone A complete (A1-A4: Firebase Auth + Cloud Firestore `(default)` in `africa-south1` + `firestore.rules` & `firestore.indexes.json` deployed on `abe-beauty-sa-6cc5a`, live Firestore hydration with demo fallback toggle, POPIA Privacy Policy & Terms placeholders, and real self-service account deletion)
+  - Phase 3 Milestone A (A1-A4) + Milestone B1 complete (Firebase Auth, Cloud Firestore `africa-south1`, rules/indexes, live hydration with demo fallback toggle, POPIA legal placeholders, real account deletion, and live `geolocator` GPS distance sorting with CPT/JHB auto-detection)
 
 ---
 

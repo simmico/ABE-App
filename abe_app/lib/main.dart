@@ -113,6 +113,7 @@ class _AbeAppState extends State<AbeApp> {
   List<CommercialVenue> _liveVenues = const <CommercialVenue>[];
   List<ActiveBookingSummary> _liveBookings = const <ActiveBookingSummary>[];
   bool _useDemoFallback = true;
+  bool _hasAutoDetectedCity = false;
   int _catalogVersion = 0;
   int _bookingCounter = 2;
   int _techCancellationsLast90Days = 0;
@@ -492,6 +493,16 @@ class _AbeAppState extends State<AbeApp> {
             initialCityFilter: _activeCityFilter,
             seedItems: _repository.items,
             appBarActions: devActions,
+            onCityAutoDetected: (detectedCity) {
+              if (!_hasAutoDetectedCity && _activeCityFilter != detectedCity) {
+                setState(() {
+                  _hasAutoDetectedCity = true;
+                  _activeCityFilter = detectedCity;
+                });
+              } else {
+                _hasAutoDetectedCity = true;
+              }
+            },
             onOpenAuthOrSwitchRole: () =>
                 _openOverlay(_AbeOverlayRoute.welcomeAuth),
             onSelectContract: (contract) {

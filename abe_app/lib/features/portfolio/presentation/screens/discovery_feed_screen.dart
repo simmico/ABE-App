@@ -1,8 +1,7 @@
-import 'dart:math';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
+import '../../../../core/services/device_location_service.dart';
 import '../../../auth/domain/models/tech_profile.dart';
 import '../../../venue/domain/models/commercial_venue.dart';
 import '../../domain/models/visual_contract_item.dart';
@@ -19,6 +18,8 @@ class DiscoveryFeedScreen extends StatefulWidget {
     this.onOpenAuthOrSwitchRole,
     this.onSelectContract,
     this.onOpenTechPortfolioUpload,
+    this.onCityAutoDetected,
+    this.locationResolver,
     this.appBarActions,
   });
 
@@ -28,6 +29,8 @@ class DiscoveryFeedScreen extends StatefulWidget {
   final VoidCallback? onOpenAuthOrSwitchRole;
   final void Function(VisualContractItem item)? onSelectContract;
   final VoidCallback? onOpenTechPortfolioUpload;
+  final ValueChanged<String>? onCityAutoDetected;
+  final Future<DeviceCoordinates?> Function()? locationResolver;
   final List<Widget>? appBarActions;
 
   /// Realistic Cape Town (`CPT`) and Johannesburg (`JHB`) nail look seed data.
@@ -172,6 +175,7 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
 
   late String _cityFilter;
   late List<VisualContractItem> _catalog;
+  DeviceCoordinates? _liveUserCoords;
 
   @override
   void initState() {
@@ -179,6 +183,22 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
     _cityFilter = widget.initialCityFilter.toUpperCase();
     _catalog =
         widget.seedItems ?? DiscoveryFeedScreen.buildDefaultSeedCatalog();
+    _resolveDeviceLocation();
+  }
+
+  Future<void> _resolveDeviceLocation() async {
+    final resolver =
+        widget.locationResolver ?? DeviceLocationService.resolveCurrentLocation;
+    final coords = await resolver();
+    if (!mounted || coords == null) return;
+    final detectedCity = DeviceLocationService.detectLaunchCity(coords);
+    setState(() {
+      _liveUserCoords = coords;
+      if (_cityFilter != 'ALL') {
+        _cityFilter = detectedCity;
+      }
+    });
+    widget.onCityAutoDetected?.call(detectedCity);
   }
 
   @override
@@ -196,29 +216,16 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
   double? _distanceKmFor(VisualContractItem item) {
     final coords = _venueCoords[item.venueId];
     if (coords == null) return null;
-    // Reference point matches item city (Cape Town CBD / Rosebank JHB) until GPS is wired.
-    final (refLat, refLng) = item.city == 'JHB'
-        ? (-26.1440, 28.0400)
-        : (-33.9249, 18.4241);
-    return _haversineKm(refLat, refLng, coords.$1, coords.$2);
-  }
-
-  static double _haversineKm(
-    double lat1,
-    double lon1,
-    double lat2,
-    double lon2,
-  ) {
-    const earthRadiusKm = 6371.0;
-    final dLat = (lat2 - lat1) * pi / 180.0;
-    final dLon = (lon2 - lon1) * pi / 180.0;
-    final a = sin(dLat / 2) * sin(dLat / 2) +
-        cos(lat1 * pi / 180.0) *
-            cos(lat2 * pi / 180.0) *
-            sin(dLon / 2) *
-            sin(dLon / 2);
-    final c = 2 * atan2(sqrt(a), sqrt(1 - a));
-    return earthRadiusKm * c;
+    final ref = _liveUserCoords ??
+        (item.city == 'JHB'
+            ? DeviceLocationService.johannesburgCentre
+            : DeviceLocationService.capeTownCentre);
+    return DeviceLocationService.haversineKm(
+      ref.latitude,
+      ref.longitude,
+      coords.$1,
+      coords.$2,
+    );
   }
 
   List<_NearbyArtistSummary> get _nearbyArtists {
@@ -472,7 +479,9 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            'Showing artists closest to you in $cityLabel',
+                            _liveUserCoords != null
+                                ? 'Near your location in $cityLabel'
+                                : 'Showing artists closest to you in $cityLabel',
                             style: textTheme.bodyMedium?.copyWith(
                               color: BrandConfig.textMuted,
                             ),

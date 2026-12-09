@@ -30,6 +30,8 @@
 	<string>ABE requires live camera access to capture finished nail photos at the verified salon before releasing technician payouts.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>ABE uses FaceID for nail technician identity verification before starting client appointments.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>ABE uses your location to sort nearby verified nail studios in Cape Town and Johannesburg by distance.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
