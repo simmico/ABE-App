@@ -5,10 +5,9 @@
 ---
 
 ## 1. Current Overall Build Status
-- **Active Stage:** Stage 5 Complete (`chats/CHAT_5_PAYMENTS_LAUNCH.md`)
-- **Active Chat File:** `chats/CHAT_5_PAYMENTS_LAUNCH.md` (All Stage 5 Items 16 to 18 complete; launch ready for CPT & JHB)
-- **Next Sub-Task to Execute:** None (`18 / 18` completed)
-- **Completed Roadmap Items (Rio's Track):** `Item 1` through `Item 18` (`18 / 18` completed)
+- **Active Phase:** Phase 2 UI Polish & Business Logic Alignment -> **See [PHASE_2_UI_POLISH_PLAN.md](PHASE_2_UI_POLISH_PLAN.md) for all current next steps, locked-in venue/calendar logic, and the Page-by-Page UI Audit Checklist.**
+- **Active Branch:** `ui/page-by-page-polish` (branched from `dev`)
+- **Completed Phase 1 Foundation (Rio's Track):** `Item 1` through `Item 18` (`18 / 18` completed on `dev`)
 
 ---
 

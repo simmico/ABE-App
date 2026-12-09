@@ -65,7 +65,7 @@ class _DiscoveryFeedSkeletonCardState extends State<DiscoveryFeedSkeletonCard>
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Loading Visual Contract nail look card',
+      label: 'Loading nail look card',
       child: AnimatedBuilder(
         animation: _controller,
         builder: (BuildContext context, Widget? child) {

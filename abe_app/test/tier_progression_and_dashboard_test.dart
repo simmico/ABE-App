@@ -89,27 +89,24 @@ void main() {
 
   group('NailTechDashboardScreen Widget Tests', () {
     testWidgets(
-        'renders tier progress, pending payout, store credit, chair turnover, and today appointments',
+        'renders greeting, tier progress, weekly/monthly earnings, and today appointments',
         (WidgetTester tester) async {
       final snapshot = TechDashboardSnapshot.demo();
-      var calendarOpened = false;
 
       await tester.pumpWidget(
         MaterialApp(
           theme: AbeTheme.lightTheme,
           home: NailTechDashboardScreen(
             snapshot: snapshot,
-            onOpenCalendarSetup: () => calendarOpened = true,
           ),
         ),
       );
 
-      expect(find.text('Tech Studio Hub'), findsOneWidget);
+      expect(find.text('Home'), findsOneWidget);
       expect(find.text('Rising Tech'), findsOneWidget);
       expect(find.byKey(const Key('tier_progress_bar')), findsOneWidget);
-      expect(find.text('R2450'), findsOneWidget);
-      expect(find.text('R680'), findsOneWidget);
-      expect(find.text('3 clients • 82% utilised'), findsOneWidget);
+      expect(find.text('R${snapshot.earnedThisWeekZar}'), findsOneWidget);
+      expect(find.text('R${snapshot.earnedThisMonthZar}'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Sculpted Almond BIAB & Micro French'),
         200,
@@ -118,10 +115,6 @@ void main() {
         find.text('Sculpted Almond BIAB & Micro French'),
         findsOneWidget,
       );
-
-      await tester.tap(find.byKey(const Key('dashboard_calendar_button')));
-      await tester.pumpAndSettle();
-      expect(calendarOpened, isTrue);
     });
   });
 }

@@ -131,7 +131,7 @@ void main() {
       expect(scheduled.convenienceFeeCents, equals(0));
     });
 
-    test('processes 75/25 client late cancellation and 100% + apology voucher tech cancellation', () {
+    test('processes 100% client cancellation wallet credit and 100% + apology voucher tech cancellation', () {
       final service = WalletAndLedgerService();
 
       final clientLate = service.processCancellationSplit(
@@ -140,12 +140,26 @@ void main() {
         techId: 'tech_a',
         paidAmountCents: 40000,
         cancelledByTech: false,
+        isUnder24HoursNotice: true,
         idempotencyKey: 'cancel_late_1',
       );
-      expect(clientLate.clientWalletCreditedCents, equals(30000));
-      expect(clientLate.techCompensatedCents, equals(10000));
-      expect(service.getClientWallet('client_a').balanceCents, equals(30000));
-      expect(service.getTechAccount('tech_a').unpaidNetEarningsCents, equals(10000));
+      expect(clientLate.clientWalletCreditedCents, equals(40000));
+      expect(clientLate.techCompensatedCents, equals(0));
+      expect(service.getClientWallet('client_a').balanceCents, equals(40000));
+      expect(service.getTechAccount('tech_a').unpaidNetEarningsCents, equals(0));
+
+      final clientEarly = service.processCancellationSplit(
+        bookingId: 'bk_early',
+        clientId: 'client_early',
+        techId: 'tech_a',
+        paidAmountCents: 40000,
+        cancelledByTech: false,
+        isUnder24HoursNotice: false,
+        idempotencyKey: 'cancel_early_1',
+      );
+      expect(clientEarly.clientWalletCreditedCents, equals(40000));
+      expect(clientEarly.techCompensatedCents, equals(0));
+      expect(service.getClientWallet('client_early').balanceCents, equals(40000));
 
       final techCancel = service.processCancellationSplit(
         bookingId: 'bk_tech_x',
@@ -241,12 +255,13 @@ void main() {
         ),
       );
 
+      expect(find.text('My Wallet'), findsOneWidget);
+      expect(find.text('Wallet Balance'), findsOneWidget);
       expect(find.text('R450.00'), findsOneWidget);
-      expect(find.textContaining('non-withdrawable'), findsOneWidget);
       expect(find.text('R1_EVENT'), findsOneWidget);
     });
 
-    testWidgets('TechEarningsScreen renders pending payout, Store Credit, and executes Instant Cash-Out', (tester) async {
+    testWidgets('TechEarningsScreen renders total earned, next weekly payout, and booking breakdown', (tester) async {
       final service = WalletAndLedgerService();
       service.recordCompletedBookingSettlement(
         bookingId: 'bk_ui_t',
@@ -265,15 +280,11 @@ void main() {
         ),
       );
 
+      expect(find.text('Earnings'), findsOneWidget);
+      expect(find.text('Total Earned'), findsOneWidget);
       expect(find.text('R850.00'), findsWidgets);
-      final cashOutBtn = find.byKey(const Key('tech_instant_cashout_button'));
-      await tester.ensureVisible(cashOutBtn);
-      await tester.pumpAndSettle();
-      await tester.tap(cashOutBtn);
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('tech_earnings_status_banner')), findsOneWidget);
-      expect(service.getTechAccount('tech_ui').unpaidNetEarningsCents, equals(0));
+      expect(find.text('Next Weekly Payout'), findsOneWidget);
+      expect(find.text('Tap to view fee breakdown'), findsOneWidget);
     });
   });
 }

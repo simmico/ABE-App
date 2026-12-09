@@ -248,7 +248,7 @@ class _TechCompleteAppointmentScreenState
                   borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
                 ),
                 child: Text(
-                  'Live Camera Lock',
+                  'Final Step',
                   style: textTheme.labelMedium?.copyWith(
                     color: BrandConfig.espresso,
                     fontWeight: FontWeight.w700,
@@ -264,7 +264,7 @@ class _TechCompleteAppointmentScreenState
                   borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
                 ),
                 child: Text(
-                  'Net Payout: R${widget.netEarningsZar}',
+                  'Net Earning: R${widget.netEarningsZar}',
                   style: textTheme.labelLarge?.copyWith(
                     color: BrandConfig.espresso,
                     fontWeight: FontWeight.w700,
@@ -277,7 +277,7 @@ class _TechCompleteAppointmentScreenState
           Text(widget.lookTitle, style: textTheme.headlineMedium),
           const SizedBox(height: 4),
           Text(
-            'Client: ${widget.clientName} • Booking ${widget.bookingId}',
+            'Client: ${widget.clientName}',
             style: textTheme.bodyMedium,
           ),
         ],
@@ -302,12 +302,12 @@ class _TechCompleteAppointmentScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            'Finished Nails Proof (Live Camera Only)',
+            'Take a photo of the finished nails',
             style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           Text(
-            'Gallery uploads are disabled. Capture a live in-app photo of the finished set to complete this booking and unlock your payout.',
+            'Capture a live photo of the finished set to complete this booking.',
             style: textTheme.bodyMedium,
           ),
           const SizedBox(height: 14),
@@ -340,8 +340,8 @@ class _TechCompleteAppointmentScreenState
                 const SizedBox(height: 10),
                 Text(
                   hasPhoto
-                      ? 'Live Camera Photo Ready'
-                      : 'Native In-App Camera Viewfinder',
+                      ? 'Photo Ready'
+                      : 'In-App Camera',
                   style: textTheme.titleMedium?.copyWith(
                     color: BrandConfig.espresso,
                     fontWeight: FontWeight.w700,
@@ -350,8 +350,8 @@ class _TechCompleteAppointmentScreenState
                 const SizedBox(height: 4),
                 Text(
                   hasPhoto
-                      ? 'Source: camera • ${_capturedPhoto!.localCaptureId}'
-                      : 'Live Camera Only • Gallery Upload Disabled',
+                      ? 'Captured with camera'
+                      : 'Take a quick live photo of the finished set',
                   style: textTheme.bodySmall?.copyWith(
                     color: BrandConfig.textMuted,
                     fontWeight: FontWeight.w600,
@@ -388,10 +388,10 @@ class _TechCompleteAppointmentScreenState
               icon: const Icon(Icons.verified_outlined),
               label: Text(
                 isCompleted
-                    ? 'Booking Completed & Payout Unlocked'
+                    ? 'Booking Completed'
                     : _isSubmitting
-                        ? 'Submitting Live Proof...'
-                        : 'Complete Appointment & Unlock Payout',
+                        ? 'Completing Booking...'
+                        : 'Complete Booking',
               ),
             ),
           ),

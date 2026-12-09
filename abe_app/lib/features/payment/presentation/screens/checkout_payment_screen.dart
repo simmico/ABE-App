@@ -45,8 +45,10 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
   final TextEditingController _voucherController = TextEditingController();
   late String? _appliedVoucherCode;
   PaymentMethodType _selectedMethod = PaymentMethodType.card;
-  PaymentGatewayProvider _selectedCardEftProvider =
+  final PaymentGatewayProvider _selectedCardEftProvider =
       PaymentGatewayProvider.paystack;
+  bool _useWalletBalance = true;
+  int? _selectedWalletAmountZar;
   bool _saveCardToken = true;
   bool _isProcessing = false;
   String? _errorBanner;
@@ -94,10 +96,28 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
   }
 
   CheckoutBreakdownPreview get _preview {
+    final fullPreview = widget.paymentService.previewCheckoutBreakdown(
+      clientId: widget.clientId,
+      subtotalZar: widget.quote.subtotalPriceZar,
+      rawVoucherCode: _appliedVoucherCode,
+    );
+    if (!_useWalletBalance || fullPreview.walletAvailableZarCents == 0) {
+      return widget.paymentService.previewCheckoutBreakdown(
+        clientId: widget.clientId,
+        subtotalZar: widget.quote.subtotalPriceZar,
+        rawVoucherCode: _appliedVoucherCode,
+        maxWalletToApplyCents: 0,
+      );
+    }
+    final int maxSpendableCents = fullPreview.walletAppliedZarCents;
+    final int chosenCents = _selectedWalletAmountZar == null
+        ? maxSpendableCents
+        : (_selectedWalletAmountZar! * 100).clamp(0, maxSpendableCents);
     return widget.paymentService.previewCheckoutBreakdown(
       clientId: widget.clientId,
       subtotalZar: widget.quote.subtotalPriceZar,
       rawVoucherCode: _appliedVoucherCode,
+      maxWalletToApplyCents: chosenCents,
     );
   }
 
@@ -134,6 +154,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
         paymentMethod: effectiveMethod,
         preferredCardOrEftProvider: _selectedCardEftProvider,
         voucherCode: preview.appliedVoucherCode,
+        maxWalletToApplyCents: preview.walletAppliedZarCents,
         saveCardForFutureBookings: _saveCardToken,
         idempotencyKey: _checkoutIdempotencyKey,
       );
@@ -300,7 +321,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'With ${widget.contract.techDisplayName} • ${widget.quote.totalDurationMinutes} mins',
+            'With ${widget.contract.techDisplayName} • Est. ${BrandConfig.formatDuration(widget.quote.totalDurationMinutes)}',
             style: textTheme.bodyMedium?.copyWith(color: BrandConfig.textMuted),
           ),
           const SizedBox(height: 12),
@@ -403,9 +424,13 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
             ),
           ],
           const Divider(height: 24, color: BrandConfig.borderWarm),
+          if (preview.walletAvailableZarCents > 0) ...<Widget>[
+            _buildWalletControls(textTheme, preview),
+            const Divider(height: 24, color: BrandConfig.borderWarm),
+          ],
           _priceRow(
             textTheme,
-            'Visual Contract Subtotal',
+            'Booking Subtotal',
             _formatZar(preview.grossTotalZar),
           ),
           if (preview.voucherDiscountZarCents > 0) ...<Widget>[
@@ -417,15 +442,17 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
               valueColor: const Color(0xFF3D6B55),
             ),
           ],
-          const SizedBox(height: 6),
-          _priceRow(
-            textTheme,
-            'ABE Wallet Auto-Applied (Available ${_formatZar(preview.walletAvailableZar)})',
-            '-${_formatZar(preview.walletAppliedZar)}',
-            valueColor: preview.walletAppliedZarCents > 0
-                ? const Color(0xFF3D6B55)
-                : BrandConfig.textMuted,
-          ),
+          if (preview.walletAvailableZarCents > 0) ...<Widget>[
+            const SizedBox(height: 6),
+            _priceRow(
+              textTheme,
+              'Wallet Credit Applied',
+              '-${_formatZar(preview.walletAppliedZar)}',
+              valueColor: preview.walletAppliedZarCents > 0
+                  ? const Color(0xFF3D6B55)
+                  : BrandConfig.textMuted,
+            ),
+          ],
           const Divider(height: 20, color: BrandConfig.borderWarm),
           _priceRow(
             textTheme,
@@ -435,6 +462,82 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildWalletControls(
+    TextTheme textTheme,
+    CheckoutBreakdownPreview preview,
+  ) {
+    final int afterVoucherCents =
+        (preview.grossTotalZarCents - preview.voucherDiscountZarCents)
+            .clamp(0, preview.grossTotalZarCents);
+    final int maxUsableZar =
+        (preview.walletAvailableZarCents.clamp(0, afterVoucherCents)) ~/ 100;
+    final int currentZar = (_selectedWalletAmountZar ?? maxUsableZar)
+        .clamp(0, maxUsableZar);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Material(
+          type: MaterialType.transparency,
+          child: SwitchListTile.adaptive(
+            key: const Key('checkout_use_wallet_switch'),
+            contentPadding: EdgeInsets.zero,
+            activeTrackColor: BrandConfig.roseDark,
+            title: Text(
+              'Use wallet balance (${_formatZar(preview.walletAvailableZar)} available)',
+              style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            subtitle: const Text(
+              'Choose how much of your wallet credit to put towards this booking.',
+            ),
+            value: _useWalletBalance,
+            onChanged: (value) => setState(() {
+              _attemptNonce++;
+              _useWalletBalance = value;
+            }),
+          ),
+        ),
+        if (_useWalletBalance && maxUsableZar > 0) ...<Widget>[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Text(
+                'Amount to use from wallet',
+                style: textTheme.bodySmall?.copyWith(
+                  color: BrandConfig.textMuted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                'R$currentZar of R$maxUsableZar',
+                key: const Key('checkout_wallet_chosen_label'),
+                style: textTheme.titleSmall?.copyWith(
+                  color: BrandConfig.roseDark,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          Slider(
+            key: const Key('checkout_wallet_slider'),
+            value: currentZar.toDouble(),
+            min: 0,
+            max: maxUsableZar.toDouble(),
+            divisions: maxUsableZar > 0 ? maxUsableZar : 1,
+            activeColor: BrandConfig.roseDark,
+            label: 'R$currentZar',
+            onChanged: (value) {
+              setState(() {
+                _attemptNonce++;
+                _selectedWalletAmountZar = value.round();
+              });
+            },
+          ),
+        ],
+      ],
     );
   }
 
@@ -465,7 +568,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
             key: const Key('payment_method_card'),
             method: PaymentMethodType.card,
             title: 'Debit or Credit Card',
-            subtitle: 'Visa & Mastercard in ZAR with secure card tokenisation',
+            subtitle: 'Visa & Mastercard in ZAR',
             icon: Icons.credit_card_rounded,
           ),
           const SizedBox(height: 10),
@@ -487,44 +590,6 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
               icon: Icons.calendar_view_week_rounded,
             ),
           ],
-          if (_selectedMethod == PaymentMethodType.card ||
-              _selectedMethod == PaymentMethodType.instantEft) ...<Widget>[
-            const SizedBox(height: 14),
-            Text(
-              'Gateway Processor',
-              style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                ChoiceChip(
-                  key: const Key('gateway_provider_paystack'),
-                  label: const Text('Paystack ZA'),
-                  selected:
-                      _selectedCardEftProvider == PaymentGatewayProvider.paystack,
-                  selectedColor: BrandConfig.blushSoft,
-                  onSelected: (_) => setState(() {
-                    _attemptNonce++;
-                    _selectedCardEftProvider = PaymentGatewayProvider.paystack;
-                  }),
-                ),
-                ChoiceChip(
-                  key: const Key('gateway_provider_peach'),
-                  label: const Text('Peach Payments'),
-                  selected: _selectedCardEftProvider ==
-                      PaymentGatewayProvider.peachPayments,
-                  selectedColor: BrandConfig.blushSoft,
-                  onSelected: (_) => setState(() {
-                    _attemptNonce++;
-                    _selectedCardEftProvider =
-                        PaymentGatewayProvider.peachPayments;
-                  }),
-                ),
-              ],
-            ),
-          ],
           if (_selectedMethod == PaymentMethodType.card) ...<Widget>[
             const SizedBox(height: 8),
             Material(
@@ -535,7 +600,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                 activeTrackColor: BrandConfig.roseDark,
                 title: const Text('Save card securely for faster rebooking'),
                 subtitle: const Text(
-                  'Card details are tokenised by the gateway; raw numbers are never stored.',
+                  'Your card details are encrypted and kept safe by our payment partner.',
                 ),
                 value: _saveCardToken,
                 onChanged: (value) => setState(() => _saveCardToken = value),
@@ -676,7 +741,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                 child: Column(
                   children: <Widget>[
                     Text(
-                      'Your 4-Digit Appointment Start PIN',
+                      'Your Session PIN',
                       style: textTheme.titleSmall,
                     ),
                     const SizedBox(height: 6),

@@ -202,6 +202,7 @@ class AppointmentStartLockService {
     required String bookingId,
     required String techId,
     required String enteredPin,
+    bool requireBiometric = true,
   }) {
     var record = _requireRecord(bookingId);
     final cleanTechId = InputSanitiser.sanitiseText(techId, maxLength: 128);
@@ -223,7 +224,7 @@ class AppointmentStartLockService {
       );
     }
 
-    if (!record.biometricVerified) {
+    if (requireBiometric && !record.biometricVerified) {
       return AppointmentStartOutcome(
         success: false,
         bookingStatus: statusForBooking(record.bookingId),

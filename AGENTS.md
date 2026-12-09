@@ -33,7 +33,7 @@ Every feature, API endpoint, and database security rule must enforce these invar
 5. **Closed-Loop Wallet & Automated Cancellation Splits:**
    - **15% Platform Fee** on every completed booking.
    - **Customer Wallet is Closed-Loop:** Clients can spend wallet credits at checkout, but there must **never** be a client cash-withdrawal endpoint, and client SDKs must **never** have direct write access to `walletBalance`.
-   - **Client Late Cancellation:** Automatically credits **75%** to the client's ABE Wallet and **25%** to the nail tech's earnings ledger.
+   - **Client Cancellation (Phase 1 Launch):** Automatically credits **100%** to the client's ABE Wallet (0% cancellation fee; serial cancellations tracked quietly for Admin).
    - **Tech Cancellation:** Automatically credits **100%** to the client's ABE Wallet plus generates a discount voucher for their next booking with any tech.
 
 ---

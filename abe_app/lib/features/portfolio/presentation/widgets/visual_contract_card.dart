@@ -16,10 +16,12 @@ class VisualContractCard extends StatelessWidget {
   const VisualContractCard({
     super.key,
     required this.item,
+    this.distanceKm,
     this.onTap,
   });
 
   final VisualContractItem item;
+  final double? distanceKm;
   final VoidCallback? onTap;
 
   @override
@@ -63,7 +65,11 @@ class VisualContractCard extends StatelessWidget {
                       Positioned(
                         top: 12,
                         right: 12,
-                        child: _CityPill(cityCode: item.city),
+                        child: _CityPill(
+                          cityCode: distanceKm != null
+                              ? '${distanceKm!.toStringAsFixed(1)} km • ${item.city}'
+                              : item.city,
+                        ),
                       ),
                       Positioned(
                         left: 10,

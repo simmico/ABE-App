@@ -369,11 +369,11 @@ void main() {
         expect(service.ledgerEntries.length, equals(lateLedgerCount));
         expect(
           service.getClientWallet('client_late').balanceCents,
-          equals(30000),
+          equals(40000),
         );
         expect(
           service.getTechAccount('tech_late').unpaidNetEarningsCents,
-          equals(10000),
+          equals(0),
         );
 
         // Tech cancellation replay
@@ -595,21 +595,21 @@ void main() {
 
   group('Stage 4A: Automated Cancellation Split Engine', () {
     test(
-      'client late cancellation credits exact 75% to Client ABE Wallet and 25% to Tech pending earnings',
+      'client cancellation credits 100% to Client ABE Wallet with 0% penalty fee',
       () {
         final service = WalletAndLedgerService();
         final outcome = service.processCancellationSplit(
           bookingId: 'bk_client_late_split',
           clientId: 'client_split_1',
           techId: 'tech_split_1',
-          paidAmountCents: 45555, // 75% rounded = 34166, 25% remainder = 11389
+          paidAmountCents: 45555,
           cancelledByTech: false,
           idempotencyKey: 'cancel_split_client_1',
         );
 
         expect(outcome.cancelledByTech, isFalse);
-        expect(outcome.clientWalletCreditedCents, equals(34166));
-        expect(outcome.techCompensatedCents, equals(11389));
+        expect(outcome.clientWalletCreditedCents, equals(45555));
+        expect(outcome.techCompensatedCents, equals(0));
         expect(
           outcome.clientWalletCreditedCents + outcome.techCompensatedCents,
           equals(45555),
@@ -618,32 +618,24 @@ void main() {
 
         expect(
           service.getClientWallet('client_split_1').balanceCents,
-          equals(34166),
+          equals(45555),
         );
         expect(
           service.getTechAccount('tech_split_1').unpaidNetEarningsCents,
-          equals(11389),
+          equals(0),
         );
 
         final entries = service.ledgerEntries
             .where((e) => e.bookingId == 'bk_client_late_split')
             .toList();
-        expect(entries, hasLength(2));
+        expect(entries, hasLength(1));
         expect(
           entries
               .firstWhere(
                 (e) => e.entryType == LedgerEntryType.clientLateCancelRefund,
               )
               .amountZarCents,
-          equals(34166),
-        );
-        expect(
-          entries
-              .firstWhere(
-                (e) => e.entryType == LedgerEntryType.clientLateCancelTechComp,
-              )
-              .amountZarCents,
-          equals(11389),
+          equals(45555),
         );
       },
     );

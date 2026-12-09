@@ -1,12 +1,12 @@
-import 'package:material_ui/material_ui.dart';
+﻿import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
 
 /// Top-level workspace roles supported by the ABE application shell.
 enum AbeAppRole {
-  client('Client', 'Browse looks, book verified studios, and manage wallet'),
-  tech('Nail Tech Studio', 'Manage bookings, PIN locks, portfolio, and payouts'),
-  salonPartner('Partner Salon', 'List Empty Chair off-peak slots and track revenue'),
+  client('Client', 'Browse nearby nail artists, book verified venues, and manage wallet'),
+  tech('Nail Artist', 'Manage calendar, looks, earnings, and profile'),
+  salonPartner('Partner Salon', 'Free live chair diary, staff logins, and Empty Chair revenue'),
   admin('Operations & Admin', '3-photo disputes, warehouse fulfilment, and UAC');
 
   const AbeAppRole(this.label, this.subtitle);
@@ -15,9 +15,9 @@ enum AbeAppRole {
   final String subtitle;
 }
 
-/// Account & Workspace Profile screen used inside the Client bottom nav
-/// (and accessible from other roles) for city switching, auth, and role testing.
-class AccountProfileScreen extends StatelessWidget {
+/// Client & Account Profile screen with personal details, saved cards,
+/// preferred city/location settings, and account actions.
+class AccountProfileScreen extends StatefulWidget {
   const AccountProfileScreen({
     super.key,
     required this.userFullName,
@@ -28,6 +28,8 @@ class AccountProfileScreen extends StatelessWidget {
     required this.onCityChanged,
     required this.onRoleSelected,
     required this.onOpenAuth,
+    this.onUpdateProfile,
+    this.appBarActions,
   });
 
   final String userFullName;
@@ -38,55 +40,567 @@ class AccountProfileScreen extends StatelessWidget {
   final ValueChanged<String> onCityChanged;
   final ValueChanged<AbeAppRole> onRoleSelected;
   final VoidCallback onOpenAuth;
+  final void Function(String fullName, String email)? onUpdateProfile;
+  final List<Widget>? appBarActions;
+
+  @override
+  State<AccountProfileScreen> createState() => _AccountProfileScreenState();
+}
+
+class _AccountProfileScreenState extends State<AccountProfileScreen> {
+  static const Map<String, List<String>> _salonsByCity =
+      <String, List<String>>{
+    'CPT': <String>[
+      'Atelier Rose Studio, Sea Point',
+      'Cavendish Lane Nail Bar, Claremont',
+      'Canal Walk Partner Salon, Century City',
+    ],
+    'JHB': <String>[
+      'House of Alabaster, Rosebank',
+      'Sandton Square Studio, Sandton',
+      '7th Street Beauty Collective, Melville',
+    ],
+  };
+
+  bool _bookingRemindersEnabled = true;
+  bool _autoDetectCity = false;
+  String _phoneNumber = '+27 82 456 7890';
+  String _bio = '';
+  final Set<String> _preferredSalons = <String>{
+    'Atelier Rose Studio, Sea Point',
+  };
+  final List<_EditableExtra> _globalExtras = <_EditableExtra>[
+    _EditableExtra(name: 'Soak-Off / Removal', priceZar: 80, durationMinutes: 30, enabled: true),
+    _EditableExtra(name: 'Extra Length', priceZar: 60, durationMinutes: 15, enabled: true),
+    _EditableExtra(name: 'Single Nail Repair', priceZar: 45, durationMinutes: 15, enabled: true),
+  ];
+
+  String get _effectiveCity =>
+      widget.activeCityFilter.toUpperCase() == 'JHB' ? 'JHB' : 'CPT';
+
+  List<String> get _citySalons =>
+      _salonsByCity[_effectiveCity] ?? _salonsByCity['CPT']!;
+
+  Set<String> get _activeCitySelectedSalons {
+    final valid = _preferredSalons.where(_citySalons.contains).toSet();
+    if (valid.isEmpty && _citySalons.isNotEmpty) {
+      return <String>{_citySalons.first};
+    }
+    return valid;
+  }
+
+  @override
+  void didUpdateWidget(covariant AccountProfileScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.activeCityFilter != widget.activeCityFilter) {
+      _syncPreferredSalonsToCity(_effectiveCity);
+    }
+  }
+
+  void _syncPreferredSalonsToCity(String cityCode) {
+    final citySalons = _salonsByCity[cityCode] ?? _salonsByCity['CPT']!;
+    _preferredSalons.removeWhere((s) => !citySalons.contains(s));
+    if (_preferredSalons.isEmpty && citySalons.isNotEmpty) {
+      _preferredSalons.add(citySalons.first);
+    }
+  }
+
+  void _openPreferredSalonsSheet() {
+    final citySalons = _citySalons;
+    final cityName = (BrandConfig.cityDisplayNames[_effectiveCity] ?? _effectiveCity)
+        .replaceAll(RegExp(r'\s*\([^)]*\)'), '');
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: BrandConfig.bgCream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        final textTheme = Theme.of(sheetContext).textTheme;
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final selected = _activeCitySelectedSalons;
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      'Preferred Salons in $cityName (Max 5)',
+                      style: textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Showing verified salons in $cityName. Change your Preferred City to switch regions, or request a location move below.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: BrandConfig.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    for (final salon in citySalons)
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        activeColor: BrandConfig.roseDark,
+                        title: Text(salon, style: textTheme.bodyMedium),
+                        value: selected.contains(salon),
+                        onChanged: (checked) {
+                          setState(() {
+                            _syncPreferredSalonsToCity(_effectiveCity);
+                            if (checked == true) {
+                              if (_preferredSalons.length < 5) {
+                                _preferredSalons.add(salon);
+                              }
+                            } else if (_preferredSalons.length > 1) {
+                              _preferredSalons.remove(salon);
+                            }
+                          });
+                          setSheetState(() {});
+                        },
+                      ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      key: const Key('profile_request_location_move_button'),
+                      onPressed: () {
+                        Navigator.of(sheetContext).pop();
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Location move request submitted to ABE Support for review.',
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.location_on_outlined, size: 18),
+                      label: const Text('Request Location Move'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _openAddOrEditExtraDialog({
+    int? editIndex,
+    required VoidCallback onSaved,
+  }) async {
+    final existing = editIndex != null ? _globalExtras[editIndex] : null;
+    final nameController = TextEditingController(text: existing?.name ?? '');
+    final priceController = TextEditingController(
+      text: existing != null ? '${existing.priceZar}' : '60',
+    );
+    final durationController = TextEditingController(
+      text: existing != null ? '${existing.durationMinutes}' : '15',
+    );
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: BrandConfig.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+          ),
+          title: Text(existing == null ? 'Add Optional Extra' : 'Edit Extra'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              TextField(
+                key: const Key('extra_name_input'),
+                controller: nameController,
+                decoration: const InputDecoration(
+                  labelText: 'Extra Name',
+                  hintText: 'e.g. Chrome Finish',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('extra_price_input'),
+                controller: priceController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Price (ZAR)',
+                  prefixText: 'R ',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('extra_duration_input'),
+                controller: durationController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Duration (mins)',
+                  suffixText: 'mins',
+                ),
+              ),
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              key: const Key('extra_save_button'),
+              onPressed: () {
+                final name = nameController.text.trim();
+                final price = int.tryParse(priceController.text.trim()) ?? 0;
+                final mins = int.tryParse(durationController.text.trim()) ?? 0;
+                if (name.isEmpty || price < 0 || mins < 0) return;
+                setState(() {
+                  if (editIndex != null) {
+                    _globalExtras[editIndex] = _EditableExtra(
+                      name: name,
+                      priceZar: price,
+                      durationMinutes: mins,
+                      enabled: _globalExtras[editIndex].enabled,
+                    );
+                  } else {
+                    _globalExtras.add(
+                      _EditableExtra(
+                        name: name,
+                        priceZar: price,
+                        durationMinutes: mins,
+                        enabled: true,
+                      ),
+                    );
+                  }
+                });
+                onSaved();
+                Navigator.of(dialogContext).pop();
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _openGlobalExtrasSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: BrandConfig.bgCream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        final textTheme = Theme.of(sheetContext).textTheme;
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        Text('My Optional Extras', style: textTheme.headlineSmall),
+                        TextButton.icon(
+                          key: const Key('profile_add_extra_button'),
+                          onPressed: () => _openAddOrEditExtraDialog(
+                            onSaved: () => setSheetState(() {}),
+                          ),
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('Add Extra'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Add your own extras and set the price and duration for each. Enabled extras appear on all your bookings.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: BrandConfig.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    for (int i = 0; i < _globalExtras.length; i++) ...<Widget>[
+                      Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: BrandConfig.surfaceCard,
+                          borderRadius:
+                              BorderRadius.circular(BrandConfig.inputRadius),
+                          border: Border.all(color: BrandConfig.borderWarm),
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  Text(
+                                    _globalExtras[i].name,
+                                    style: textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  Text(
+                                    '+R${_globalExtras[i].priceZar} â€¢ +${BrandConfig.formatDuration(_globalExtras[i].durationMinutes)}',
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: BrandConfig.textMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Edit extra',
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                              onPressed: () => _openAddOrEditExtraDialog(
+                                editIndex: i,
+                                onSaved: () => setSheetState(() {}),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Remove extra',
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 18,
+                                color: BrandConfig.errorTerracotta,
+                              ),
+                              onPressed: () {
+                                setState(() => _globalExtras.removeAt(i));
+                                setSheetState(() {});
+                              },
+                            ),
+                            Switch.adaptive(
+                              activeTrackColor: BrandConfig.roseDark,
+                              value: _globalExtras[i].enabled,
+                              onChanged: (enabled) {
+                                setState(() {
+                                  _globalExtras[i] =
+                                      _globalExtras[i].copyWith(enabled: enabled);
+                                });
+                                setSheetState(() {});
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    ElevatedButton(
+                      onPressed: () => Navigator.of(sheetContext).pop(),
+                      child: const Text('Done'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _openPersonalDetailsPage() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (pageContext) => _PersonalDetailsPage(
+          initialName: widget.userFullName,
+          initialEmail: widget.userEmail,
+          initialPhone: _phoneNumber,
+          initialBio: _bio,
+          showBioField: widget.activeRole == AbeAppRole.tech,
+          onSave: ({
+            required String fullName,
+            required String email,
+            required String phone,
+            required String bio,
+          }) {
+            setState(() {
+              _phoneNumber = phone;
+              _bio = bio;
+            });
+            widget.onUpdateProfile?.call(fullName, email);
+          },
+        ),
+      ),
+    );
+  }
+
+  void _openSavedCardsSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: BrandConfig.bgCream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        final textTheme = Theme.of(sheetContext).textTheme;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text('Saved Payment Methods', style: textTheme.headlineSmall),
+                const SizedBox(height: 8),
+                Text(
+                  'Your card details are encrypted and kept safe by our payment partner.',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: BrandConfig.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: BrandConfig.surfaceCard,
+                    borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+                    border: Border.all(color: BrandConfig.borderWarm),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.credit_card_rounded,
+                        color: BrandConfig.roseDark,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Visa â€¢â€¢â€¢â€¢ 4242',
+                              style: textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              'Default card â€¢ Expires 08/28',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: BrandConfig.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: () => Navigator.of(sheetContext).pop(),
+                  child: const Text('Done'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _openCitySettingsSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: BrandConfig.bgCream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        final textTheme = Theme.of(sheetContext).textTheme;
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text('Preferred City', style: textTheme.headlineSmall),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Choose the city you usually book in. You can switch anytime when travelling.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: BrandConfig.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      activeTrackColor: BrandConfig.roseDark,
+                      title: const Text('Auto-switch city using location'),
+                      subtitle: const Text(
+                        'Automatically update nearby artists when you travel between cities.',
+                      ),
+                      value: _autoDetectCity,
+                      onChanged: (value) {
+                        setState(() => _autoDetectCity = value);
+                        setSheetState(() {});
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        for (final city in const <String>['CPT', 'JHB'])
+                          ChoiceChip(
+                            key: Key('profile_city_$city'),
+                            label: Text(
+                              (BrandConfig.cityDisplayNames[city] ?? city)
+                                  .replaceAll(RegExp(r'\s*\([^)]*\)'), ''),
+                            ),
+                            selected: _effectiveCity == city,
+                            onSelected: (_) {
+                              setState(() => _syncPreferredSalonsToCity(city));
+                              widget.onCityChanged(city);
+                              Navigator.of(sheetContext).pop();
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final List<AbeAppRole> visibleRoles = previewMode
-        ? const <AbeAppRole>[AbeAppRole.client, AbeAppRole.tech]
-        : AbeAppRole.values;
+    final String cityLabel =
+        (BrandConfig.cityDisplayNames[_effectiveCity] ?? _effectiveCity)
+            .replaceAll(RegExp(r'\s*\([^)]*\)'), '');
+    final int selectedSalonCount = _activeCitySelectedSalons.length;
+    final int activeExtrasCount =
+        _globalExtras.where((extra) => extra.enabled).length;
 
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: const Text('Profile & Workspace'),
+        title: const Text('My Profile'),
+        actions: widget.appBarActions,
       ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
           children: <Widget>[
-            if (previewMode) ...<Widget>[
-              Container(
-                key: const Key('founder_preview_banner'),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: BrandConfig.champagneSoft,
-                  borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
-                  border: Border.all(color: BrandConfig.champagne),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    const Icon(
-                      Icons.auto_awesome_outlined,
-                      color: BrandConfig.espresso,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Founder Preview Mode: focused on the Client and Nail Tech experience.',
-                        style: textTheme.bodySmall?.copyWith(
-                          color: BrandConfig.espresso,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-            ],
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
@@ -101,8 +615,8 @@ class AccountProfileScreen extends StatelessWidget {
                     radius: 28,
                     backgroundColor: BrandConfig.blushSoft,
                     child: Text(
-                      userFullName.isNotEmpty
-                          ? userFullName[0].toUpperCase()
+                      widget.userFullName.isNotEmpty
+                          ? widget.userFullName[0].toUpperCase()
                           : 'A',
                       style: textTheme.headlineMedium?.copyWith(
                         color: BrandConfig.roseDark,
@@ -114,10 +628,17 @@ class AccountProfileScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        Text(userFullName, style: textTheme.titleLarge),
+                        Text(widget.userFullName, style: textTheme.titleLarge),
                         const SizedBox(height: 2),
                         Text(
-                          userEmail,
+                          widget.userEmail,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: BrandConfig.textMuted,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _phoneNumber,
                           style: textTheme.bodySmall?.copyWith(
                             color: BrandConfig.textMuted,
                           ),
@@ -125,44 +646,173 @@ class AccountProfileScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  OutlinedButton(
-                    key: const Key('profile_open_auth_button'),
-                    onPressed: onOpenAuth,
-                    child: const Text('Account'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text('Account & Settings', style: textTheme.titleLarge),
+            const SizedBox(height: 10),
+            Container(
+              decoration: BoxDecoration(
+                color: BrandConfig.surfaceCard,
+                borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+                border: Border.all(color: BrandConfig.borderWarm),
+                boxShadow: BrandConfig.softCardShadow,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  children: <Widget>[
+                    _ProfileMenuTile(
+                      key: const Key('profile_menu_details'),
+                      icon: Icons.person_outline_rounded,
+                      title: 'Personal Details',
+                      subtitle: 'Name, email, phone, password & account',
+                      onTap: _openPersonalDetailsPage,
+                    ),
+                    const Divider(height: 1, color: BrandConfig.borderWarm),
+                    if (widget.activeRole == AbeAppRole.tech) ...<Widget>[
+                      _ProfileMenuTile(
+                        key: const Key('profile_menu_preferred_salons'),
+                        icon: Icons.storefront_outlined,
+                        title: 'Preferred Salons',
+                        subtitle:
+                            '$selectedSalonCount of 5 in $cityLabel â€¢ Location move',
+                        onTap: _openPreferredSalonsSheet,
+                      ),
+                      const Divider(height: 1, color: BrandConfig.borderWarm),
+                      _ProfileMenuTile(
+                        key: const Key('profile_menu_global_extras'),
+                        icon: Icons.tune_rounded,
+                        title: 'My Optional Extras',
+                        subtitle: '$activeExtrasCount active across all looks',
+                        onTap: _openGlobalExtrasSheet,
+                      ),
+                      const Divider(height: 1, color: BrandConfig.borderWarm),
+                    ] else ...<Widget>[
+                      _ProfileMenuTile(
+                        key: const Key('profile_menu_cards'),
+                        icon: Icons.credit_card_outlined,
+                        title: 'Saved Cards',
+                        subtitle: 'Manage your payment methods',
+                        onTap: _openSavedCardsSheet,
+                      ),
+                      const Divider(height: 1, color: BrandConfig.borderWarm),
+                    ],
+                    _ProfileMenuTile(
+                      key: const Key('profile_menu_city'),
+                      icon: Icons.location_city_outlined,
+                      title: 'Preferred City',
+                      subtitle: cityLabel,
+                      onTap: _openCitySettingsSheet,
+                    ),
+                    const Divider(height: 1, color: BrandConfig.borderWarm),
+                    SwitchListTile.adaptive(
+                      key: const Key('profile_notifications_switch'),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 4,
+                      ),
+                      activeTrackColor: BrandConfig.roseDark,
+                      secondary: const Icon(
+                        Icons.notifications_none_rounded,
+                        color: BrandConfig.roseDark,
+                      ),
+                      title: Text(
+                        'Booking Reminders',
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Session PIN and appointment alerts',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: BrandConfig.textMuted,
+                        ),
+                      ),
+                      value: _bookingRemindersEnabled,
+                      onChanged: (value) =>
+                          setState(() => _bookingRemindersEnabled = value),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            OutlinedButton.icon(
+              key: const Key('profile_open_auth_button'),
+              onPressed: widget.onOpenAuth,
+              icon: const Icon(Icons.logout_rounded, size: 18),
+              label: const Text('Sign Out / Switch Account'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Temporary testing tab to switch between Client, Nail Tech, Partner Salon,
+/// and Admin views. Remove before production launch.
+class DevRoleSwitcherScreen extends StatelessWidget {
+  const DevRoleSwitcherScreen({
+    super.key,
+    required this.activeRole,
+    required this.previewMode,
+    required this.onRoleSelected,
+  });
+
+  final AbeAppRole activeRole;
+  final bool previewMode;
+  final ValueChanged<AbeAppRole> onRoleSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final List<AbeAppRole> visibleRoles = previewMode
+        ? const <AbeAppRole>[AbeAppRole.client, AbeAppRole.tech]
+        : AbeAppRole.values;
+
+    return Scaffold(
+      backgroundColor: BrandConfig.bgCream,
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        title: const Text('Switch View (Testing)'),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+          children: <Widget>[
+            Container(
+              key: const Key('dev_role_switcher_banner'),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: BrandConfig.champagneSoft,
+                borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+                border: Border.all(color: BrandConfig.champagne),
+              ),
+              child: Row(
+                children: <Widget>[
+                  const Icon(
+                    Icons.science_outlined,
+                    color: BrandConfig.espresso,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Temporary testing tab to preview each role. This tab will be removed before launch.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: BrandConfig.espresso,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 18),
-            Text('Launch City Preference', style: textTheme.titleLarge),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                for (final city in const <String>['ALL', 'CPT', 'JHB'])
-                  ChoiceChip(
-                    key: Key('profile_city_$city'),
-                    label: Text(
-                      city == 'ALL'
-                          ? 'All Cities'
-                          : BrandConfig.cityDisplayNames[city] ?? city,
-                    ),
-                    selected: activeCityFilter == city,
-                    onSelected: (_) => onCityChanged(city),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 22),
-            Text('Switch App View', style: textTheme.titleLarge),
-            const SizedBox(height: 6),
-            Text(
-              previewMode
-                  ? 'Test both sides of the marketplace directly on your phone.'
-                  : 'Switch between Client, Nail Tech, Partner Salon, and Admin portals.',
-              style: textTheme.bodySmall?.copyWith(color: BrandConfig.textMuted),
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             for (final role in visibleRoles) ...<Widget>[
               _RoleCard(
                 role: role,
@@ -173,6 +823,42 @@ class AccountProfileScreen extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ProfileMenuTile extends StatelessWidget {
+  const _ProfileMenuTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return ListTile(
+      onTap: onTap,
+      leading: Icon(icon, color: BrandConfig.roseDark),
+      title: Text(
+        title,
+        style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: textTheme.bodySmall?.copyWith(color: BrandConfig.textMuted),
+      ),
+      trailing: const Icon(
+        Icons.chevron_right_rounded,
+        color: BrandConfig.textMuted,
       ),
     );
   }
@@ -268,6 +954,298 @@ class _RoleCard extends StatelessWidget {
                 color: BrandConfig.textMuted,
                 size: 20,
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EditableExtra {
+  const _EditableExtra({
+    required this.name,
+    required this.priceZar,
+    required this.durationMinutes,
+    required this.enabled,
+  });
+
+  final String name;
+  final int priceZar;
+  final int durationMinutes;
+  final bool enabled;
+
+  _EditableExtra copyWith({
+    String? name,
+    int? priceZar,
+    int? durationMinutes,
+    bool? enabled,
+  }) {
+    return _EditableExtra(
+      name: name ?? this.name,
+      priceZar: priceZar ?? this.priceZar,
+      durationMinutes: durationMinutes ?? this.durationMinutes,
+      enabled: enabled ?? this.enabled,
+    );
+  }
+}
+
+class _PersonalDetailsPage extends StatefulWidget {
+  const _PersonalDetailsPage({
+    required this.initialName,
+    required this.initialEmail,
+    required this.initialPhone,
+    required this.initialBio,
+    required this.showBioField,
+    required this.onSave,
+  });
+
+  final String initialName;
+  final String initialEmail;
+  final String initialPhone;
+  final String initialBio;
+  final bool showBioField;
+  final void Function({
+    required String fullName,
+    required String email,
+    required String phone,
+    required String bio,
+  }) onSave;
+
+  @override
+  State<_PersonalDetailsPage> createState() => _PersonalDetailsPageState();
+}
+
+class _PersonalDetailsPageState extends State<_PersonalDetailsPage> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _emailController;
+  late final TextEditingController _phoneController;
+  late final TextEditingController _bioController;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.initialName);
+    _emailController = TextEditingController(text: widget.initialEmail);
+    _phoneController = TextEditingController(text: widget.initialPhone);
+    _bioController = TextEditingController(text: widget.initialBio);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    _bioController.dispose();
+    super.dispose();
+  }
+
+  void _handleSave() {
+    final fullName = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final phone = _phoneController.text.trim();
+    final bio = _bioController.text.trim();
+    if (fullName.isEmpty || email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter your full name and email address.'),
+        ),
+      );
+      return;
+    }
+    widget.onSave(
+      fullName: fullName,
+      email: email,
+      phone: phone.isEmpty ? widget.initialPhone : phone,
+      bio: bio,
+    );
+    Navigator.of(context).pop();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Personal details updated.')),
+    );
+  }
+
+  void _handlePasswordReset() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Password reset link sent to ${_emailController.text.trim()}.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteAccount() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: BrandConfig.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+          ),
+          title: const Text('Delete Account?'),
+          content: const Text(
+            'This will submit a request to permanently close your ABE account and remove your personal details.',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Request Deletion'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Account deletion request submitted to ABE Support.'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Scaffold(
+      backgroundColor: BrandConfig.bgCream,
+      appBar: AppBar(
+        title: const Text('Personal Details'),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+          children: <Widget>[
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: BrandConfig.surfaceCard,
+                borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+                border: Border.all(color: BrandConfig.borderWarm),
+                boxShadow: BrandConfig.softCardShadow,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text('Basic Information', style: textTheme.titleMedium),
+                  const SizedBox(height: 14),
+                  TextField(
+                    key: const Key('profile_edit_name_input'),
+                    controller: _nameController,
+                    decoration: const InputDecoration(labelText: 'Full Name'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('profile_edit_email_input'),
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(labelText: 'Email Address'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('profile_edit_phone_input'),
+                    controller: _phoneController,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(
+                      labelText: 'Phone Number',
+                      hintText: '+27 82 456 7890',
+                    ),
+                  ),
+                  if (widget.showBioField) ...<Widget>[
+                    const SizedBox(height: 12),
+                    TextField(
+                      key: const Key('profile_edit_bio_input'),
+                      controller: _bioController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Short Bio',
+                        hintText: 'Tell clients about your style and specialties',
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  ElevatedButton(
+                    key: const Key('profile_save_details_button'),
+                    onPressed: _handleSave,
+                    child: const Text('Save Changes'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            Container(
+              decoration: BoxDecoration(
+                color: BrandConfig.surfaceCard,
+                borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+                border: Border.all(color: BrandConfig.borderWarm),
+                boxShadow: BrandConfig.softCardShadow,
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Material(
+                type: MaterialType.transparency,
+                child: Column(
+                  children: <Widget>[
+                    ListTile(
+                      key: const Key('profile_change_password_tile'),
+                      leading: const Icon(
+                        Icons.lock_reset_rounded,
+                        color: BrandConfig.roseDark,
+                      ),
+                      title: Text(
+                        'Change Password',
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Send a password reset link to your email',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: BrandConfig.textMuted,
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
+                        color: BrandConfig.textMuted,
+                      ),
+                      onTap: _handlePasswordReset,
+                    ),
+                    const Divider(height: 1, color: BrandConfig.borderWarm),
+                    ListTile(
+                      key: const Key('profile_delete_account_tile'),
+                      leading: const Icon(
+                        Icons.delete_outline_rounded,
+                        color: BrandConfig.errorTerracotta,
+                      ),
+                      title: Text(
+                        'Delete Account',
+                        style: textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: BrandConfig.errorTerracotta,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Permanently close your ABE account',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: BrandConfig.textMuted,
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
+                        color: BrandConfig.textMuted,
+                      ),
+                      onTap: _confirmDeleteAccount,
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),

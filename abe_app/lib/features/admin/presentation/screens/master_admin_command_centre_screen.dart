@@ -17,12 +17,14 @@ class MasterAdminCommandCentreScreen extends StatefulWidget {
     required this.adminService,
     this.onBack,
     this.onOpenDisputeQueue,
+    this.appBarActions,
   });
 
   final String actorId;
   final AdminCommandService adminService;
   final VoidCallback? onBack;
   final VoidCallback? onOpenDisputeQueue;
+  final List<Widget>? appBarActions;
 
   @override
   State<MasterAdminCommandCentreScreen> createState() =>
@@ -31,11 +33,30 @@ class MasterAdminCommandCentreScreen extends StatefulWidget {
 
 class _MasterAdminCommandCentreScreenState
     extends State<MasterAdminCommandCentreScreen> {
-  int _selectedSection = 0; // 0: Telemetry, 1: UAC, 2: Vouchers
+  int _selectedSection = 0; // 0: Overview, 1: Team & Access, 2: Vouchers, 3: Requests
   String? _statusBanner;
   bool _isErrorBanner = false;
   String? _exportedCsvPreview;
   String _selectedGroupId = AbeUacGroupId.supportAgent.code;
+  final List<Map<String, String>> _locationMoveRequests = <Map<String, String>>[
+    <String, String>{
+      'id': 'loc_req_01',
+      'artist': 'Thando Mokoena',
+      'from': 'Sandton, JHB',
+      'to': 'Edenvale, JHB',
+      'status': 'pending',
+    },
+  ];
+  final List<Map<String, String>> _tierFastTrackRequests = <Map<String, String>>[
+    <String, String>{
+      'id': 'tier_req_01',
+      'artist': 'Chloe van der Merwe',
+      'current': 'Rising Tech',
+      'target': 'Verified Tech',
+      'note': 'Established artist vetted by Aqeelah',
+      'status': 'pending',
+    },
+  ];
 
   final TextEditingController _customGroupNameController =
       TextEditingController();
@@ -184,6 +205,7 @@ class _MasterAdminCommandCentreScreenState
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         leading: widget.onBack != null
             ? IconButton(
                 key: const Key('admin_centre_back_button'),
@@ -192,19 +214,8 @@ class _MasterAdminCommandCentreScreenState
                 onPressed: widget.onBack,
               )
             : null,
-        title: const Text('Admin Command'),
-        actions: <Widget>[
-          if (widget.onOpenDisputeQueue != null)
-            TextButton.icon(
-              key: const Key('admin_open_disputes_button'),
-              style: TextButton.styleFrom(
-                foregroundColor: BrandConfig.espresso,
-              ),
-              onPressed: widget.onOpenDisputeQueue,
-              icon: const Icon(Icons.gavel_outlined, size: 18),
-              label: const Text('Disputes'),
-            ),
-        ],
+        title: const Text('Admin'),
+        actions: widget.appBarActions,
       ),
       body: SafeArea(
         child: !hasAccess
@@ -267,8 +278,10 @@ class _MasterAdminCommandCentreScreenState
               _buildTelemetrySection(textTheme)
             else if (_selectedSection == 1)
               _buildUacSection(textTheme)
+            else if (_selectedSection == 2)
+              _buildVouchersSection(textTheme)
             else
-              _buildVouchersSection(textTheme),
+              _buildRequestsSection(textTheme),
           ],
         ),
       ),
@@ -282,21 +295,172 @@ class _MasterAdminCommandCentreScreenState
       children: <Widget>[
         ChoiceChip(
           key: const Key('admin_tab_telemetry'),
-          label: const Text('Telemetry & SARS'),
+          label: const Text('Overview'),
           selected: _selectedSection == 0,
           onSelected: (_) => setState(() => _selectedSection = 0),
         ),
         ChoiceChip(
+          key: const Key('admin_tab_requests'),
+          label: const Text('Requests'),
+          selected: _selectedSection == 3,
+          onSelected: (_) => setState(() => _selectedSection = 3),
+        ),
+        ChoiceChip(
           key: const Key('admin_tab_uac'),
-          label: const Text('Dynamic UAC & Staff'),
+          label: const Text('Team & Access'),
           selected: _selectedSection == 1,
           onSelected: (_) => setState(() => _selectedSection = 1),
         ),
         ChoiceChip(
           key: const Key('admin_tab_vouchers'),
-          label: const Text('Coupons & Vouchers'),
+          label: const Text('Vouchers'),
           selected: _selectedSection == 2,
           onSelected: (_) => setState(() => _selectedSection = 2),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRequestsSection(TextTheme textTheme) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text('Artist Location Move Requests', style: textTheme.headlineMedium),
+        const SizedBox(height: 8),
+        for (final req in _locationMoveRequests) ...<Widget>[
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: BrandConfig.surfaceCard,
+              borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+              border: Border.all(color: BrandConfig.borderWarm),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  req['artist'] ?? '',
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Move from ${req['from']} to ${req['to']}',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: BrandConfig.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (req['status'] == 'pending')
+                  Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () {
+                            setState(() => req['status'] = 'declined');
+                            _setFeedback(
+                              'Declined location move for ${req['artist']}.',
+                            );
+                          },
+                          child: const Text('Decline'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () {
+                            setState(() => req['status'] = 'approved');
+                            _setFeedback(
+                              'Approved location move to ${req['to']} for ${req['artist']}.',
+                            );
+                          },
+                          child: const Text('Approve'),
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  Text(
+                    'Status: ${req['status']!.toUpperCase()}',
+                    style: textTheme.labelMedium?.copyWith(
+                      color: req['status'] == 'approved'
+                          ? BrandConfig.sageSuccess
+                          : BrandConfig.errorTerracotta,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 14),
+        Text('Artist Tier Fast-Track', style: textTheme.headlineMedium),
+        const SizedBox(height: 8),
+        for (final req in _tierFastTrackRequests) ...<Widget>[
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: BrandConfig.surfaceCard,
+              borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+              border: Border.all(color: BrandConfig.borderWarm),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  '${req['artist']} (${req['current']} -> ${req['target']})',
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  req['note'] ?? '',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: BrandConfig.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (req['status'] == 'pending')
+                  ElevatedButton(
+                    onPressed: () {
+                      setState(() => req['status'] = 'approved');
+                      _setFeedback(
+                        'Fast-tracked ${req['artist']} to ${req['target']}.',
+                      );
+                    },
+                    child: Text('Approve ${req['target']}'),
+                  )
+                else
+                  Text(
+                    'Status: ${req['status']!.toUpperCase()}',
+                    style: textTheme.labelMedium?.copyWith(
+                      color: BrandConfig.sageSuccess,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 14),
+        Text('Client Cancellation Monitor', style: textTheme.headlineMedium),
+        const SizedBox(height: 8),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: BrandConfig.surfaceCard,
+            borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+            border: Border.all(color: BrandConfig.borderWarm),
+          ),
+          child: Text(
+            'No clients currently flagged for 3+ cancellations in the last 30 days.',
+            style: textTheme.bodySmall?.copyWith(color: BrandConfig.textMuted),
+          ),
         ),
       ],
     );

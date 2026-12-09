@@ -21,6 +21,7 @@ class TechStartAppointmentScreen extends StatefulWidget {
     required this.priceZar,
     required this.durationMinutes,
     required this.lockService,
+    this.requireBiometric = true,
     this.onAppointmentStarted,
     this.onBack,
   });
@@ -33,6 +34,7 @@ class TechStartAppointmentScreen extends StatefulWidget {
   final int priceZar;
   final int durationMinutes;
   final AppointmentStartLockService lockService;
+  final bool requireBiometric;
   final void Function(AppointmentStartOutcome outcome)? onAppointmentStarted;
   final VoidCallback? onBack;
 
@@ -98,7 +100,8 @@ class _TechStartAppointmentScreenState
   }
 
   void _appendDigit(String digit) {
-    if (_status.isLocked || !_status.biometricVerified || _status.pinVerified) {
+    final bool biometricReady = !widget.requireBiometric || _status.biometricVerified;
+    if (_status.isLocked || !biometricReady || _status.pinVerified) {
       return;
     }
     if (_enteredPin.length >= 4) return;
@@ -126,6 +129,7 @@ class _TechStartAppointmentScreenState
       bookingId: widget.bookingId,
       techId: widget.techId,
       enteredPin: _enteredPin,
+      requireBiometric: widget.requireBiometric,
     );
 
     setState(() {
@@ -144,8 +148,10 @@ class _TechStartAppointmentScreenState
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final bool biometricReady =
+        !widget.requireBiometric || _status.biometricVerified;
     final canTypePin =
-        _status.biometricVerified && !_status.isLocked && !_status.pinVerified;
+        biometricReady && !_status.isLocked && !_status.pinVerified;
 
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
@@ -158,7 +164,7 @@ class _TechStartAppointmentScreenState
                 onPressed: widget.onBack,
               )
             : null,
-        title: const Text('Appointment Check-In'),
+        title: const Text('Start Appointment'),
       ),
       body: SafeArea(
         child: ListView(
@@ -166,8 +172,10 @@ class _TechStartAppointmentScreenState
           children: <Widget>[
             _buildBookingSummaryCard(textTheme),
             const SizedBox(height: 16),
-            _buildBiometricStepCard(textTheme),
-            const SizedBox(height: 16),
+            if (widget.requireBiometric) ...<Widget>[
+              _buildBiometricStepCard(textTheme),
+              const SizedBox(height: 16),
+            ],
             _buildPinLockCard(textTheme, canTypePin),
           ],
         ),
@@ -197,7 +205,7 @@ class _TechStartAppointmentScreenState
                   borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
                 ),
                 child: Text(
-                  'Visual Contract',
+                  'Booked Look',
                   style: textTheme.labelMedium?.copyWith(
                     color: BrandConfig.roseDark,
                     fontWeight: FontWeight.w700,
@@ -206,7 +214,7 @@ class _TechStartAppointmentScreenState
               ),
               const Spacer(),
               Text(
-                'R${widget.priceZar} • ${widget.durationMinutes} mins',
+                'R${widget.priceZar} • ${BrandConfig.formatDuration(widget.durationMinutes)}',
                 style: textTheme.labelLarge?.copyWith(
                   color: BrandConfig.espresso,
                   fontWeight: FontWeight.w700,
@@ -363,7 +371,9 @@ class _TechStartAppointmentScreenState
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Step 2: Client 4-Digit Booking PIN',
+                  widget.requireBiometric
+                      ? 'Step 2: Client Session PIN'
+                      : 'Enter Client Session PIN',
                   style: textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -373,7 +383,7 @@ class _TechStartAppointmentScreenState
           ),
           const SizedBox(height: 6),
           Text(
-            'Ask the client for the 4-digit PIN displayed on their ABE booking screen. No PIN means no payout.',
+            'Ask the client for the 4-digit Session PIN shown on their booking screen.',
             style: textTheme.bodyMedium,
           ),
           const SizedBox(height: 14),

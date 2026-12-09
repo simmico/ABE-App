@@ -25,6 +25,8 @@ class TierEvaluationInput {
     required this.averageRating,
     required this.liveCompletionPhotoCount,
     this.hasAqeelahAuditionApproval = false,
+    this.adminTierOverride,
+    this.cancellationsLast90Days = 0,
   });
 
   final bool isIdentityAndVenueVerified;
@@ -32,9 +34,10 @@ class TierEvaluationInput {
   final double averageRating;
   final int liveCompletionPhotoCount;
 
-  /// Fast-track unlock granted by Aqeelah in the Admin Portal after a live
-  /// physical or video skill audition.
+  /// Fast-track unlock granted by Aqeelah/Admin after vetting an established artist.
   final bool hasAqeelahAuditionApproval;
+  final TechTierBadge? adminTierOverride;
+  final int cancellationsLast90Days;
 }
 
 /// Result of evaluating a technician's merit tier and progress towards the next badge.
@@ -98,6 +101,21 @@ class TierProgressionService {
       );
     }
 
+    if (input.adminTierOverride != null) {
+      return TierEvaluationResult(
+        currentTier: input.adminTierOverride!,
+        nextTier: input.adminTierOverride == TechTierBadge.certifiedPro
+            ? null
+            : TechTierBadge.certifiedPro,
+        progressToNextTier:
+            input.adminTierOverride == TechTierBadge.certifiedPro ? 1.0 : 0.6,
+        livePhotoComplianceRate: livePhotoRate,
+        unlockedViaAudition: true,
+        nextStepSummary:
+            '${input.adminTierOverride!.label} unlocked via fast-track approval.',
+      );
+    }
+
     final qualifiesSustainedPro =
         input.completedBookingsCount >=
                 thresholds.certifiedProSustainedMinBookings &&
@@ -150,14 +168,14 @@ class TierProgressionService {
     String summary;
     if (livePhotoRate < thresholds.verifiedRequiredLivePhotoRate) {
       summary =
-          'Maintain 100% live in-app completion photos to qualify for Verified Tech.';
+          'Complete finished-nail photos on each booking to qualify for Verified Tech.';
     } else if (input.averageRating < thresholds.verifiedMinRating &&
         input.completedBookingsCount >= thresholds.verifiedMinBookings) {
       summary =
           'Reach a ${thresholds.verifiedMinRating}+ average rating to unlock Verified Tech.';
     } else {
       summary =
-          'Complete $remainingForVerified more bookings with ${thresholds.verifiedMinRating}+ rating and 100% live photos.';
+          'Complete $remainingForVerified more bookings at ${thresholds.verifiedMinRating}+ rating to reach Verified Tech.';
     }
 
     return TierEvaluationResult(

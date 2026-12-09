@@ -7,8 +7,8 @@ enum BookingLifecycleStage {
   confirmed('Confirmed'),
   inProgress('In Progress'),
   completed('Completed'),
-  cancelledByClient('Cancelled (75/25 Split)'),
-  cancelledByTech('Cancelled by Tech (100% + Voucher)');
+  cancelledByClient('Cancelled'),
+  cancelledByTech('Cancelled by Artist');
 
   const BookingLifecycleStage(this.label);
 
@@ -31,6 +31,10 @@ class ActiveBookingSummary {
     required this.scheduledLabel,
     this.stage = BookingLifecycleStage.confirmed,
     this.statusNote,
+    this.isPartnerChair = false,
+    this.chairFeeZar = 0,
+    this.salonHouseNote,
+    this.isWithin24Hours = true,
   });
 
   final String bookingId;
@@ -46,6 +50,10 @@ class ActiveBookingSummary {
   final String scheduledLabel;
   final BookingLifecycleStage stage;
   final String? statusNote;
+  final bool isPartnerChair;
+  final int chairFeeZar;
+  final String? salonHouseNote;
+  final bool isWithin24Hours;
 
   ActiveBookingSummary copyWith({
     BookingLifecycleStage? stage,
@@ -65,6 +73,10 @@ class ActiveBookingSummary {
       scheduledLabel: scheduledLabel,
       stage: stage ?? this.stage,
       statusNote: statusNote ?? this.statusNote,
+      isPartnerChair: isPartnerChair,
+      chairFeeZar: chairFeeZar,
+      salonHouseNote: salonHouseNote,
+      isWithin24Hours: isWithin24Hours,
     );
   }
 }
@@ -78,12 +90,17 @@ class ClientBookingsScreen extends StatelessWidget {
     required this.onBrowseLooks,
     required this.onOpenWallet,
     required this.onClientLateCancel,
+    this.onSubmitDispute,
+    this.appBarActions,
   });
 
   final List<ActiveBookingSummary> bookings;
   final VoidCallback onBrowseLooks;
   final VoidCallback onOpenWallet;
   final void Function(ActiveBookingSummary booking) onClientLateCancel;
+  final void Function(ActiveBookingSummary booking, String reason)?
+      onSubmitDispute;
+  final List<Widget>? appBarActions;
 
   @override
   Widget build(BuildContext context) {
@@ -100,7 +117,8 @@ class ClientBookingsScreen extends StatelessWidget {
             icon: const Icon(Icons.add_rounded, size: 18),
             label: const Text('Book Look'),
           ),
-          const SizedBox(width: 8),
+          ...?appBarActions,
+          const SizedBox(width: 4),
         ],
       ),
       body: SafeArea(
@@ -127,7 +145,7 @@ class ClientBookingsScreen extends StatelessWidget {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Your randomised 4-digit PIN unlocks your appointment at the studio. Never share it before arriving at the verified venue.',
+                            'Show your 4-digit Session PIN to your nail artist when you arrive to start your appointment.',
                             style: textTheme.bodySmall?.copyWith(
                               color: BrandConfig.espresso,
                               height: 1.4,
@@ -143,6 +161,9 @@ class ClientBookingsScreen extends StatelessWidget {
                       booking: booking,
                       onOpenWallet: onOpenWallet,
                       onClientLateCancel: () => onClientLateCancel(booking),
+                      onSubmitDispute: onSubmitDispute != null
+                          ? (reason) => onSubmitDispute!(booking, reason)
+                          : null,
                     ),
                     const SizedBox(height: 14),
                   ],
@@ -201,11 +222,13 @@ class _BookingCard extends StatelessWidget {
     required this.booking,
     required this.onOpenWallet,
     required this.onClientLateCancel,
+    this.onSubmitDispute,
   });
 
   final ActiveBookingSummary booking;
   final VoidCallback onOpenWallet;
   final VoidCallback onClientLateCancel;
+  final ValueChanged<String>? onSubmitDispute;
 
   @override
   Widget build(BuildContext context) {
@@ -260,7 +283,7 @@ class _BookingCard extends StatelessWidget {
                 ),
               ),
               Text(
-                'R${booking.totalPriceZar} • ${booking.durationMinutes} mins',
+                'R${booking.totalPriceZar} • ${BrandConfig.formatDuration(booking.durationMinutes)}',
                 style: textTheme.titleSmall?.copyWith(
                   color: BrandConfig.espresso,
                   fontWeight: FontWeight.w700,
@@ -321,7 +344,7 @@ class _BookingCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
                         Text(
-                          'CLIENT START PIN',
+                          'SESSION PIN',
                           style: textTheme.labelSmall?.copyWith(
                             color: BrandConfig.textMuted,
                             fontWeight: FontWeight.w800,
@@ -330,7 +353,7 @@ class _BookingCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Show this to ${booking.techName} at the studio',
+                          'Show this to ${booking.techName} when you arrive',
                           style: textTheme.bodySmall?.copyWith(
                             color: BrandConfig.textMuted,
                           ),
@@ -361,17 +384,43 @@ class _BookingCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            Row(
+            Wrap(
+              spacing: 10,
+              runSpacing: 8,
               children: <Widget>[
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: Key('client_late_cancel_${booking.bookingId}'),
-                    onPressed: onClientLateCancel,
-                    icon: const Icon(Icons.cancel_outlined, size: 18),
-                    label: const Text('Late Cancel (75/25 Split)'),
-                  ),
+                OutlinedButton.icon(
+                  key: Key('client_directions_${booking.bookingId}'),
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Opening directions to ${booking.venueName} (${booking.city}) in Maps.',
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.directions_outlined, size: 18),
+                  label: const Text('Get Directions'),
+                ),
+                OutlinedButton.icon(
+                  key: Key('client_late_cancel_${booking.bookingId}'),
+                  onPressed: () => _showCancelConfirmationDialog(context),
+                  icon: const Icon(Icons.cancel_outlined, size: 18),
+                  label: const Text('Cancel Booking'),
                 ),
               ],
+            ),
+          ],
+          if (isCompleted) ...<Widget>[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: Key('client_dispute_${booking.bookingId}'),
+                onPressed: () => _openDisputeSheet(context),
+                icon: const Icon(Icons.compare_outlined, size: 18),
+                label: const Text('View Finished Set / Report Issue'),
+              ),
             ),
           ],
           if (booking.statusNote != null) ...<Widget>[
@@ -405,6 +454,162 @@ class _BookingCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+
+  Future<void> _showCancelConfirmationDialog(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: BrandConfig.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+          ),
+          title: const Text('Would you like to cancel?'),
+          content: Text(
+            '100% (R${booking.totalPriceZar}) will be credited straight to your ABE Wallet to use on your next booking.',
+          ),
+          actions: <Widget>[
+            TextButton(
+              key: const Key('cancel_dialog_keep_button'),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Keep Booking'),
+            ),
+            ElevatedButton(
+              key: const Key('cancel_dialog_confirm_button'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Yes, Cancel'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true) {
+      onClientLateCancel();
+    }
+  }
+
+  void _openDisputeSheet(BuildContext context) {
+    final reasonController = TextEditingController();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: BrandConfig.bgCream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        final textTheme = Theme.of(sheetContext).textTheme;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            18,
+            20,
+            MediaQuery.of(sheetContext).viewInsets.bottom + 24,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Text('Compare Your Finished Set', style: textTheme.headlineSmall),
+              const SizedBox(height: 6),
+              Text(
+                'Check the booked look against the finished photo taken at your appointment.',
+                style: textTheme.bodySmall?.copyWith(
+                  color: BrandConfig.textMuted,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Container(
+                      height: 110,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: BrandConfig.blushSoft,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: BrandConfig.borderWarm),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          const Icon(Icons.spa_outlined,
+                              color: BrandConfig.roseDark),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Booked Look',
+                            style: textTheme.labelMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Container(
+                      height: 110,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: BrandConfig.sageSoft,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: BrandConfig.borderWarm),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          const Icon(Icons.photo_camera_outlined,
+                              color: BrandConfig.sageSuccess),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Finished Nails',
+                            style: textTheme.labelMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                key: const Key('client_dispute_reason_input'),
+                controller: reasonController,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'What did not match? (Optional)',
+                  hintText: 'Describe the issue so our team can review',
+                ),
+              ),
+              const SizedBox(height: 14),
+              ElevatedButton(
+                key: const Key('client_dispute_submit_button'),
+                onPressed: () {
+                  final reason = reasonController.text.trim();
+                  Navigator.of(sheetContext).pop();
+                  onSubmitDispute?.call(
+                    reason.isEmpty
+                        ? 'Finished set did not match the booked look.'
+                        : reason,
+                  );
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Issue submitted to ABE Support. We will review both photos and follow up.',
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Report an Issue'),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

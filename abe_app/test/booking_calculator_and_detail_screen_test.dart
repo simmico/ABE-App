@@ -139,7 +139,7 @@ void main() {
 
   group('VisualContractDetailScreen Widget Tests', () {
     testWidgets(
-      'toggling modifiers and applying voucher dynamically updates sticky total bar',
+      'toggling modifiers dynamically updates sticky total bar in hours/minutes',
       (WidgetTester tester) async {
         BookingPriceQuote? confirmedQuote;
 
@@ -155,13 +155,13 @@ void main() {
           ),
         );
 
-        // Initial sticky total is R450 and 90 mins
+        // Initial sticky total is R450 and 1h 30m
         expect(
           find.byKey(const Key('booking_sticky_total_price')),
           findsOneWidget,
         );
         expect(find.text('R450'), findsWidgets);
-        expect(find.text('90 mins'), findsWidgets);
+        expect(find.text('1h 30m'), findsWidgets);
 
         // Tap Soak-Off / Removal (+R80, +30 mins)
         final soakOffFinder = find.byKey(const Key('modifier_row_mod_soak_off'));
@@ -170,7 +170,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('R530'), findsWidgets);
-        expect(find.text('120 mins'), findsWidgets);
+        expect(find.text('2h'), findsWidgets);
 
         // Increment Single Nail Repair (+R45, +15 mins)
         final repairIncFinder = find.byKey(
@@ -181,32 +181,14 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('R575'), findsWidgets);
-        expect(find.text('135 mins'), findsWidgets);
-
-        // Apply ABEWELCOME50 voucher (-R50)
-        final voucherInputFinder = find.byKey(
-          const Key('booking_voucher_input'),
-        );
-        await tester.ensureVisible(voucherInputFinder);
-        await tester.pumpAndSettle();
-        await tester.enterText(voucherInputFinder, 'ABEWELCOME50');
-        await tester.pumpAndSettle();
-        final voucherApplyFinder = find.byKey(
-          const Key('booking_voucher_apply_button'),
-        );
-        await tester.ensureVisible(voucherApplyFinder);
-        await tester.pumpAndSettle();
-        await tester.tap(voucherApplyFinder);
-        await tester.pumpAndSettle();
-
-        expect(find.text('R525'), findsWidgets);
+        expect(find.text('2h 15m'), findsWidgets);
 
         // Confirm booking
         await tester.tap(find.byKey(const Key('booking_confirm_button')));
         await tester.pumpAndSettle();
 
         expect(confirmedQuote, isNotNull);
-        expect(confirmedQuote!.totalPayableZar, 525);
+        expect(confirmedQuote!.totalPayableZar, 575);
         expect(confirmedQuote!.totalDurationMinutes, 135);
       },
     );

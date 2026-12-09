@@ -37,6 +37,8 @@ class TechDashboardSnapshot {
     required this.pendingPayoutZar,
     required this.stockUpStoreCreditZar,
     required this.tierEvaluation,
+    this.earnedThisWeekZar = 1890,
+    this.earnedThisMonthZar = 7420,
   });
 
   final TechProfile techProfile;
@@ -47,6 +49,8 @@ class TechDashboardSnapshot {
   final int pendingPayoutZar;
   final int stockUpStoreCreditZar;
   final TierEvaluationResult tierEvaluation;
+  final int earnedThisWeekZar;
+  final int earnedThisMonthZar;
 
   /// Creates a realistic Cape Town / Johannesburg demo snapshot for prototype review.
   factory TechDashboardSnapshot.demo({

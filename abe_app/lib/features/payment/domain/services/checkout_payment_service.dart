@@ -56,6 +56,7 @@ class CheckoutPaymentService {
     required String clientId,
     required int subtotalZar,
     String? rawVoucherCode,
+    int? maxWalletToApplyCents,
   }) {
     final validSubtotalZar = InputSanitiser.requireNonNegativeInt(
       subtotalZar,
@@ -89,7 +90,10 @@ class CheckoutPaymentService {
 
     final afterVoucherCents = (grossCents - voucherDiscountCents).clamp(0, grossCents);
     final walletBalanceCents = walletService.getClientWallet(clientId).balanceCents;
-    final walletAppliedCents = walletBalanceCents.clamp(0, afterVoucherCents);
+    final int walletCapCents = maxWalletToApplyCents == null
+        ? afterVoucherCents
+        : maxWalletToApplyCents.clamp(0, afterVoucherCents);
+    final walletAppliedCents = walletBalanceCents.clamp(0, walletCapCents);
     final remainingGatewayDueCents = afterVoucherCents - walletAppliedCents;
 
     return CheckoutBreakdownPreview(
@@ -176,6 +180,7 @@ class CheckoutPaymentService {
         bookingTotalCents: afterVoucherCents,
         idempotencyKey: 'wallet:$cleanKey',
         bookingId: request.bookingId,
+        maxWalletToApplyCents: request.maxWalletToApplyCents,
       );
       walletAppliedCents = walletResult.walletAppliedCents;
       remainingDueCents = walletResult.remainingGatewayDueCents;

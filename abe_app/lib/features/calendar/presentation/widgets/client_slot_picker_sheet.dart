@@ -11,22 +11,33 @@ class ClientSlotPickerSheet extends StatefulWidget {
     super.key,
     required this.schedule,
     required this.totalServiceDurationMinutes,
+    this.baseServiceDurationMinutes,
     this.existingBookings = const <ExistingCalendarBooking>[],
+    this.availableVenues = const <String>[],
+    this.venueDistancesKm = const <String, double>{},
     this.initialDate,
     this.now,
     this.daysToShow = 7,
     this.slotGenerator = const SlotGeneratorService(),
     required this.onSlotConfirmed,
+    this.onSlotAndVenueConfirmed,
+    this.onAdjustExtras,
   });
 
   final TechAvailabilitySchedule schedule;
   final int totalServiceDurationMinutes;
+  final int? baseServiceDurationMinutes;
   final List<ExistingCalendarBooking> existingBookings;
+  final List<String> availableVenues;
+  final Map<String, double> venueDistancesKm;
   final DateTime? initialDate;
   final DateTime? now;
   final int daysToShow;
   final SlotGeneratorService slotGenerator;
   final ValueChanged<AppointmentSlot> onSlotConfirmed;
+  final void Function(AppointmentSlot slot, String venueName)?
+      onSlotAndVenueConfirmed;
+  final VoidCallback? onAdjustExtras;
 
   @override
   State<ClientSlotPickerSheet> createState() => _ClientSlotPickerSheetState();
@@ -36,6 +47,7 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
   late final List<DateTime> _dates;
   late DateTime _selectedDate;
   AppointmentSlot? _selectedSlot;
+  String? _selectedVenue;
 
   @override
   void initState() {
@@ -55,14 +67,37 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
     }
   }
 
-  List<AppointmentSlot> _slotsForDate(DateTime date) {
+  List<AppointmentSlot> _slotsForDate(DateTime date, {int? overrideDuration}) {
     return widget.slotGenerator.generateAvailableSlots(
       schedule: widget.schedule,
       date: date,
-      totalServiceDurationMinutes: widget.totalServiceDurationMinutes,
+      totalServiceDurationMinutes:
+          overrideDuration ?? widget.totalServiceDurationMinutes,
       existingBookings: widget.existingBookings,
       now: widget.now,
     );
+  }
+
+  DateTime? _findNextAvailableDateAfter(DateTime current) {
+    for (final date in _dates) {
+      if (date.isAfter(current) && _slotsForDate(date).isNotEmpty) {
+        return date;
+      }
+    }
+    return null;
+  }
+
+  double _estimatedDistanceKm(String venueName) {
+    final explicit = widget.venueDistancesKm[venueName];
+    if (explicit != null) return explicit;
+    final lower = venueName.toLowerCase();
+    if (lower.contains('sea point')) return 2.1;
+    if (lower.contains('claremont') || lower.contains('cavendish')) return 7.2;
+    if (lower.contains('century')) return 9.4;
+    if (lower.contains('rosebank')) return 1.8;
+    if (lower.contains('sandton')) return 4.3;
+    if (lower.contains('melville')) return 5.1;
+    return 3.5;
   }
 
   static String _shortWeekday(int weekday) {
@@ -96,9 +131,22 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
     return names[month] ?? '';
   }
 
+  List<String> _openVenuesForSlot(AppointmentSlot slot) {
+    if (widget.availableVenues.isEmpty) return const <String>[];
+    if (widget.availableVenues.length == 1) return widget.availableVenues;
+    // Simulate per-slot chair availability: afternoon slots rotate backup venues cleanly.
+    if (slot.startTime.hour >= 14 && widget.availableVenues.length > 1) {
+      return widget.availableVenues.sublist(1);
+    }
+    return widget.availableVenues;
+  }
+
   @override
   Widget build(BuildContext context) {
     final openSlots = _slotsForDate(_selectedDate);
+    final openVenues = _selectedSlot == null
+        ? const <String>[]
+        : _openVenuesForSlot(_selectedSlot!);
 
     return Container(
       decoration: const BoxDecoration(
@@ -136,7 +184,7 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  '${widget.totalServiceDurationMinutes} mins total look duration',
+                  'Est. ${BrandConfig.formatDuration(widget.totalServiceDurationMinutes)} appointment',
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
                         color: BrandConfig.roseDark,
                         fontWeight: FontWeight.w700,
@@ -227,22 +275,7 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
               ),
               const SizedBox(height: 18),
               if (openSlots.isEmpty)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: BrandConfig.surfaceCard,
-                    borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
-                    border: Border.all(color: BrandConfig.borderWarm),
-                  ),
-                  child: Text(
-                    'No open chairs on this date. Select another day above.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: BrandConfig.textMuted,
-                        ),
-                  ),
-                )
+                _buildNoSlotsCard(context)
               else
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 220),
@@ -268,6 +301,9 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
                           onSelected: (_) {
                             setState(() {
                               _selectedSlot = slot;
+                              final venues = _openVenuesForSlot(slot);
+                              _selectedVenue =
+                                  venues.isNotEmpty ? venues.first : null;
                             });
                           },
                         );
@@ -275,6 +311,50 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
                     ),
                   ),
                 ),
+              if (_selectedSlot != null && openVenues.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 16),
+                Text(
+                  'Open Verified Venues at ${_selectedSlot!.formattedStartTime}',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: openVenues.map((venue) {
+                    final selected = _selectedVenue == venue;
+                    final distKm = _estimatedDistanceKm(venue);
+                    final distLabel = distKm < 10
+                        ? '~${distKm.toStringAsFixed(1)} km'
+                        : '~${distKm.round()} km';
+                    return ChoiceChip(
+                      key: Key('slot_venue_${venue.hashCode}'),
+                      avatar: Icon(
+                        Icons.storefront_outlined,
+                        size: 16,
+                        color: selected
+                            ? BrandConfig.surfaceCard
+                            : BrandConfig.sageSuccess,
+                      ),
+                      label: Text('$venue ($distLabel)'),
+                      selected: selected,
+                      selectedColor: BrandConfig.espresso,
+                      backgroundColor: BrandConfig.surfaceCard,
+                      labelStyle: TextStyle(
+                        fontFamily: BrandConfig.bodyFontFamily,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: selected
+                            ? BrandConfig.surfaceCard
+                            : BrandConfig.espresso,
+                      ),
+                      onSelected: (_) => setState(() => _selectedVenue = venue),
+                    );
+                  }).toList(growable: false),
+                ),
+              ],
               const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
@@ -282,7 +362,17 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
                   key: const Key('confirm_slot_button'),
                   onPressed: _selectedSlot == null
                       ? null
-                      : () => widget.onSlotConfirmed(_selectedSlot!),
+                      : () {
+                          final slot = _selectedSlot!;
+                          if (widget.onSlotAndVenueConfirmed != null &&
+                              _selectedVenue != null) {
+                            widget.onSlotAndVenueConfirmed!(
+                              slot,
+                              _selectedVenue!,
+                            );
+                          }
+                          widget.onSlotConfirmed(slot);
+                        },
                   child: Text(
                     _selectedSlot == null
                         ? 'Select a Time Slot'
@@ -293,6 +383,91 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildNoSlotsCard(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final nextDate = _findNextAvailableDateAfter(_selectedDate);
+    final bool hasExtras = widget.baseServiceDurationMinutes != null &&
+        widget.totalServiceDurationMinutes > widget.baseServiceDurationMinutes!;
+    final List<AppointmentSlot> baseOnlySlots = hasExtras
+        ? _slotsForDate(
+            _selectedDate,
+            overrideDuration: widget.baseServiceDurationMinutes,
+          )
+        : const <AppointmentSlot>[];
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: BrandConfig.surfaceCard,
+        borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+        border: Border.all(color: BrandConfig.borderWarm),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            'No ${BrandConfig.formatDuration(widget.totalServiceDurationMinutes)} openings left on ${_shortWeekday(_selectedDate.weekday)}, ${_selectedDate.day} ${_shortMonth(_selectedDate.month)}.',
+            textAlign: TextAlign.center,
+            style: textTheme.bodyMedium?.copyWith(
+              color: BrandConfig.espresso,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (nextDate != null) ...<Widget>[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const Key('slot_jump_next_available_date'),
+              onPressed: () {
+                setState(() {
+                  _selectedDate = nextDate;
+                  _selectedSlot = null;
+                });
+              },
+              icon: const Icon(Icons.event_available_outlined, size: 18),
+              label: Text(
+                'Next available: ${_shortWeekday(nextDate.weekday)}, ${nextDate.day} ${_shortMonth(nextDate.month)}',
+              ),
+            ),
+          ],
+          if (baseOnlySlots.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: BrandConfig.blushSoft,
+                borderRadius: BorderRadius.circular(BrandConfig.inputRadius),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text(
+                    'Need it sooner? Removing your optional extras opens up ${baseOnlySlots.length} shorter ${baseOnlySlots.length == 1 ? 'slot' : 'slots'} on this day.',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: BrandConfig.espresso,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (widget.onAdjustExtras != null) ...<Widget>[
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        key: const Key('slot_adjust_extras_button'),
+                        onPressed: widget.onAdjustExtras,
+                        child: const Text('Adjust optional extras'),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

@@ -201,7 +201,7 @@ void main() {
         ),
       );
 
-      expect(find.textContaining('Gallery uploads are disabled'), findsOneWidget);
+      expect(find.text('Take a photo of the finished nails'), findsOneWidget);
 
       final captureBtn = find.byKey(const Key('capture_live_photo_button'));
       await tester.ensureVisible(captureBtn);
@@ -227,7 +227,7 @@ void main() {
 
       expect(completedOutcome?.completed, isTrue);
       expect(completedOutcome?.bookingStatus, equals('completed'));
-      expect(find.text('Booking Completed & Payout Unlocked'), findsOneWidget);
+      expect(find.text('Booking Completed'), findsOneWidget);
     });
   });
 }
