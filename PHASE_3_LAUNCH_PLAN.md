@@ -1,0 +1,80 @@
+# PHASE_3_LAUNCH_PLAN.md: Firebase Backend, Admin Console & Soft Launch Roadmap
+
+> **Active Working Document (Single Source of Truth for Next Chat):**
+> All Phase 1 foundation items (`Item 1` to `Item 18`) and Phase 2 UI Polish (`Page 1` to `Page 15`) are **completed and merged into `dev`**.
+> Current working branch: **`feat/firebase-backend`** (latest commit `37033ac`, `0` analyzer issues, `143/143` Flutter tests passing).
+
+---
+
+## 1. Quick Context Handoff (Read First in New Chat)
+- **Founders:** **Aqeelah** (Brand, Quality, CPT Ops) and **Rio** (Engineering, Architecture, JHB Ops).
+- **Placeholder Brand Name:** `"ABE"` (`Aqeelah's Beauty Empire`) is a placeholder until the final app name is chosen. Keep all brand strings centralised in `abe_app/lib/core/config/brand_config.dart` so renaming later is a clean single-config swap.
+- **Firebase Project (Spark Free Plan, R0/month):**
+  - Account: `riolyng@gmail.com`
+  - Project ID: **`abe-beauty-sa-6cc5a`** (Project Number: `168662738371`)
+  - Web App ID: `1:168662738371:web:fa630c2f563d991b948976`
+  - Android App ID: `1:168662738371:android:df4793894d49f01d948976` (package `co.za.abe.abe_app`)
+  - CLI rule: Always use `npx -y firebase-tools@latest` (never naked `firebase`).
+- **Locked-In Rules (`AGENTS.md`):**
+  - UK / South African English only, **zero em-dashes**, zero AI cliches, zero `"Visual Contract"` in user-facing UI strings.
+  - **Ponytail Mode (`full`):** Smallest complete change, reuse existing code, zero unneeded abstractions/dependencies.
+  - **Firestore Rules:** Always delegate any edits to `firestore.rules` to the `firestore-rules-author` subagent.
+  - **Phase 1 Cancellation Policy:** 100% credited to Client Wallet (0% client fee; quiet background serial-cancellation monitor). Nail artists get 3 free cancellations per 90 days before review.
+  - **Temporary Dev Switch:** Top-right `Switch` icon (`Key('dev_switch_view_button')`) is for testing only and **must be removed before production release**.
+
+---
+
+## 2. Phase 3 Checklist (Ordered by Execution)
+
+### Milestone A: Core Firebase Backend (Free Spark Plan, R0)
+- [x] **A1. Firebase Auth & SDK Setup:** Enabled Email/Password Auth on `abe-beauty-sa-6cc5a`, generated `abe_app/lib/firebase_options.dart` and `abe_app/android/app/google-services.json`, wired `FirebaseBackendService` into `main.dart` and `WelcomeAuthScreen`.
+- [ ] **A2. Provision Cloud Firestore & Deploy Security Rules:**
+  - Rio enables **Firestore Database** in Firebase Console (`Standard edition`, region **`africa-south1` (Johannesburg)**, **Production mode**).
+  - Deploy existing `firestore.rules` and `firestore.indexes.json` via `npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes --project abe-beauty-sa-6cc5a`.
+- [ ] **A3. Live Firestore Read/Write Hydration:**
+  - Load published nail looks (`visual_contracts`), commercial studios/partner salons (`venues`), and user bookings (`bookings`) from Firestore on login/startup, with a toggleable fallback to demo seed data until real artists are onboarded.
+- [ ] **A4. POPIA Legal Placeholders & Real Account Deletion:**
+  - Add placeholder **POPIA Privacy Policy** and **Terms of Service** screens/pages (marked clearly as draft placeholders pending Rio's lawyer review) linked from Auth and Profile.
+  - Wire the **Delete Account** button in `AccountProfileScreen` -> Personal Details to actually delete the user's `users/{uid}` doc and Firebase Auth account (with re-auth prompt if required by Firebase).
+
+### Milestone B: Live Device Features & Founder Preview (Free Spark Plan, R0)
+- [ ] **B1. Live GPS Distance Sorting (`geolocator`):**
+  - Request device location permission on the Client Discovery feed to calculate real `~X km` venue distances and auto-detect CPT vs JHB, with a clean fallback to the user's Preferred City if GPS is denied.
+- [ ] **B2. Push Notifications (Firebase Cloud Messaging):**
+  - Wire FCM tokens on `users/{uid}` for booking confirmations, cancellation alerts, and 24-hour / 2-hour appointment reminders. *(WhatsApp and transactional Email APIs deferred to post-launch).*
+- [ ] **B3. Crash Reporting (Firebase Crashlytics):**
+  - Add `firebase_crashlytics` so Android/iOS tester crashes report stack traces automatically.
+- [ ] **B4. Shareable Web Preview Deploy (for Aqeelah & Rio):**
+  - Build Flutter web (`flutter build web`) and deploy to **Firebase Hosting** (`abe-beauty-sa-6cc5a.web.app`) or **Cloudflare Pages** so Aqeelah can test real accounts and bookings on her phone.
+
+### Milestone C: Founder Admin Console Overhaul & Real Artist/Studio Management
+- [ ] **C1. Rebuild Admin Screens (Backed by Live Firestore):**
+  - Redesign the cluttered Admin UI into a clean **Founder Admin Console** connected directly to `abe-beauty-sa-6cc5a` Firestore (no separate backend server needed):
+    - **Artists:** Add, approve, edit, suspend, tier fast-track override, and approve/deny location move requests.
+    - **Studios & Partner Salons:** Add, verify, and edit commercial venues (name, city, suburb, address, GPS `lat`/`lng`, operating hours, chair count & ABE chair allocation).
+    - **Promo Vouchers & Disputes:** Create/revoke single-use-per-account promo codes (no stacking) and resolve 3-photo disputes.
+    - **Demo Mode Switch:** Global flag to hide demo seed data once Aqeelah's first real CPT and JHB artists and studios are live.
+
+### Milestone D: Cloud Storage, Automation & Live Payments (Blaze Plan + Merchant Keys)
+- [ ] **D1. Firebase Storage (Real Nail Photography):**
+  - Upgrade to Firebase Blaze (pay-as-you-go with free tier) and upload portfolio looks, live completion camera photos, and dispute photos to Cloud Storage instead of placeholder URLs.
+- [ ] **D2. Cloud Functions (`functions/`):**
+  - Deploy server-side payment webhooks, closed-loop wallet ledger writes, automated cancellation credits, and scheduled reminder push notifications.
+- [ ] **D3. South African Payment Gateway & Artist Payouts:**
+  - Plug in live **Paystack** or **Peach Payments** API keys once merchant approval is ready.
+  - Handle Nail Artist SA bank details / KYC and weekly ZAR payout splits directly via the payment gateway API (subaccounts / transfer recipients).
+
+### Milestone E: Final Branding, SSO & App Store Launch
+- [ ] **E1. Final App Name, Domain & Branded Auth Emails:**
+  - Replace `"ABE"` placeholder in `BrandConfig`, app icons, custom domain, and Firebase Auth email templates once the final brand name is decided.
+- [ ] **E2. Google & Apple SSO:**
+  - Enable **Google Sign-In** and **Sign in with Apple** once the Apple Developer account is active (satisfies App Store requirement to offer Apple SSO alongside Google SSO).
+- [ ] **E3. Pre-Launch Cleanup & Device QA:**
+  - Remove temporary top-right **`Switch`** button (`Key('dev_switch_view_button')`).
+  - Replace POPIA legal placeholders with lawyer-approved Privacy Policy and Terms of Service.
+  - End-to-end physical device QA on Android and iOS (live camera completion lock, GPS, push notifications, real R1 test booking) -> Google Play & Apple App Store submission.
+
+---
+
+## 3. Recommended Opening Prompt for Your New Chat
+> Read `AGENTS.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `feat/firebase-backend` (project `abe-beauty-sa-6cc5a`). Let's pick up at **Milestone A2** in `PHASE_3_LAUNCH_PLAN.md`.

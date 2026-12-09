@@ -5,9 +5,12 @@
 ---
 
 ## 1. Current Overall Build Status
-- **Active Phase:** Firebase Backend Integration (`abe-beauty-sa-6cc5a`) -> **Phase 1 UI Polish merged into `dev`. See [PHASE_2_UI_POLISH_PLAN.md](PHASE_2_UI_POLISH_PLAN.md) for locked-in venue/calendar logic and UI audit notes.**
-- **Active Branch:** `feat/firebase-backend` (branched from `dev`)
-- **Completed Phase 1 Foundation (Rio's Track):** `Item 1` through `Item 18` (`18 / 18` completed on `dev`)
+- **Active Phase:** Phase 3 Launch & Firebase Backend (`abe-beauty-sa-6cc5a`) -> **See [PHASE_3_LAUNCH_PLAN.md](PHASE_3_LAUNCH_PLAN.md) for the active checklist, Firebase details, and new-chat handoff.**
+- **Active Branch:** `feat/firebase-backend` (branched from `dev` after merging `ui/page-by-page-polish` at `d19351b`)
+- **Completed Foundation & UI Polish:**
+  - Phase 1 Foundation (`Item 1` through `Item 18`, `18 / 18` completed on `dev`)
+  - Phase 2 Page-by-Page UI Polish (`Page 1` through `Page 15`, merged into `dev`, archived in [PHASE_2_UI_POLISH_PLAN.md](PHASE_2_UI_POLISH_PLAN.md))
+  - Phase 3 Milestone A1 (Firebase Auth + SDK config + `FirebaseBackendService` wired on `feat/firebase-backend` at `37033ac`, `0` analyzer issues, `143/143` tests passing)
 
 ---
 

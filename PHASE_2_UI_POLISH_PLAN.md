@@ -1,6 +1,7 @@
-# PHASE_2_UI_POLISH_PLAN.md: Active Next Steps & Page-by-Page UI Audit
+# PHASE_2_UI_POLISH_PLAN.md: Completed Page-by-Page UI Audit (Archive)
 
-> **Active Working Document:** All Phase 1 foundation items (`Item 1` through `Item 18`) are complete on `dev`. This file is the single source of truth for the current **UI Polish & Business Logic Alignment** phase on branch `ui/page-by-page-polish`.
+> **Status: COMPLETED & MERGED INTO `dev` (`d19351b`).** All 15 pages below are complete.
+> **For all active next steps (Firebase Backend, Firestore, POPIA, GPS, Push, Crashlytics, Admin Console Overhaul, and Launch), see [PHASE_3_LAUNCH_PLAN.md](PHASE_3_LAUNCH_PLAN.md).**
 
 ---
 
