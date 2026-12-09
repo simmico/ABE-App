@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/config/brand_config.dart';
+import 'core/services/firebase_backend_service.dart';
 import 'core/theme/abe_theme.dart';
 import 'core/uac/uac_permission_matrix.dart';
 import 'features/admin/domain/services/admin_command_service.dart';
@@ -38,7 +39,9 @@ import 'features/wallet/domain/services/wallet_and_ledger_service.dart';
 import 'features/wallet/presentation/screens/client_wallet_screen.dart';
 import 'features/wallet/presentation/screens/tech_earnings_screen.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await FirebaseBackendService.instance.initialise();
   runApp(const AbeApp());
 }
 
@@ -173,6 +176,31 @@ class _AbeAppState extends State<AbeApp> {
     _salonPortalService = SalonPartnerPortalService();
     _salonWorkspace = SalonWorkspaceState();
     _techSchedule = _buildDefaultTechSchedule();
+    _hydrateSignedInUser();
+  }
+
+  Future<void> _hydrateSignedInUser() async {
+    final user = FirebaseBackendService.instance.currentUser;
+    if (user == null) return;
+    final profile =
+        await FirebaseBackendService.instance.loadUserProfile(user.uid);
+    if (!mounted || profile == null) return;
+    setState(() {
+      final name = (profile['fullName'] as String?)?.trim();
+      final email = (profile['email'] as String?)?.trim();
+      final city = (profile['city'] as String?)?.trim();
+      final roleCode = (profile['roleCode'] as String?)?.trim();
+      if (name != null && name.isNotEmpty) _userFullName = name;
+      if (email != null && email.isNotEmpty) _userEmail = email;
+      if (city == 'CPT' || city == 'JHB') _activeCityFilter = city!;
+      if (roleCode == 'tech') {
+        _activeRole = AbeAppRole.tech;
+      } else if (roleCode == 'salonPartner' && !_isPreviewMode) {
+        _activeRole = AbeAppRole.salonPartner;
+      } else if (roleCode == 'client') {
+        _activeRole = AbeAppRole.client;
+      }
+    });
   }
 
   TechAvailabilitySchedule _buildDefaultTechSchedule() {
@@ -695,12 +723,27 @@ class _AbeAppState extends State<AbeApp> {
       previewMode: _isPreviewMode,
       onCityChanged: (city) => setState(() => _activeCityFilter = city),
       onRoleSelected: _switchRole,
-      onOpenAuth: () => _openOverlay(_AbeOverlayRoute.welcomeAuth),
+      onOpenAuth: () {
+        FirebaseBackendService.instance.signOut();
+        _openOverlay(_AbeOverlayRoute.welcomeAuth);
+      },
       appBarActions: appBarActions,
-      onUpdateProfile: (fullName, email) => setState(() {
-        _userFullName = fullName;
-        _userEmail = email;
-      }),
+      onUpdateProfile: (fullName, email) {
+        setState(() {
+          _userFullName = fullName;
+          _userEmail = email;
+        });
+        final uid = FirebaseBackendService.instance.currentUser?.uid;
+        if (uid != null) {
+          FirebaseBackendService.instance.saveUserProfile(
+            uid: uid,
+            fullName: fullName,
+            email: email,
+            roleCode: _activeRole.name,
+            city: _activeCityFilter,
+          );
+        }
+      },
     );
   }
 
@@ -723,6 +766,9 @@ class _AbeAppState extends State<AbeApp> {
               _overlayRoute =
                   isNewRegistration ? _AbeOverlayRoute.onboarding : null;
             });
+            if (!isNewRegistration) {
+              _hydrateSignedInUser();
+            }
           },
           onBrowseFeedDirectly: _closeOverlay,
         );
@@ -737,6 +783,16 @@ class _AbeAppState extends State<AbeApp> {
             String? commercialVenueName,
             List<String> selectedPartnerVenues = const <String>[],
           }) {
+            final uid = FirebaseBackendService.instance.currentUser?.uid;
+            if (uid != null) {
+              FirebaseBackendService.instance.saveUserProfile(
+                uid: uid,
+                fullName: _userFullName,
+                email: _userEmail,
+                roleCode: selectedRole.name,
+                city: selectedCity,
+              );
+            }
             setState(() {
               _activeCityFilter = selectedCity;
               _overlayRoute = null;
@@ -838,6 +894,7 @@ class _AbeAppState extends State<AbeApp> {
                   ? 'Check in at reception; free parking behind the building.'
                   : null,
             );
+            FirebaseBackendService.instance.saveBookingSummary(newSummary);
             setState(() {
               _bookingCounter++;
               _bookings = <ActiveBookingSummary>[newSummary, ..._bookings];
@@ -854,6 +911,7 @@ class _AbeAppState extends State<AbeApp> {
           initialCity: _activeCityFilter == 'JHB' ? 'JHB' : 'CPT',
           onBack: _closeOverlay,
           onContractPublished: (createdContract) {
+            FirebaseBackendService.instance.savePublishedLook(createdContract);
             setState(() {
               _catalogVersion++;
               _selectedContract = createdContract;

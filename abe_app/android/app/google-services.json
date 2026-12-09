@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "168662738371",
+    "project_id": "abe-beauty-sa-6cc5a",
+    "storage_bucket": "abe-beauty-sa-6cc5a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:168662738371:android:df4793894d49f01d948976",
+        "android_client_info": {
+          "package_name": "co.za.abe.abe_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA6P_B5ZMgVs7b4TkbSuQ0ST0VoqTVgnKQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

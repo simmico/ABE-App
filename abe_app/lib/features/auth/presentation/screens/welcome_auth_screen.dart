@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
+import '../../../../core/services/firebase_backend_service.dart';
 import '../../../../core/uac/uac_permission_matrix.dart';
 import '../../../../core/utils/input_sanitiser.dart';
 
@@ -36,6 +37,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
 
   bool _isRegisterMode = true;
   bool _obscurePassword = true;
+  bool _isSubmitting = false;
   AbeUacGroupId _selectedRole = AbeUacGroupId.client;
   String? _statusMessage;
 
@@ -47,7 +49,8 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
     super.dispose();
   }
 
-  void _submitForm() {
+  Future<void> _submitForm() async {
+    if (_isSubmitting) return;
     final formState = _formKey.currentState;
     if (formState == null || !formState.validate()) {
       return;
@@ -58,14 +61,45 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
         : 'ABE Member';
     final cleanEmail =
         InputSanitiser.sanitiseText(_emailController.text, maxLength: 140);
+    final password = _passwordController.text;
 
     setState(() {
+      _isSubmitting = true;
+      _statusMessage = null;
+    });
+
+    final result = _isRegisterMode
+        ? await FirebaseBackendService.instance.registerWithEmail(
+            fullName: cleanName.isEmpty ? 'ABE Member' : cleanName,
+            email: cleanEmail,
+            password: password,
+            roleCode: _selectedRole.code,
+          )
+        : await FirebaseBackendService.instance.signInWithEmail(
+            email: cleanEmail,
+            password: password,
+          );
+
+    if (!mounted) return;
+    if (!result.success) {
+      setState(() {
+        _isSubmitting = false;
+        _statusMessage =
+            result.errorMessage ?? 'Authentication failed. Please try again.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = false;
       _statusMessage = null;
     });
 
     widget.onAuthenticated(
-      fullName: cleanName.isEmpty ? 'ABE Member' : cleanName,
-      email: cleanEmail,
+      fullName: result.displayName?.isNotEmpty == true
+          ? result.displayName!
+          : (cleanName.isEmpty ? 'ABE Member' : cleanName),
+      email: result.email ?? cleanEmail,
       isNewRegistration: _isRegisterMode,
       selectedRole: _selectedRole,
     );
@@ -141,10 +175,14 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
     resetController.dispose();
 
     if (sentEmail != null && mounted) {
+      final err =
+          await FirebaseBackendService.instance.sendPasswordResetEmail(sentEmail);
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'If an account exists for $sentEmail, we have sent a password reset link.',
+            err ??
+                'If an account exists for $sentEmail, we have sent a password reset link.',
           ),
         ),
       );
