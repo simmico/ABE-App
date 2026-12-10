@@ -82,7 +82,7 @@ class _TechEarningsScreenState extends State<TechEarningsScreen> {
                         const SizedBox(height: 8),
                         _detailRow(
                           textTheme,
-                          'ABE Platform Fee (15%)',
+                          'Glossit Platform Fee (15%)',
                           '-R${platformFeeZar.toStringAsFixed(2)}',
                         ),
                         const Divider(height: 20, color: BrandConfig.borderWarm),

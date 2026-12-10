@@ -28,7 +28,7 @@
    - Password reset via Firebase Auth `sendPasswordResetEmail` (R0 cost).
    - 4-digit Booking PINs stay server-generated per `bookingId` (no SMS/email OTP costs).
 5. **Testing & Launch Sequence:**
-   - Finish Page-by-Page GUI Audit -> Run Flutter locally & deploy Cloudflare Pages preview for Aqeelah -> Independent salon & tech outreach (defer corporate chains like Sorbet to late Phase 1 / Phase 2) -> Wire Firebase + Paystack + Android Emulator camera/biometrics QA.
+   - Finish Page-by-Page GUI Audit -> Run Flutter locally & deploy Firebase Hosting preview for Aqeelah -> Independent salon & tech outreach (defer corporate chains like Sorbet to late Phase 1 / Phase 2) -> Wire Firebase + Paystack + Android Emulator camera/biometrics QA.
 
 ---
 

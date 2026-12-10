@@ -1,0 +1,566 @@
+﻿<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Glossit: Soft Blush Logo &amp; App Icon Refinement</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #FAF6F5;
+      --surface: #FFFFFF;
+      --blush: #F5E6E8;
+      --rose: #C87D87;
+      --deep-rose: #A65E68;
+      --champagne: #B89278;
+      --espresso: #2B2123;
+      --muted: #6E5A5D;
+      --border: #EADCD9;
+      --shadow: 0 12px 32px rgba(43, 33, 35, 0.05);
+      --shadow-sm: 0 4px 14px rgba(43, 33, 35, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--espresso);
+      line-height: 1.55;
+      padding: 40px 24px 80px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container { max-width: 1200px; margin: 0 auto; }
+
+    .header {
+      display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: flex-end; gap: 24px; padding-bottom: 28px;
+      border-bottom: 1px solid var(--border); margin-bottom: 32px;
+    }
+    .eyebrow {
+      font-size: 11px; font-weight: 700; letter-spacing: 0.14em;
+      text-transform: uppercase; color: var(--champagne); margin-bottom: 8px;
+    }
+    h1 {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: clamp(34px, 4.5vw, 50px); font-weight: 600;
+      letter-spacing: -0.02em; line-height: 1.05;
+    }
+    .subtitle { font-size: 14px; color: var(--muted); margin-top: 8px; max-width: 680px; }
+
+    /* Controls Bar */
+    .controls-bar {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; padding: 18px 22px; box-shadow: var(--shadow-sm);
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 18px; margin-bottom: 40px;
+    }
+    .control-group { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+    .control-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.1em; color: var(--muted); margin-right: 4px;
+    }
+    .pill-btn {
+      border: 1px solid var(--border); background: var(--bg); color: var(--espresso);
+      font-family: inherit; font-size: 13px; font-weight: 600;
+      padding: 8px 15px; border-radius: 999px; cursor: pointer; transition: all 0.18s ease;
+    }
+    .pill-btn:hover { border-color: var(--rose); background: var(--blush); }
+    .pill-btn.active { background: var(--espresso); color: var(--bg); border-color: var(--espresso); }
+    .custom-name-input {
+      border: 1px solid var(--border); background: var(--bg); color: var(--espresso);
+      font-family: inherit; font-size: 13px; padding: 8px 14px;
+      border-radius: 999px; width: 155px; outline: none;
+    }
+    .custom-name-input:focus { border-color: var(--rose); background: var(--surface); }
+
+    .section-title {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 30px; font-weight: 600; letter-spacing: -0.015em; margin-bottom: 6px;
+    }
+    .section-desc { font-size: 14px; color: var(--muted); margin-bottom: 22px; }
+
+    /* Locked Primary Wordmark Hero */
+    .locked-hero {
+      background: #F5E6E8;
+      border: 1px solid #EADCD9;
+      border-radius: 24px;
+      padding: 46px 28px 38px;
+      text-align: center;
+      box-shadow: var(--shadow);
+      margin-bottom: 48px;
+      position: relative;
+    }
+    .locked-pill {
+      position: absolute; top: 18px; left: 20px;
+      font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+      padding: 5px 12px; border-radius: 999px;
+      background: #FFFFFF; color: var(--deep-rose); border: 1px solid var(--border);
+    }
+    .cursive-word {
+      font-family: 'Alex Brush', cursive;
+      font-size: 96px; font-weight: 400; line-height: 0.92; color: #2B2123;
+    }
+    .wm-sub {
+      margin-top: 10px; font-size: 10.5px; font-weight: 700;
+      letter-spacing: 0.28em; text-transform: uppercase; color: #B89278;
+    }
+
+    /* 4 Fresh App Icon Contenders */
+    .icon-showcase-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+      gap: 22px; margin-bottom: 52px;
+    }
+    .icon-spec-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 22px; padding: 24px 20px; box-shadow: var(--shadow);
+      display: flex; flex-direction: column; align-items: center; text-align: center;
+    }
+    .dir-tag {
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+      color: var(--deep-rose); background: var(--blush); padding: 4px 11px; border-radius: 999px;
+    }
+    .squircle-row { display: flex; align-items: flex-end; justify-content: center; gap: 18px; margin: 18px 0 18px; }
+    .app-icon-tile { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+    .squircle {
+      width: 104px; height: 104px; border-radius: 22.5%;
+      box-shadow: 0 12px 26px rgba(43,33,35,0.13);
+      border: 1px solid rgba(43, 33, 35, 0.06);
+      overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .squircle.android-circle { width: 76px; height: 76px; border-radius: 50%; }
+    .icon-caption { font-size: 11px; font-weight: 600; color: var(--muted); }
+    .icon-spec-card h3 {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 21px; font-weight: 600; margin-bottom: 5px;
+    }
+    .icon-spec-card p { font-size: 12.5px; color: var(--muted); }
+
+    /* Phone Home Screens (4-up) */
+    .phones-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 22px;
+    }
+    .phone-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+    .phone-frame {
+      width: 274px; height: 540px; border-radius: 44px; padding: 11px;
+      background: #231C1D; box-shadow: 0 22px 44px rgba(43,33,35,0.18), 0 0 0 2px #403436;
+    }
+    .phone-screen {
+      width: 100%; height: 100%; border-radius: 34px; padding: 13px 15px 15px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      overflow: hidden; transition: background 0.25s ease;
+    }
+    .phone-screen.wallpaper-light {
+      background: linear-gradient(160deg, #F8ECEA 0%, #EFE2DF 48%, #E5D4D1 100%);
+      color: var(--espresso);
+    }
+    .phone-screen.wallpaper-dark {
+      background: linear-gradient(160deg, #2D2325 0%, #1E1718 55%, #151011 100%);
+      color: #FAF6F5;
+    }
+    .phone-status {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 10.5px; font-weight: 700; padding: 0 5px 8px;
+    }
+    .dynamic-island { width: 70px; height: 20px; background: #141011; border-radius: 999px; margin: 0 auto; }
+    .phone-widget {
+      background: rgba(255,255,255,0.62); backdrop-filter: blur(12px);
+      border-radius: 18px; padding: 12px 14px; margin: 6px 0 15px;
+      border: 1px solid rgba(255,255,255,0.45);
+    }
+    .wallpaper-dark .phone-widget { background: rgba(255,255,255,0.08); border-color: rgba(255,255,255,0.1); }
+    .widget-city { font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.65; }
+    .widget-time { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 24px; font-weight: 600; line-height: 1.1; margin-top: 2px; }
+    .widget-sub { font-size: 10.5px; opacity: 0.7; margin-top: 2px; }
+    .app-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 10px; margin-bottom: auto; }
+    .hs-app { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .hs-icon {
+      width: 48px; height: 48px; border-radius: 22.5%;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.12); font-size: 16px; font-weight: 600;
+      overflow: hidden; transition: border-radius 0.2s ease;
+    }
+    .android-mode .hs-icon { border-radius: 50%; }
+    .hs-label { font-size: 9.5px; font-weight: 500; text-align: center; max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hs-app.featured .hs-label { font-weight: 700; }
+    .hs-icon.dummy-1 { background: #FFFFFF; color: #2B2123; }
+    .hs-icon.dummy-2 { background: #F4ECE8; color: #8A6B5C; }
+    .hs-icon.dummy-3 { background: #3D3133; color: #FAF6F5; }
+    .hs-icon.dummy-4 { background: #E9DCE0; color: #7C525A; }
+    .hs-icon.dummy-5 { background: #DCE6E0; color: #3D6250; }
+    .hs-icon.dummy-6 { background: #EFE6D8; color: #7D6242; }
+    .hs-icon.dummy-7 { background: #2B2123; color: #E8D5C8; }
+    .phone-dock {
+      background: rgba(255,255,255,0.45); backdrop-filter: blur(14px);
+      border-radius: 22px; padding: 9px 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+      border: 1px solid rgba(255,255,255,0.35);
+    }
+    .wallpaper-dark .phone-dock { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.08); }
+    .phone-dock .hs-icon { width: 44px; height: 44px; }
+  </style>
+</head>
+<body>
+  <!-- 4 Fresh Ring-Free, Modern Luxury App Icons built around Soft Blush (#F5E6E8) -->
+  <svg width="0" height="0" style="position:absolute;">
+    <defs>
+      <!-- Soft Blush Matte Satin -->
+      <linearGradient id="softBlushMatte" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#F8ECEE"/>
+        <stop offset="100%" stop-color="#EED7DB"/>
+      </linearGradient>
+      <!-- Champagne Rose-Gold Foil for Embossed G -->
+      <linearGradient id="champagneFoil" x1="15%" y1="10%" x2="85%" y2="95%">
+        <stop offset="0%" stop-color="#D7B49B"/>
+        <stop offset="45%" stop-color="#B89278"/>
+        <stop offset="100%" stop-color="#8B654E"/>
+      </linearGradient>
+      <!-- Warm Champagne Silk Background -->
+      <linearGradient id="champagneSilk" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#D4B5A0"/>
+        <stop offset="55%" stop-color="#C19C84"/>
+        <stop offset="100%" stop-color="#AD866D"/>
+      </linearGradient>
+      <!-- Subtle soft shadow for foil lettering -->
+      <filter id="softLetterShadow" x="-15%" y="-15%" width="130%" height="130%">
+        <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#2B2123" flood-opacity="0.12"/>
+      </filter>
+
+      <!-- ICON 1: Pure Soft Blush + Full Brush Cursive Wordmark (Glossier / Rhode Style) -->
+      <symbol id="icon-blush-wordmark" viewBox="0 0 220 220">
+        <rect width="220" height="220" fill="url(#softBlushMatte)"/>
+        <text x="110" y="132" text-anchor="middle" font-family="'Alex Brush', cursive" font-size="82" fill="#2B2123" class="js-brand-word">Glossit</text>
+      </symbol>
+
+      <!-- ICON 2: Pure Soft Blush + Oversized Espresso G (Zero rings, zero sparkles) -->
+      <symbol id="icon-blush-pure-g" viewBox="0 0 220 220">
+        <rect width="220" height="220" fill="url(#softBlushMatte)"/>
+        <text x="108" y="168" text-anchor="middle" font-family="'Alex Brush', cursive" font-size="184" fill="#2B2123" class="js-brand-initial">G</text>
+      </symbol>
+
+      <!-- ICON 3: Soft Blush + Deep Rose G (Matched to Brand Rose, Ultra-Clean) -->
+      <symbol id="icon-blush-rose-g" viewBox="0 0 220 220">
+        <rect width="220" height="220" fill="url(#softBlushMatte)"/>
+        <text x="108" y="168" text-anchor="middle" font-family="'Alex Brush', cursive" font-size="184" fill="#A65E68" class="js-brand-initial">G</text>
+      </symbol>
+
+      <!-- ICON 4: Soft Blush + Warm Champagne Foil G (Quiet-Luxury Perfume Box) -->
+      <symbol id="icon-blush-foil-g" viewBox="0 0 220 220">
+        <rect width="220" height="220" fill="url(#softBlushMatte)"/>
+        <text x="108" y="168" text-anchor="middle" font-family="'Alex Brush', cursive" font-size="184" fill="url(#champagneFoil)" filter="url(#softLetterShadow)" class="js-brand-initial">G</text>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div class="container">
+    <header class="header">
+      <div>
+        <div class="eyebrow">Refined Around Your Favourite Soft Blush Surface (#F5E6E8)</div>
+        <h1>Soft Blush App Icon Exploration</h1>
+        <p class="subtitle">
+          Stripped away the outer rings and sparkles so the icons feel genuinely like Glossier, Rhode, and Byredo: pure Soft Blush satin tiles paired with your Brush Cursive signature.
+        </p>
+      </div>
+    </header>
+
+    <!-- Controls Bar -->
+    <div class="controls-bar">
+      <div class="control-group">
+        <span class="control-label">Test Brand Name:</span>
+        <button class="pill-btn active" data-name="Glossit">Glossit</button>
+        <button class="pill-btn" data-name="Lustre">Lustre</button>
+        <button class="pill-btn" data-name="Satin">Satin</button>
+        <input type="text" id="customName" class="custom-name-input" placeholder="Type any name..." maxlength="14" />
+      </div>
+      <div class="control-group">
+        <span class="control-label">Phone Preview:</span>
+        <button class="pill-btn active" id="btnLightWp">Light Wallpaper</button>
+        <button class="pill-btn" id="btnDarkWp">Dark Wallpaper</button>
+        <button class="pill-btn active" id="btnIos">iOS Squircle</button>
+        <button class="pill-btn" id="btnAndroid">Android Circle</button>
+      </div>
+    </div>
+
+    <!-- LOCKED PRIMARY WORDMARK -->
+    <div class="locked-hero">
+      <span class="locked-pill">Locked Direction &middot; Soft Blush Surface</span>
+      <div class="cursive-word js-brand-word">Glossit</div>
+      <div class="wm-sub">CAPE TOWN &middot; JOHANNESBURG</div>
+    </div>
+
+    <!-- SECTION 1: 4 FRESH SOFT BLUSH APP ICONS -->
+    <h2 class="section-title">1. Four Ring-Free Soft Blush App Icons</h2>
+    <p class="section-desc">Zero inner circles, zero generic sparkles. Compare full wordmark vs bold oversized G in Deep Espresso, Deep Rose, and Champagne Foil.</p>
+
+    <div class="icon-showcase-grid">
+      <div class="icon-spec-card">
+        <span class="dir-tag">Icon 01 &middot; Wordmark Tile</span>
+        <div class="squircle-row">
+          <div class="app-icon-tile">
+            <div class="squircle"><svg width="104" height="104"><use href="#icon-blush-wordmark"/></svg></div>
+            <span class="icon-caption">iOS Squircle</span>
+          </div>
+          <div class="app-icon-tile">
+            <div class="squircle android-circle"><svg width="76" height="76"><use href="#icon-blush-wordmark"/></svg></div>
+            <span class="icon-caption">Android</span>
+          </div>
+        </div>
+        <h3>Full &ldquo;Glossit&rdquo; on Soft Blush</h3>
+        <p>The exact Soft Blush card you loved, scaled cleanly into an app tile (like Glossier and Rhode).</p>
+      </div>
+
+      <div class="icon-spec-card">
+        <span class="dir-tag">Icon 02 &middot; Pure Espresso G</span>
+        <div class="squircle-row">
+          <div class="app-icon-tile">
+            <div class="squircle"><svg width="104" height="104"><use href="#icon-blush-pure-g"/></svg></div>
+            <span class="icon-caption">iOS Squircle</span>
+          </div>
+          <div class="app-icon-tile">
+            <div class="squircle android-circle"><svg width="76" height="76"><use href="#icon-blush-pure-g"/></svg></div>
+            <span class="icon-caption">Android</span>
+          </div>
+        </div>
+        <h3>Oversized Espresso &ldquo;G&rdquo;</h3>
+        <p>Bold, confident, zero clutter. Huge Deep Espresso Brush Cursive G sitting straight on Soft Blush.</p>
+      </div>
+
+      <div class="icon-spec-card">
+        <span class="dir-tag">Icon 03 &middot; Tone-on-Tone Rose</span>
+        <div class="squircle-row">
+          <div class="app-icon-tile">
+            <div class="squircle"><svg width="104" height="104"><use href="#icon-blush-rose-g"/></svg></div>
+            <span class="icon-caption">iOS Squircle</span>
+          </div>
+          <div class="app-icon-tile">
+            <div class="squircle android-circle"><svg width="76" height="76"><use href="#icon-blush-rose-g"/></svg></div>
+            <span class="icon-caption">Android</span>
+          </div>
+        </div>
+        <h3>Deep Rose on Soft Blush</h3>
+        <p>Monochrome luxury rose pairing (#A65E68 on #F5E6E8). Softer than Espresso, unmistakably beauty.</p>
+      </div>
+
+      <div class="icon-spec-card">
+        <span class="dir-tag">Icon 04 &middot; Champagne Foil</span>
+        <div class="squircle-row">
+          <div class="app-icon-tile">
+            <div class="squircle"><svg width="104" height="104"><use href="#icon-blush-foil-g"/></svg></div>
+            <span class="icon-caption">iOS Squircle</span>
+          </div>
+          <div class="app-icon-tile">
+            <div class="squircle android-circle"><svg width="76" height="76"><use href="#icon-blush-foil-g"/></svg></div>
+            <span class="icon-caption">Android</span>
+          </div>
+        </div>
+        <h3>Champagne Foil &ldquo;G&rdquo;</h3>
+        <p>Warm metallic Champagne script with whisper-soft depth on matte Soft Blush, like a perfume box.</p>
+      </div>
+    </div>
+
+    <!-- SECTION 2: LIVE PHONE HOME SCREENS -->
+    <h2 class="section-title">2. Live Phone Home Screen Comparison</h2>
+    <p class="section-desc">Compare all four Soft Blush icons side by side on Light and Dark wallpapers.</p>
+
+    <div class="phones-grid">
+      <!-- Phone 1 -->
+      <div class="phone-wrap">
+        <div class="phone-frame">
+          <div class="phone-screen wallpaper-light js-phone-screen">
+            <div>
+              <div class="phone-status"><span>09:41</span><div class="dynamic-island"></div><span>5G</span></div>
+              <div class="phone-widget">
+                <div class="widget-city">Cape Town &middot; Next Booking</div>
+                <div class="widget-time">14:30 Today</div>
+                <div class="widget-sub">Gel-X Almond &middot; Sea Point</div>
+              </div>
+              <div class="app-grid">
+                <div class="hs-app"><div class="hs-icon dummy-1">10</div><span class="hs-label">Calendar</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-2">&#9728;</div><span class="hs-label">Weather</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-4">&#9825;</div><span class="hs-label">Photos</span></div>
+                <div class="hs-app featured">
+                  <div class="hs-icon"><svg width="48" height="48"><use href="#icon-blush-wordmark"/></svg></div>
+                  <span class="hs-label js-brand-word">Glossit</span>
+                </div>
+                <div class="hs-app"><div class="hs-icon dummy-5">&#9993;</div><span class="hs-label">Messages</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-6">&#9834;</div><span class="hs-label">Music</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-3">&#9881;</div><span class="hs-label">Settings</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-7">&#9733;</div><span class="hs-label">Notes</span></div>
+              </div>
+            </div>
+            <div class="phone-dock">
+              <div class="hs-app"><div class="hs-icon dummy-5">&#9742;</div></div>
+              <div class="hs-app"><div class="hs-icon dummy-1">&#9678;</div></div>
+              <div class="hs-app"><div class="hs-icon dummy-4">&#9998;</div></div>
+              <div class="hs-app"><div class="hs-icon dummy-3">&#9673;</div></div>
+            </div>
+          </div>
+        </div>
+        <span class="dir-tag">01: Full Wordmark</span>
+      </div>
+
+      <!-- Phone 2 -->
+      <div class="phone-wrap">
+        <div class="phone-frame">
+          <div class="phone-screen wallpaper-light js-phone-screen">
+            <div>
+              <div class="phone-status"><span>09:41</span><div class="dynamic-island"></div><span>5G</span></div>
+              <div class="phone-widget">
+                <div class="widget-city">Johannesburg &middot; Next Booking</div>
+                <div class="widget-time">11:00 Sat</div>
+                <div class="widget-sub">French Biab &middot; Rosebank</div>
+              </div>
+              <div class="app-grid">
+                <div class="hs-app"><div class="hs-icon dummy-1">10</div><span class="hs-label">Calendar</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-2">&#9728;</div><span class="hs-label">Weather</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-4">&#9825;</div><span class="hs-label">Photos</span></div>
+                <div class="hs-app featured">
+                  <div class="hs-icon"><svg width="48" height="48"><use href="#icon-blush-pure-g"/></svg></div>
+                  <span class="hs-label js-brand-word">Glossit</span>
+                </div>
+                <div class="hs-app"><div class="hs-icon dummy-5">&#9993;</div><span class="hs-label">Messages</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-6">&#9834;</div><span class="hs-label">Music</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-3">&#9881;</div><span class="hs-label">Settings</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-7">&#9733;</div><span class="hs-label">Notes</span></div>
+              </div>
+            </div>
+            <div class="phone-dock">
+              <div class="hs-app"><div class="hs-icon dummy-5">&#9742;</div></div>
+              <div class="hs-app"><div class="hs-icon dummy-1">&#9678;</div></div>
+              <div class="hs-app"><div class="hs-icon dummy-4">&#9998;</div></div>
+              <div class="hs-app"><div class="hs-icon dummy-3">&#9673;</div></div>
+            </div>
+          </div>
+        </div>
+        <span class="dir-tag">02: Pure Espresso G</span>
+      </div>
+
+      <!-- Phone 3 -->
+      <div class="phone-wrap">
+        <div class="phone-frame">
+          <div class="phone-screen wallpaper-light js-phone-screen">
+            <div>
+              <div class="phone-status"><span>09:41</span><div class="dynamic-island"></div><span>5G</span></div>
+              <div class="phone-widget">
+                <div class="widget-city">Cape Town &middot; Verified Studio</div>
+                <div class="widget-time">PIN: 4829</div>
+                <div class="widget-sub">Show tech on arrival</div>
+              </div>
+              <div class="app-grid">
+                <div class="hs-app"><div class="hs-icon dummy-1">10</div><span class="hs-label">Calendar</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-2">&#9728;</div><span class="hs-label">Weather</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-4">&#9825;</div><span class="hs-label">Photos</span></div>
+                <div class="hs-app featured">
+                  <div class="hs-icon"><svg width="48" height="48"><use href="#icon-blush-rose-g"/></svg></div>
+                  <span class="hs-label js-brand-word">Glossit</span>
+                </div>
+                <div class="hs-app"><div class="hs-icon dummy-5">&#9993;</div><span class="hs-label">Messages</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-6">&#9834;</div><span class="hs-label">Music</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-3">&#9881;</div><span class="hs-label">Settings</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-7">&#9733;</div><span class="hs-label">Notes</span></div>
+              </div>
+            </div>
+            <div class="phone-dock">
+              <div class="hs-app"><div class="hs-icon dummy-5">&#9742;</div></div>
+              <div class="hs-app"><div class="hs-icon dummy-1">&#9678;</div></div>
+              <div class="hs-app"><div class="hs-icon dummy-4">&#9998;</div></div>
+              <div class="hs-app"><div class="hs-icon dummy-3">&#9673;</div></div>
+            </div>
+          </div>
+        </div>
+        <span class="dir-tag">03: Deep Rose G</span>
+      </div>
+
+      <!-- Phone 4 -->
+      <div class="phone-wrap">
+        <div class="phone-frame">
+          <div class="phone-screen wallpaper-light js-phone-screen">
+            <div>
+              <div class="phone-status"><span>09:41</span><div class="dynamic-island"></div><span>5G</span></div>
+              <div class="phone-widget">
+                <div class="widget-city">Johannesburg &middot; Verified Studio</div>
+                <div class="widget-time">PIN: 7391</div>
+                <div class="widget-sub">Show tech on arrival</div>
+              </div>
+              <div class="app-grid">
+                <div class="hs-app"><div class="hs-icon dummy-1">10</div><span class="hs-label">Calendar</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-2">&#9728;</div><span class="hs-label">Weather</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-4">&#9825;</div><span class="hs-label">Photos</span></div>
+                <div class="hs-app featured">
+                  <div class="hs-icon"><svg width="48" height="48"><use href="#icon-blush-foil-g"/></svg></div>
+                  <span class="hs-label js-brand-word">Glossit</span>
+                </div>
+                <div class="hs-app"><div class="hs-icon dummy-5">&#9993;</div><span class="hs-label">Messages</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-6">&#9834;</div><span class="hs-label">Music</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-3">&#9881;</div><span class="hs-label">Settings</span></div>
+                <div class="hs-app"><div class="hs-icon dummy-7">&#9733;</div><span class="hs-label">Notes</span></div>
+              </div>
+            </div>
+            <div class="phone-dock">
+              <div class="hs-app"><div class="hs-icon dummy-5">&#9742;</div></div>
+              <div class="hs-app"><div class="hs-icon dummy-1">&#9678;</div></div>
+              <div class="hs-app"><div class="hs-icon dummy-4">&#9998;</div></div>
+              <div class="hs-app"><div class="hs-icon dummy-3">&#9673;</div></div>
+            </div>
+          </div>
+        </div>
+        <span class="dir-tag">04: Champagne Foil G</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const wordEls = document.querySelectorAll('.js-brand-word');
+    const initialEls = document.querySelectorAll('.js-brand-initial');
+    const nameBtns = document.querySelectorAll('.pill-btn[data-name]');
+    const customInput = document.getElementById('customName');
+    const phoneScreens = document.querySelectorAll('.js-phone-screen');
+
+    function setBrandName(name) {
+      const clean = (name || 'Glossit').trim() || 'Glossit';
+      wordEls.forEach(el => { el.textContent = clean; });
+      initialEls.forEach(el => { el.textContent = clean.charAt(0).toUpperCase(); });
+    }
+
+    nameBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        nameBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        customInput.value = '';
+        setBrandName(btn.dataset.name);
+      });
+    });
+
+    customInput.addEventListener('input', (e) => {
+      nameBtns.forEach(b => b.classList.remove('active'));
+      setBrandName(e.target.value);
+    });
+
+    const btnLightWp = document.getElementById('btnLightWp');
+    const btnDarkWp = document.getElementById('btnDarkWp');
+    const btnIos = document.getElementById('btnIos');
+    const btnAndroid = document.getElementById('btnAndroid');
+
+    btnLightWp.addEventListener('click', () => {
+      btnLightWp.classList.add('active'); btnDarkWp.classList.remove('active');
+      phoneScreens.forEach(s => { s.classList.add('wallpaper-light'); s.classList.remove('wallpaper-dark'); });
+    });
+    btnDarkWp.addEventListener('click', () => {
+      btnDarkWp.classList.add('active'); btnLightWp.classList.remove('active');
+      phoneScreens.forEach(s => { s.classList.add('wallpaper-dark'); s.classList.remove('wallpaper-light'); });
+    });
+    btnIos.addEventListener('click', () => {
+      btnIos.classList.add('active'); btnAndroid.classList.remove('active');
+      phoneScreens.forEach(s => s.classList.remove('android-mode'));
+    });
+    btnAndroid.addEventListener('click', () => {
+      btnAndroid.classList.add('active'); btnIos.classList.remove('active');
+      phoneScreens.forEach(s => s.classList.add('android-mode'));
+    });
+  </script>
+</body>
+</html>

@@ -326,7 +326,7 @@ class _TechCalendarSetupScreenState extends State<TechCalendarSetupScreen> {
             ),
           ] else
             Text(
-              'Bookings will route to your verified $_activeCity commercial studio (85% net payout, 15% ABE platform fee).',
+              'Bookings will route to your verified $_activeCity commercial studio (85% net payout, 15% Glossit platform fee).',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: BrandConfig.espresso,
                   ),

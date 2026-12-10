@@ -67,7 +67,7 @@ export class AppointmentNotificationDispatcher {
         bookingId: safeBookingId,
         templateName: 'abe_booking_confirmed_client_za',
         body: sanitiseText(
-          `Aqeelah's Beauty Empire (ABE): Confirmed with ${safeTechName} at ${safeVenueName} ` +
+          `Glossit: Confirmed with ${safeTechName} at ${safeVenueName} ` +
             `(${safeAddress}) on ${safeScheduledAt}. Private start PIN: ${safePin}. ` +
             'Share this PIN only when you are seated at the venue.',
           500
@@ -83,7 +83,7 @@ export class AppointmentNotificationDispatcher {
         recipientId: safeEmail,
         bookingId: safeBookingId,
         subject: sanitiseSingleLine(
-          `ABE Booking Confirmed (${safeCity}) - ${safeVenueName}`,
+          `Glossit Booking Confirmed (${safeCity}) - ${safeVenueName}`,
           180
         ),
         body:
@@ -167,7 +167,7 @@ export class AppointmentNotificationDispatcher {
         recipientPhone: clientPhone || null,
         sendAtIso: new Date(startMs - 24 * 60 * 60 * 1000).toISOString(),
         message: sanitiseSingleLine(
-          `Reminder for ${clientName}: Your ABE nail appointment with ${techName} is tomorrow at ` +
+          `Reminder for ${clientName}: Your Glossit nail appointment with ${techName} is tomorrow at ` +
             `${venueName} (${venueAddress}). Check your app for your 4-digit start PIN.`,
           400
         ),
@@ -181,7 +181,7 @@ export class AppointmentNotificationDispatcher {
         recipientPhone: clientPhone || null,
         sendAtIso: new Date(startMs - 2 * 60 * 60 * 1000).toISOString(),
         message: sanitiseSingleLine(
-          `See you in 2 hours at ${venueName} (${venueAddress}). Have your 4-digit ABE start PIN ready.`,
+          `See you in 2 hours at ${venueName} (${venueAddress}). Have your 4-digit Glossit start PIN ready.`,
           400
         ),
         status: 'scheduled',

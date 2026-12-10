@@ -1181,7 +1181,7 @@ class _MasterAdminCommandCentreScreenState
                   Text(
                     'GPS: ${venue.latitude != null && venue.longitude != null ? '${venue.latitude!.toStringAsFixed(4)}, ${venue.longitude!.toStringAsFixed(4)}' : 'Not set'}'
                     '${venue.operatingHours != null ? ' • ${venue.operatingHours}' : ''}'
-                    '${venue.chairCount != null ? ' • Chairs: ${venue.abeChairAllocation ?? 0}/${venue.chairCount} ABE' : ''}'
+                    '${venue.chairCount != null ? ' • Chairs: ${venue.abeChairAllocation ?? 0}/${venue.chairCount} Glossit' : ''}'
                     '${venue.emptyChairFeeZar > 0 ? ' • Chair Fee R${venue.emptyChairFeeZar}' : ''}',
                     style: textTheme.bodySmall,
                   ),
@@ -1650,7 +1650,7 @@ class _MasterAdminCommandCentreScreenState
                 )
             : null,
         successMessage:
-            'Dispute ${ticket.id} resolved: credited client ABE Wallet.',
+            'Dispute ${ticket.id} resolved: credited client Glossit Wallet.',
       );
     } catch (_) {
       _setFeedback(
@@ -2580,7 +2580,7 @@ class _VenueEditorDialogState extends State<_VenueEditorDialog> {
                     controller: _abeChairsCtrl,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                      labelText: 'ABE Chairs',
+                      labelText: 'Glossit Chairs',
                     ),
                   ),
                 ),
@@ -2664,7 +2664,7 @@ class _VenueEditorDialogState extends State<_VenueEditorDialog> {
               abeChairs = int.tryParse(_abeChairsCtrl.text.trim());
               if (abeChairs == null) {
                 setState(() {
-                  _inlineError = 'ABE chairs must be a whole number.';
+                  _inlineError = 'Glossit chairs must be a whole number.';
                 });
                 return;
               }

@@ -153,7 +153,7 @@ class VisualContractRepository {
       throw ArgumentError.value(
         title,
         'title',
-        'Strict Venue-Only Policy: House calls and home visits are not permitted on ABE.',
+        'Strict Venue-Only Policy: House calls and home visits are not permitted on Glossit.',
       );
     }
 

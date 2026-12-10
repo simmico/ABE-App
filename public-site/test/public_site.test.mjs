@@ -46,10 +46,11 @@ test('Public website includes CPT/JHB showcase, onboarding forms, waitlist, Admi
   assert.match(indexHtml, /Johannesburg \(JHB\)/);
   assert.match(indexHtml, /Apply as a Founding Nail Tech/);
   assert.match(indexHtml, /List Your Salon's Empty Chairs/);
-  assert.match(indexHtml, /ABE_FOUNDING_50/);
+  assert.match(indexHtml, /Glossit/);
+  assert.match(indexHtml, /GLOSSIT_FOUNDING_50/);
   assert.match(indexHtml, /75%/);
   assert.match(indexHtml, /POPIA/);
-  assert.match(indexHtml, /support@abe\.co\.za/);
+  assert.match(indexHtml, /support@glossit\.co\.za/);
 
   const seederHtml = readPublicFile('admin-seeder.html');
   assert.match(seederHtml, /techs\.approve/);

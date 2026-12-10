@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420">
+  <rect width="1200" height="420" rx="36" fill="#F5E6E8"/>
+  <text x="600" y="254"
+        text-anchor="middle"
+        font-family="'Alex Brush', 'Brush Script MT', cursive"
+        font-size="210"
+        font-weight="400"
+        fill="#2B2123">Glossit</text>
+  <text x="600" y="316"
+        text-anchor="middle"
+        font-family="'Plus Jakarta Sans', -apple-system, sans-serif"
+        font-size="22"
+        font-weight="700"
+        letter-spacing="6.5"
+        fill="#B89278">VERIFIED BEAUTY STUDIOS</text>
+</svg>

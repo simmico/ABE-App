@@ -1,11 +1,11 @@
 {
-    "name": "Aqeelah's Beauty Empire",
-    "short_name": "ABE",
+    "name": "Glossit",
+    "short_name": "Glossit",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#FAF6F5",
-    "theme_color": "#A65E68",
-    "description": "Cape Town and Johannesburg verified nail artistry, Partner Salon portals, and Admin Command Centre.",
+    "theme_color": "#F5E6E8",
+    "description": "Glossit South African verified nail artistry, Partner Salon portals, and Admin Command Centre for Cape Town and Johannesburg.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

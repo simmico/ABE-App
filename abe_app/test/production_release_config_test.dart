@@ -119,8 +119,9 @@ void main() {
       }
 
       final webManifest = File('web/manifest.json').readAsStringSync();
+      expect(webManifest.contains('Glossit'), isTrue);
       expect(webManifest.contains('#FAF6F5'), isTrue);
-      expect(webManifest.contains('#A65E68'), isTrue);
+      expect(webManifest.contains('#F5E6E8'), isTrue);
       expect(webManifest.contains('#0175C2'), isFalse);
 
       final infoPlist = File('ios/Runner/Info.plist').readAsStringSync();

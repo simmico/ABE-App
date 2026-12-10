@@ -1,4 +1,4 @@
-# DEV_STATE.md: Living Technical State & Multi-Chat Handoff
+# DEV_STATE.md: Glossit Living Technical State & Multi-Chat Handoff
 
 > **Purpose:** Every coding chat (`Chat 1` through `Chat 5`) and all Antigravity background subagents read this file first to see what has already been built and update this file whenever a Roadmap Item is completed.
 
@@ -6,7 +6,7 @@
 
 ## 1. Current Overall Build Status
 - **Active Phase:** Phase 3 Launch & Firebase Backend (`abe-beauty-sa-6cc5a`) -> **See [PHASE_3_LAUNCH_PLAN.md](PHASE_3_LAUNCH_PLAN.md) for the active checklist, Firebase details, and new-chat handoff.**
-- **Active Branch:** `feat/firebase-backend` (branched from `dev` after merging `ui/page-by-page-polish` at `d19351b`; `0` analyzer issues, `166/166` Flutter tests passing)
+- **Active Branch:** `feat/firebase-backend` (branched from `dev` after merging `ui/page-by-page-polish` at `d19351b`; `0` analyser issues, `169/169` Flutter tests passing)
 - **Completed Foundation & UI Polish:**
   - Phase 1 Foundation (`Item 1` through `Item 18`, `18 / 18` completed on `dev`)
   - Phase 2 Page-by-Page UI Polish (`Page 1` through `Page 15`, merged into `dev`, archived in [PHASE_2_UI_POLISH_PLAN.md](PHASE_2_UI_POLISH_PLAN.md))
@@ -17,7 +17,7 @@
 ## 2. Installed Project Skills (`.agents/skills/`)
 All agents working in this workspace have direct access to these installed local skills:
 - **UI & Anti-AI Design:**
-  - `.agents/skills/abe-anti-ai-design/SKILL.md` (ABE Dusty Rose & Cream Luxury Design System + UK English rules)
+  - `.agents/skills/abe-anti-ai-design/SKILL.md` (Glossit Dusty Rose & Cream Luxury Design System + UK English rules)
   - `.agents/skills/ui-ux-pro-max/SKILL.md` (Searchable UI/UX intelligence database)
   - `.agents/skills/design-system/SKILL.md`
   - `.agents/skills/ui-styling/SKILL.md`
@@ -36,15 +36,17 @@ All agents working in this workspace have direct access to these installed local
 - `AGENTS.md`: Global rules for Antigravity and Google Jules.
 - `ROADMAP_AQEELAH.md` & `ROADMAP_TECH.md`: 18-item roadmaps for Aqeelah and Rio.
 - `AQEELAH_GROWTH_GUIDE.md`: Aqeelah's personal growth guide and outreach scripts.
-- `founder-hub/`: Deployed interactive web hub (`index.html`, `concept.html`, `data/*.json`, `_worker.js`, `wrangler.jsonc`).
+- `brand/`: Locked **Glossit** brand identity (`BRAND_GUIDELINES.md`, interactive `glossit_brand_board.html`, `glossit_splash_demo.html`, SVG masters in `assets/`, and archived explorations).
+- `founder-hub/`: Interactive web hub (`index.html`, `concept.html`, `data/*.json`).
 - `chats/`: Dedicated instruction & checkpoint files for each chat (`CHAT_0` to `CHAT_5`).
-- `abe_app/` *(To be created in Chat 1, Sub-task 1.1)*: Flutter iOS, Android, and Web Admin application.
+- `abe_app/`: Flutter iOS, Android, and Web application (deployed to **Firebase Hosting** at `https://abe-beauty-sa-6cc5a.web.app`).
 
 ---
 
 ## 4. Completed Architecture & Database Log
 *(Updated automatically by each chat as items are completed)*
-- [x] **Founder Hub (`founder-hub/`)**: Built and configured for Cloudflare deployment.
+- [x] **Founder Hub (`founder-hub/`)**: Built for local and Firebase Hosting use (Firebase Hosting is the sole web hosting platform; Cloudflare Pages is not used).
+- [x] **Brand & Launch Splash (`brand/`, `GlossitSplashScreen`)**: Locked **Glossit** brand identity (Brush Cursive `Glossit` on Soft Blush Icon 01), bundled `AlexBrush-Regular.ttf`, exported Icon 01 PNGs (Web, Android, iOS), wired the right-handed 5-shade tonal manicure animated splash screen into `abe_app/lib/main.dart`, applied Brush Cursive `Glossit` logo headers to Welcome/Sign-In and Explore AppBar, rebranded `abe_app/`, `public-site/`, `founder-hub/`, `functions/`, and root docs, and deployed live on Firebase Hosting (`https://abe-beauty-sa-6cc5a.web.app`).
 - [x] **Item 1:** Flutter & Backend Workspace Initialisation (`abe_app/`, `BrandConfig`, `AbeTheme`, `UacPermissionMatrix`, `FeatureFlagsService`)
 - [x] **Item 2:** Core Database Schemas & Security Rules (`AbeUser`, `UacGroup`, `TechProfile`, `CommercialVenue`, `VisualContractItem`, `VoucherCode`, `StoreProduct`, `StoreOrder`, `DisputeTicket`, `StaffAuditLog`, `InputSanitiser`, `firestore.rules`)
 - [x] **Item 3:** Auth Screens & Role Onboarding (`WelcomeAuthScreen`, `RoleCityOnboardingScreen` for `CPT` and `JHB`)

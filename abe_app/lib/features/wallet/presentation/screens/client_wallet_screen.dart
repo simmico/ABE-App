@@ -148,7 +148,7 @@ class ClientWalletScreen extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Use your wallet balance towards any nail booking on ABE. You can choose how much to spend at checkout.',
+            'Use your wallet balance towards any nail booking on Glossit. You can choose how much to spend at checkout.',
             style: textTheme.bodyMedium,
           ),
           if (onBrowseLooks != null) ...<Widget>[

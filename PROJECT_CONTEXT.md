@@ -1,6 +1,6 @@
-# Aqeelah's Beauty Empire (ABE): Master Project Context
+# Glossit: Master Project Context
 
-> **Purpose of this file:** This document is the single source of truth for the **Aqeelah's Beauty Empire (ABE)** project. Any new chat session or agent working in this workspace must read this file first to understand the business model, product rules, architecture decisions, and team roles.
+> **Purpose of this file:** This document is the single source of truth for **Glossit** (formerly working title ABE / Aqeelah's Beauty Empire). Any new chat session or agent working in this workspace must read this file and `brand/BRAND_GUIDELINES.md` first to understand the business model, product rules, architecture decisions, and team roles.
 
 ---
 
@@ -56,7 +56,7 @@
    - **Closed-Loop Customer Wallet:** Customers cannot withdraw cash. Refunds are credited to their in-app wallet (cash refunds are a last resort).
    - **Cancellation Policy:**
      - *Tech Cancels:* The client receives 100% wallet credit plus a discount voucher towards their next booking with any tech (or re-routing to another available tech nearby).
-     - *Client Late Cancellation:* 75% is refunded to the client's ABE Wallet, and 25% is paid to the tech to cover their lost chair time.
+     - *Client Late Cancellation:* 75% is refunded to the client's Glossit Wallet, and 25% is paid to the tech to cover their lost chair time.
 
 ### Phase 2: Post-Traction Expansion (Deferred from MVP)
 - **B2B "Stock-Up" Supply Store:** Techs buy nail supplies directly in the app using their "Pending Payouts" (zero upfront capital), delivered via local suppliers and Pargo.
@@ -67,7 +67,7 @@
 ---
 
 ## 4. Interactive Founder Hub (`founder-hub/`)
-To make planning, learning, and execution effortless for both Aqeelah and Rio, the repository includes a dedicated web application inside `founder-hub/` that works both by double-clicking the HTML files locally (`file://`) and when hosted on **GitHub + Cloudflare Pages**:
+To make planning, learning, and execution effortless for both Aqeelah and Rio, the repository includes a dedicated web application inside `founder-hub/` that works both by double-clicking the HTML files locally (`file://`) and when hosted on **Firebase Hosting** (our sole web hosting platform, at `https://abe-beauty-sa-6cc5a.web.app`):
 - **Aesthetic & Palette:** Sophisticated Dusty Rose (`#C87D87`), Soft Blush (`#F5E6E8`), Warm Champagne (`#B89278`), Alabaster Cream (`#FAF6F5`), and Deep Espresso (`#2B2123`).
 - **`founder-hub/index.html` (Aqeelah & Rio's Workspace):**
   - Switch between **Aqeelah's View** and **Rio's View**.

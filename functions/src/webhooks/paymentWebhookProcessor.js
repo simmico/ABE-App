@@ -53,7 +53,7 @@ export class PaymentWebhookProcessor {
     }
 
     if (normalised.currency !== 'ZAR') {
-      throw new Error(`Unsupported currency "${normalised.currency}". ABE settles strictly in ZAR.`);
+      throw new Error(`Unsupported currency "${normalised.currency}". Glossit settles strictly in ZAR.`);
     }
 
     if (!Number.isInteger(normalised.amountPaidCents) || normalised.amountPaidCents <= 0) {

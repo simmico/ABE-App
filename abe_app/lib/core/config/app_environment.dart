@@ -1,19 +1,19 @@
 import '../../core/utils/input_sanitiser.dart';
 
-/// Build flavours for Aqeelah's Beauty Empire (ABE).
+/// Build flavours for Glossit.
 enum AbeBuildFlavor {
-  dev('dev', 'co.za.abe.abe_app.dev', 'abe-sa-dev', 'ABE Dev'),
+  dev('dev', 'co.za.abe.abe_app.dev', 'abe-sa-dev', 'Glossit Dev'),
   staging(
     'staging',
     'co.za.abe.abe_app.staging',
     'abe-sa-staging',
-    'ABE Staging',
+    'Glossit Staging',
   ),
   prod(
     'prod',
     'co.za.abe.abe_app',
     'abe-sa-prod',
-    "Aqeelah's Beauty Empire",
+    'Glossit',
   );
 
   const AbeBuildFlavor(

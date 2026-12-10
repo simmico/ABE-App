@@ -192,7 +192,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
       SnackBar(
         content: Text(
           ok
-              ? 'Location move request submitted to ABE Support for review.'
+              ? 'Location move request submitted to Glossit Support for review.'
               : 'Could not submit location move request right now.',
         ),
       ),
@@ -266,7 +266,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                           ScaffoldMessenger.of(this.context).showSnackBar(
                             const SnackBar(
                               content: Text(
-                                'Location move request submitted to ABE Support for review.',
+                                'Location move request submitted to Glossit Support for review.',
                               ),
                             ),
                           );
@@ -1441,7 +1441,7 @@ class _PersonalDetailsPageState extends State<_PersonalDetailsPage> {
                         ),
                       ),
                       subtitle: Text(
-                        'Permanently close your ABE account',
+                        'Permanently close your Glossit account',
                         style: textTheme.bodySmall?.copyWith(
                           color: BrandConfig.textMuted,
                         ),

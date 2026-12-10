@@ -7,7 +7,7 @@ enum PaymentGatewayProvider {
   paystack('paystack', 'Paystack South Africa'),
   peachPayments('peach_payments', 'Peach Payments'),
   payJustNow('payjustnow', 'PayJustNow BNPL'),
-  abeWallet('abe_wallet', 'ABE Closed-Loop Wallet');
+  abeWallet('abe_wallet', 'Glossit Closed-Loop Wallet');
 
   const PaymentGatewayProvider(this.code, this.displayName);
 
@@ -20,7 +20,7 @@ enum PaymentMethodType {
   card('card', 'Debit or Credit Card'),
   instantEft('instant_eft', 'Instant EFT (SA Banks)'),
   bnplPayJustNow('bnpl_payjustnow', 'PayJustNow (3 Interest-Free Instalments)'),
-  walletFullCover('wallet_full_cover', 'ABE Wallet & Voucher');
+  walletFullCover('wallet_full_cover', 'Glossit Wallet & Voucher');
 
   const PaymentMethodType(this.code, this.label);
 

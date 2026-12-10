@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Glossit: Right-Handed Grip &amp; Centre G Splash Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Allura&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Pinyon+Script&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #FAF6F5;
+      --surface: #FFFFFF;
+      --blush: #F5E6E8;
+      --rose: #C87D87;
+      --deep-rose: #A65E68;
+      --champagne: #B89278;
+      --espresso: #2B2123;
+      --muted: #6E5A5D;
+      --border: #EADCD9;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: linear-gradient(155deg, #FAF6F5 0%, #F1E4E2 100%);
+      color: var(--espresso);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 20px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .layout {
+      max-width: 1020px;
+      width: 100%;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 48px;
+      align-items: center;
+    }
+
+    @media (max-width: 860px) {
+      .layout {
+        grid-template-columns: 1fr;
+        justify-items: center;
+        gap: 32px;
+      }
+    }
+
+    /* Realistic iPhone Frame */
+    .phone-frame {
+      width: 332px;
+      height: 678px;
+      border-radius: 52px;
+      padding: 13px;
+      background: #231C1D;
+      box-shadow:
+        0 32px 72px rgba(43, 33, 35, 0.24),
+        0 0 0 2px #44383A,
+        inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .phone-screen {
+      width: 100%;
+      height: 100%;
+      border-radius: 40px;
+      background: linear-gradient(165deg, #FAF6F5 0%, #F6ECEA 55%, #F2E3E5 100%);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .phone-status {
+      position: absolute;
+      top: 14px;
+      left: 22px;
+      right: 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--espresso);
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .dynamic-island {
+      width: 88px;
+      height: 24px;
+      background: #141011;
+      border-radius: 999px;
+    }
+
+    .home-indicator {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 116px;
+      height: 4.5px;
+      border-radius: 999px;
+      background: rgba(43, 33, 35, 0.22);
+      z-index: 20;
+    }
+
+    #splashSvg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Right Panel */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 30px 28px;
+      box-shadow: 0 16px 40px rgba(43, 33, 35, 0.06);
+    }
+
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--champagne);
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 38px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.06;
+      margin-bottom: 10px;
+    }
+
+    .desc {
+      font-size: 13.5px;
+      color: var(--muted);
+      margin-bottom: 20px;
+      line-height: 1.6;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      border: none;
+      background: var(--rose);
+      color: #FFFFFF;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 13px 20px;
+      border-radius: 14px;
+      cursor: pointer;
+      transition: background 0.18s ease, transform 0.12s ease;
+      margin-bottom: 20px;
+    }
+
+    .btn-primary:hover { background: var(--deep-rose); }
+    .btn-primary:active { transform: scale(0.985); }
+
+    .control-block { margin-bottom: 16px; }
+
+    .control-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .pill {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--espresso);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .pill:hover { border-color: var(--rose); background: var(--blush); }
+    .pill.active { background: var(--espresso); color: var(--bg); border-color: var(--espresso); }
+
+    .swatches-bar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .n-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px 4px 6px;
+    }
+
+    .n-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1px solid rgba(43, 33, 35, 0.12);
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <!-- Left: iPhone Splash Screen (306 x 652 inner viewport) -->
+    <div class="phone-frame">
+      <div class="phone-screen">
+        <div class="phone-status">
+          <span>09:41</span>
+          <div class="dynamic-island"></div>
+          <span>5G</span>
+        </div>
+
+        <svg id="splashSvg" viewBox="0 0 306 652" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <!-- Soft Blush Ambient Aura -->
+            <radialGradient id="centerAura" cx="55%" cy="46%" r="48%">
+              <stop offset="0%" stop-color="#F5E6E8" stop-opacity="0.95"/>
+              <stop offset="100%" stop-color="#FAF6F5" stop-opacity="0"/>
+            </radialGradient>
+
+            <!-- Sleek Warm Editorial Finger Skin Gradients (along local X axis) -->
+            <linearGradient id="skinHoriz" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#E4B8A0"/>
+              <stop offset="55%" stop-color="#F1CEBB"/>
+              <stop offset="100%" stop-color="#F7DCCB"/>
+            </linearGradient>
+
+            <!-- Subtle underside shading for cylindrical 3D softness without black outlines -->
+            <linearGradient id="skinCylinder" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#FFF5EE" stop-opacity="0.32"/>
+              <stop offset="55%" stop-color="#F1CEBB" stop-opacity="0"/>
+              <stop offset="100%" stop-color="#C9967D" stop-opacity="0.32"/>
+            </linearGradient>
+
+            <!-- Metallic Champagne Crystal / Stud Gradient -->
+            <radialGradient id="crystalGrad" cx="35%" cy="30%" r="70%">
+              <stop offset="0%" stop-color="#FFFFFF"/>
+              <stop offset="38%" stop-color="#F3DFCE"/>
+              <stop offset="78%" stop-color="#C9A287"/>
+              <stop offset="100%" stop-color="#8C6752"/>
+            </radialGradient>
+
+            <!-- Champagne Polish Cap Gradient -->
+            <linearGradient id="capGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#D2B19A"/>
+              <stop offset="55%" stop-color="#B89278"/>
+              <stop offset="100%" stop-color="#96715B"/>
+            </linearGradient>
+
+            <filter id="fingerShadow" x="-15%" y="-25%" width="140%" height="160%">
+              <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#2B2123" flood-opacity="0.11"/>
+            </filter>
+
+            <!-- Unified Nail Clip Paths will be generated cleanly in JS so every finger & nail shares 100% aligned local coords -->
+            <g id="dynamicDefs"></g>
+          </defs>
+
+          <!-- Background Aura -->
+          <rect x="0" y="0" width="306" height="652" fill="url(#centerAura)"/>
+
+          <!-- CENTRE HERO "G" (Framed in the right-centre pocket between the 4 left fingers and the right thumb!) -->
+          <g id="centerGWrapper" opacity="0">
+            <!-- Mode A: Cursive / Editorial Typography G -->
+            <g id="gModeEditorial">
+              <text id="centerGText"
+                    x="182" y="386"
+                    text-anchor="middle"
+                    font-family="'Alex Brush', cursive"
+                    font-size="218"
+                    font-weight="400"
+                    fill="#2B2123">G</text>
+              <path d="M214 238 L217 246 L225 249 L217 252 L214 260 L211 252 L203 249 L211 246 Z" fill="#B89278"/>
+              <path d="M138 398 L140 403 L145 405 L140 407 L138 412 L136 407 L131 405 L136 403 Z" fill="#C87D87"/>
+            </g>
+
+            <!-- Mode B: Champagne Crystal Studded G -->
+            <g id="gModeCrystal" style="display:none;"></g>
+          </g>
+
+          <!-- Dynamically built anatomically aligned fingers + sculpted nails -->
+          <g id="fingersLayer"></g>
+
+          <!-- BRAND WORDMARK LOCKUP AT BOTTOM -->
+          <g id="brandFooter" opacity="0">
+            <text id="brandWordText"
+                  x="153" y="558"
+                  text-anchor="middle"
+                  font-family="'Alex Brush', cursive"
+                  font-size="66"
+                  font-weight="400"
+                  fill="#2B2123">Glossit</text>
+            <text x="153" y="582"
+                  text-anchor="middle"
+                  font-family="Plus Jakarta Sans, sans-serif"
+                  font-size="9"
+                  font-weight="700"
+                  letter-spacing="2.4"
+                  fill="#B89278">VERIFIED BEAUTY STUDIOS</text>
+          </g>
+
+          <!-- PIXEL-ACCURATE NAIL POLISH BRUSH (Bristle Tip anchored at EXACT local 0,0!) -->
+          <g id="activeBrush" opacity="0" filter="url(#fingerShadow)">
+            <path id="brushBristles" d="M0 0 C-6.5 -4 -9 -13 -6.5 -25 L6.5 -25 C9 -13 6.5 -4 0 0 Z" fill="#C79F85"/>
+            <rect x="-4.5" y="-30" width="9" height="7" rx="1.8" fill="#2B2123"/>
+            <rect x="-3.4" y="-76" width="6.8" height="48" rx="3.4" fill="#2B2123"/>
+            <rect x="-14" y="-138" width="28" height="64" rx="7" fill="url(#capGrad)"/>
+            <rect x="-9" y="-132" width="4.8" height="52" rx="2.4" fill="#FAF6F5" fill-opacity="0.3"/>
+            <ellipse cx="0" cy="-75" rx="13.5" ry="3.8" fill="#7D5C48"/>
+          </g>
+        </svg>
+
+        <div class="home-indicator"></div>
+      </div>
+    </div>
+
+    <!-- Right: Interactive Controls -->
+    <aside class="panel">
+      <div class="eyebrow">Right-Handed Grip &middot; Anatomically Aligned Nails</div>
+      <h1>Holding-the-Phone Splash</h1>
+      <p class="desc">
+        Swapped for right-handed users: four slender fingers wrap naturally from the <strong>left edge</strong>, the thumb wraps from the <strong>right edge</strong>, and every sculpted almond nail is locked to its finger&rsquo;s exact axis and proportion.
+      </p>
+
+      <button class="btn-primary" id="btnReplay">&#8635; Replay Splash Animation</button>
+
+      <div class="control-block">
+        <div class="control-title">Centre &ldquo;G&rdquo; &amp; Wordmark Script</div>
+        <div class="pill-row">
+          <button class="pill active" data-gmode="alex">Brush Cursive (Alex)</button>
+          <button class="pill" data-gmode="allura">Soft Cursive (Allura)</button>
+          <button class="pill" data-gmode="pinyon">Atelier Cursive (Pinyon)</button>
+          <button class="pill" data-gmode="crystal">Champagne Crystal G</button>
+        </div>
+      </div>
+
+      <div class="control-block">
+        <div class="control-title">Test Brand Name Live</div>
+        <div class="pill-row">
+          <input id="brandNameInput" type="text" value="Glossit" maxlength="14" style="border:1px solid var(--border); background:var(--bg); color:var(--espresso); font-family:inherit; font-size:13px; padding:7px 14px; border-radius:999px; width:170px; outline:none;" />
+        </div>
+      </div>
+
+      <div class="control-block">
+        <div class="control-title">5-Nail Colour Palette</div>
+        <div class="pill-row">
+          <button class="pill active" data-pal="tonal">Warm Luxury Tonal</button>
+          <button class="pill" data-pal="pastel">Soft Neutral Studio</button>
+        </div>
+      </div>
+
+      <div class="control-block">
+        <div class="control-title">Playback Speed</div>
+        <div class="pill-row">
+          <button class="pill active" data-speed="1">1&times; Real Launch (3.6s)</button>
+          <button class="pill" data-speed="0.5">0.5&times; Slow-Mo</button>
+        </div>
+      </div>
+
+      <div class="swatches-bar">
+        <div class="n-chip"><span class="n-dot" style="background:#C79F85"></span>Champagne</div>
+        <div class="n-chip"><span class="n-dot" style="background:#C87D87"></span>Dusty Rose</div>
+        <div class="n-chip"><span class="n-dot" style="background:#99515C"></span>Berry Rose</div>
+        <div class="n-chip"><span class="n-dot" style="background:#36292C"></span>Espresso</div>
+        <div class="n-chip"><span class="n-dot" style="background:#EABFC6"></span>Blush</div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+
+    // Anatomically proportional fingers & nails sharing ONE local coordinate system per finger!
+    // Left-edge fingers enter from x = -18 pointing right (+X); right-edge thumb enters from x = 324 pointing left-down.
+    // nailW = 80% of fingerH so nails look lush, manicured, and proportional (never tiny!).
+    const FINGERS = [
+      // 4 Normal-proportioned fingers gripping from LEFT edge (Index -> Middle -> Ring -> Pinky)
+      { id: 0, edgeX: -22, edgeY: 146, angle: -7,  fingerLen: 96,  fingerH: 54, nailStart: 64, nailLen: 76, nailH: 42, brushAngle: 26,  side: 'left'  }, // Index
+      { id: 1, edgeX: -22, edgeY: 224, angle: 0,   fingerLen: 110, fingerH: 56, nailStart: 76, nailLen: 82, nailH: 44, brushAngle: 28,  side: 'left'  }, // Middle
+      { id: 2, edgeX: -22, edgeY: 304, angle: 6,   fingerLen: 100, fingerH: 54, nailStart: 68, nailLen: 78, nailH: 42, brushAngle: 30,  side: 'left'  }, // Ring
+      { id: 3, edgeX: -22, edgeY: 378, angle: 11,  fingerLen: 84,  fingerH: 46, nailStart: 56, nailLen: 68, nailH: 36, brushAngle: 32,  side: 'left'  }, // Pinky
+      // Normal-proportioned thumb gripping from RIGHT edge
+      { id: 4, edgeX: 328, edgeY: 186, angle: 144, fingerLen: 82,  fingerH: 64, nailStart: 50, nailLen: 72, nailH: 48, brushAngle: -28, side: 'right' }  // Thumb
+    ];
+
+    const PALETTES = {
+      tonal:  ['#C79F85', '#C87D87', '#99515C', '#36292C', '#EABFC6'],
+      pastel: ['#E8C1C8', '#C87D87', '#C4A59B', '#B89278', '#F2DFD7']
+    };
+
+    let currentPalette = 'tonal';
+    let speedMultiplier = 1;
+    let rafId = null;
+
+    const defsEl = document.querySelector('#splashSvg defs');
+    const fingersLayer = document.getElementById('fingersLayer');
+    const brushEl = document.getElementById('activeBrush');
+    const bristlesEl = document.getElementById('brushBristles');
+    const centerGEl = document.getElementById('centerGWrapper');
+    const brandFooterEl = document.getElementById('brandFooter');
+    const gModeEditorial = document.getElementById('gModeEditorial');
+    const gModeCrystal = document.getElementById('gModeCrystal');
+
+    function el(tag, attrs = {}) {
+      const node = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      return node;
+    }
+
+    // Generate sleek almond nail path in local finger coordinates (from x=nailStart to x=nailStart+nailLen, y centred at 0)
+    function almondNailPath(x0, len, h) {
+      const r = h / 2;
+      const tipX = x0 + len;
+      const midX = x0 + len * 0.56;
+      const backX = x0 - r * 0.45;
+      return `M ${x0} ${-r} C ${midX} ${-r * 1.06} ${tipX - len * 0.14} ${-r * 0.72} ${tipX} 0 C ${tipX - len * 0.14} ${r * 0.72} ${midX} ${r * 1.06} ${x0} ${r} C ${backX} ${r * 0.55} ${backX} ${-r * 0.55} ${x0} ${-r} Z`;
+    }
+
+    // Build all 5 anatomically unified fingers + nails
+    FINGERS.forEach((f) => {
+      const nailPathD = almondNailPath(f.nailStart, f.nailLen, f.nailH);
+
+      // Register exact clipPath for this nail
+      const cp = el('clipPath', { id: `clip-nail-${f.id}` });
+      cp.appendChild(el('path', { d: nailPathD }));
+      defsEl.appendChild(cp);
+
+      // Outer slide wrapper (for edge entrance animation)
+      const slideWrap = el('g', { id: `finger-slide-${f.id}`, filter: 'url(#fingerShadow)' });
+
+      // Inner rotated finger+nail assembly (100% shared axis!)
+      const g = el('g', { transform: `translate(${f.edgeX}, ${f.edgeY}) rotate(${f.angle})` });
+
+      const fh = f.fingerH;
+      const fr = fh / 2;
+      // Sleek tapered finger silhouette from x=0 to x=fingerLen
+      const fingerD = `M 0 ${-fr} L ${f.fingerLen - fr} ${-fr * 0.94} C ${f.fingerLen + 2} ${-fr * 0.88} ${f.fingerLen + 2} ${fr * 0.88} ${f.fingerLen - fr} ${fr * 0.94} L 0 ${fr} Z`;
+      g.appendChild(el('path', { d: fingerD, fill: 'url(#skinHoriz)' }));
+      g.appendChild(el('path', { d: fingerD, fill: 'url(#skinCylinder)' }));
+
+      // Subtle knuckle crease line
+      const kx = f.fingerLen * 0.52;
+      g.appendChild(el('path', {
+        d: `M ${kx} ${-fr * 0.52} Q ${kx + 3} 0 ${kx} ${fr * 0.52}`,
+        stroke: '#D5A288',
+        'stroke-width': '1.6',
+        'stroke-linecap': 'round',
+        fill: 'none',
+        opacity: '0.5'
+      }));
+
+      // Bare natural blush nail bed underneath
+      g.appendChild(el('path', {
+        d: nailPathD,
+        fill: '#F4DCE0',
+        stroke: '#DFB5A2',
+        'stroke-width': '0.9'
+      }));
+
+      // Clipped paint layer + crisp specular top-coat shine
+      const clipped = el('g', { 'clip-path': `url(#clip-nail-${f.id})` });
+      clipped.appendChild(el('rect', {
+        id: `paint-${f.id}`,
+        x: f.nailStart - 12,
+        y: -f.nailH,
+        width: 0,
+        height: f.nailH * 2,
+        fill: PALETTES[currentPalette][f.id]
+      }));
+
+      // Top-coat specular gloss streak along upper contour of nail
+      const shineY = f.side === 'left' ? -f.nailH * 0.25 : f.nailH * 0.25;
+      clipped.appendChild(el('path', {
+        id: `shine-${f.id}`,
+        d: `M ${f.nailStart + 12} ${shineY} Q ${f.nailStart + f.nailLen * 0.52} ${shineY * 1.15} ${f.nailStart + f.nailLen - 14} ${shineY * 0.4}`,
+        stroke: '#FAF6F5',
+        'stroke-width': '3.6',
+        'stroke-linecap': 'round',
+        opacity: '0'
+      }));
+
+      g.appendChild(clipped);
+      slideWrap.appendChild(g);
+      fingersLayer.appendChild(slideWrap);
+    });
+
+    // Build Champagne Crystal Studded "G" (centred cleanly at x=176, y=320)
+    const crystalPoints = [
+      [204, 250], [188, 240], [168, 238], [149, 246], [134, 262],
+      [122, 282], [115, 306], [113, 330], [118, 354], [130, 374],
+      [148, 386], [170, 390], [192, 384], [209, 370],
+      [218, 350], [220, 328], [202, 326], [182, 326], [164, 326]
+    ];
+
+    crystalPoints.forEach(([x, y], idx) => {
+      const g = el('g', { class: 'crystal-gem', 'data-idx': idx, opacity: '0' });
+      g.appendChild(el('circle', { cx: x, cy: y, r: '7.2', fill: 'url(#crystalGrad)', stroke: '#B89278', 'stroke-width': '0.8' }));
+      g.appendChild(el('circle', { cx: x - 2, cy: y - 2, r: '2.1', fill: '#FFFFFF', opacity: '0.9' }));
+      gModeCrystal.appendChild(g);
+    });
+
+    function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+    function easeInOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+    function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+
+    // Exact world-space coordinate along nail's own centreline (0 = cuticle, 1 = tip)
+    function nailWorldPoint(f, progress) {
+      const rad = (f.angle * Math.PI) / 180;
+      const dist = f.nailStart + progress * f.nailLen;
+      return {
+        x: f.edgeX + Math.cos(rad) * dist,
+        y: f.edgeY + Math.sin(rad) * dist
+      };
+    }
+
+    function applyPalette() {
+      const cols = PALETTES[currentPalette];
+      FINGERS.forEach((f, i) => {
+        document.getElementById('paint-' + i).setAttribute('fill', cols[i]);
+      });
+    }
+
+    function startSplash() {
+      if (rafId) cancelAnimationFrame(rafId);
+      applyPalette();
+
+      FINGERS.forEach((f, i) => {
+        const s = document.getElementById('finger-slide-' + i);
+        s.setAttribute('transform', f.side === 'left' ? 'translate(-195, 0)' : 'translate(185, 0)');
+        document.getElementById('paint-' + i).setAttribute('width', '0');
+        document.getElementById('shine-' + i).setAttribute('opacity', '0');
+      });
+      brushEl.setAttribute('opacity', '0');
+      centerGEl.setAttribute('opacity', '0');
+      brandFooterEl.setAttribute('opacity', '0');
+      document.querySelectorAll('.crystal-gem').forEach(node => node.setAttribute('opacity', '0'));
+
+      const startTime = performance.now();
+      const cols = PALETTES[currentPalette];
+      const totalDuration = 3550;
+
+      function frame(now) {
+        const t = (now - startTime) * speedMultiplier;
+
+        // 1. Staggered edge-grip entrance
+        FINGERS.forEach((f, i) => {
+          const p = clamp01((t - i * 55) / 360);
+          const e = easeOutCubic(p);
+          const offset = (1 - e) * (f.side === 'left' ? -195 : 185);
+          document.getElementById('finger-slide-' + i).setAttribute('transform', `translate(${offset.toFixed(2)}, 0)`);
+        });
+
+        // 2. Pixel-accurate 5-nail painting sequence (right-handed brush enters from right!)
+        const paintStart = 520;
+        const perNail = 400;
+        const paintEnd = paintStart + FINGERS.length * perNail;
+
+        if (t >= paintStart && t < paintEnd) {
+          const local = t - paintStart;
+          const idx = Math.min(FINGERS.length - 1, Math.floor(local / perNail));
+          const sub = local - idx * perNail;
+          const f = FINGERS[idx];
+
+          for (let j = 0; j < idx; j++) {
+            document.getElementById('paint-' + j).setAttribute('width', String(FINGERS[j].nailLen + 16));
+            document.getElementById('shine-' + j).setAttribute('opacity', '0.84');
+          }
+
+          bristlesEl.setAttribute('fill', cols[idx]);
+          brushEl.setAttribute('opacity', '1');
+
+          if (sub < 110) {
+            const gp = easeInOutCubic(sub / 110);
+            const fromPt = idx === 0 ? { x: 260, y: 70 } : nailWorldPoint(FINGERS[idx - 1], 1);
+            const toPt = nailWorldPoint(f, 0);
+            const bx = fromPt.x + (toPt.x - fromPt.x) * gp;
+            const by = fromPt.y + (toPt.y - fromPt.y) * gp;
+            const fromAng = idx === 0 ? 18 : FINGERS[idx - 1].brushAngle;
+            const ang = fromAng + (f.brushAngle - fromAng) * gp;
+            brushEl.setAttribute('transform', `translate(${bx.toFixed(2)}, ${by.toFixed(2)}) rotate(${ang.toFixed(1)})`);
+          } else {
+            const pp = easeOutCubic((sub - 110) / 290);
+            const pt = nailWorldPoint(f, pp);
+            brushEl.setAttribute('transform', `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}) rotate(${f.brushAngle})`);
+            document.getElementById('paint-' + idx).setAttribute('width', (12 + pp * f.nailLen).toFixed(2));
+            if (pp > 0.6) {
+              const sp = (pp - 0.6) / 0.4;
+              document.getElementById('shine-' + idx).setAttribute('opacity', (sp * 0.84).toFixed(2));
+            }
+          }
+        } else if (t >= paintEnd) {
+          FINGERS.forEach((f, j) => {
+            document.getElementById('paint-' + j).setAttribute('width', String(f.nailLen + 16));
+            document.getElementById('shine-' + j).setAttribute('opacity', '0.84');
+          });
+          const exitP = clamp01((t - paintEnd) / 340);
+          const e = easeInOutCubic(exitP);
+          const lastTip = nailWorldPoint(FINGERS[FINGERS.length - 1], 1);
+          const bx = lastTip.x + (380 - lastTip.x) * e;
+          const by = lastTip.y + (90 - lastTip.y) * e;
+          brushEl.setAttribute('transform', `translate(${bx.toFixed(2)}, ${by.toFixed(2)}) rotate(${(-28 + e * 30).toFixed(1)})`);
+          brushEl.setAttribute('opacity', (1 - exitP).toFixed(2));
+        }
+
+        // 3. Centre "G" reveal
+        if (t >= 2620) {
+          const gp = clamp01((t - 2620) / 520);
+          const ge = easeOutCubic(gp);
+          centerGEl.setAttribute('opacity', ge.toFixed(2));
+          const scale = 0.92 + 0.08 * ge;
+          centerGEl.setAttribute('transform', `translate(${(176 * (1 - scale)).toFixed(2)}, ${(325 * (1 - scale)).toFixed(2)}) scale(${scale.toFixed(4)})`);
+
+          document.querySelectorAll('.crystal-gem').forEach((gem, idx) => {
+            const cp = clamp01((t - (2620 + idx * 24)) / 200);
+            gem.setAttribute('opacity', easeOutCubic(cp).toFixed(2));
+          });
+        }
+
+        // 4. Bottom "Glossit" wordmark reveal
+        if (t >= 2950) {
+          const bp = clamp01((t - 2950) / 480);
+          const be = easeOutCubic(bp);
+          brandFooterEl.setAttribute('opacity', be.toFixed(2));
+          brandFooterEl.setAttribute('transform', `translate(0, ${((1 - be) * 12).toFixed(2)})`);
+        }
+
+        if (t < totalDuration) {
+          rafId = requestAnimationFrame(frame);
+        }
+      }
+
+      rafId = requestAnimationFrame(frame);
+    }
+
+    document.getElementById('btnReplay').addEventListener('click', startSplash);
+
+    const centerGText = document.getElementById('centerGText');
+    const brandWordText = document.getElementById('brandWordText');
+    const brandNameInput = document.getElementById('brandNameInput');
+
+    const G_FONTS = {
+      alex:   { family: "'Alex Brush', cursive",    size: '218', y: '386', wordSize: '66', wordY: '558' },
+      allura: { family: "'Allura', cursive",        size: '235', y: '392', wordSize: '68', wordY: '558' },
+      pinyon: { family: "'Pinyon Script', cursive", size: '225', y: '388', wordSize: '64', wordY: '558' }
+    };
+
+    document.querySelectorAll('.pill[data-gmode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.pill[data-gmode]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const mode = btn.dataset.gmode;
+        if (mode === 'crystal') {
+          gModeEditorial.style.display = 'none';
+          gModeCrystal.style.display = 'block';
+        } else {
+          const spec = G_FONTS[mode];
+          centerGText.setAttribute('font-family', spec.family);
+          centerGText.setAttribute('font-size', spec.size);
+          centerGText.setAttribute('y', spec.y);
+          brandWordText.setAttribute('font-family', spec.family);
+          brandWordText.setAttribute('font-size', spec.wordSize);
+          brandWordText.setAttribute('y', spec.wordY);
+          gModeEditorial.style.display = 'block';
+          gModeCrystal.style.display = 'none';
+        }
+        startSplash();
+      });
+    });
+
+    brandNameInput.addEventListener('input', (e) => {
+      const val = (e.target.value || 'Glossit').trim() || 'Glossit';
+      brandWordText.textContent = val;
+      centerGText.textContent = val.charAt(0).toUpperCase();
+    });
+
+    document.querySelectorAll('.pill[data-pal]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.pill[data-pal]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentPalette = btn.dataset.pal;
+        startSplash();
+      });
+    });
+
+    document.querySelectorAll('.pill[data-speed]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.pill[data-speed]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        speedMultiplier = parseFloat(btn.dataset.speed);
+        startSplash();
+      });
+    });
+
+    startSplash();
+  </script>
+</body>
+</html>

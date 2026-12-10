@@ -43,12 +43,13 @@ import 'features/wallet/domain/models/wallet_ledger_models.dart';
 import 'features/wallet/domain/services/wallet_and_ledger_service.dart';
 import 'features/wallet/presentation/screens/client_wallet_screen.dart';
 import 'features/wallet/presentation/screens/tech_earnings_screen.dart';
+import 'shared/widgets/glossit_splash_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await FirebaseBackendService.instance.initialise();
   await CrashReportingService.instance.initialise();
-  runApp(const AbeApp());
+  runApp(const AbeApp(showSplash: true));
 }
 
 enum _AbeOverlayRoute {
@@ -71,12 +72,16 @@ class AbeApp extends StatefulWidget {
   const AbeApp({
     super.key,
     this.previewMode,
+    this.showSplash = false,
   });
 
   /// When true, hides Admin, Warehouse, and Partner Salon views so Aqeelah
   /// can test the Client and Nail Tech experience without backend clutter.
   /// Defaults to `Uri.base.queryParameters['preview'] == 'true'`.
   final bool? previewMode;
+
+  /// Plays the animated Glossit manicure splash screen on initial app launch.
+  final bool showSplash;
 
   @override
   State<AbeApp> createState() => _AbeAppState();
@@ -132,6 +137,7 @@ class _AbeAppState extends State<AbeApp> {
   int _catalogVersion = 0;
   int _bookingCounter = 2;
   int _techCancellationsLast90Days = 0;
+  late bool _showingSplash;
 
   bool get _isPreviewMode =>
       widget.previewMode ??
@@ -140,6 +146,7 @@ class _AbeAppState extends State<AbeApp> {
   @override
   void initState() {
     super.initState();
+    _showingSplash = widget.showSplash;
     _walletService = WalletAndLedgerService();
     _walletService.creditClientWallet(
       clientId: 'client_demo_01',
@@ -610,13 +617,29 @@ class _AbeAppState extends State<AbeApp> {
 
   @override
   Widget build(BuildContext context) {
+    final Widget activeContent = _overlayRoute != null
+        ? _buildOverlayScreen(_overlayRoute!)
+        : _buildRoleShell();
+
     return MaterialApp(
       title: BrandConfig.appName,
       debugShowCheckedModeBanner: false,
       theme: AbeTheme.lightTheme,
-      home: _overlayRoute != null
-          ? _buildOverlayScreen(_overlayRoute!)
-          : _buildRoleShell(),
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 420),
+        child: _showingSplash
+            ? GlossitSplashScreen(
+                key: const ValueKey<String>('glossit_launch_splash'),
+                onFinished: () {
+                  if (!mounted) return;
+                  setState(() => _showingSplash = false);
+                },
+              )
+            : KeyedSubtree(
+                key: const ValueKey<String>('glossit_app_shell'),
+                child: activeContent,
+              ),
+      ),
     );
   }
 

@@ -9,7 +9,7 @@ void main() {
     (WidgetTester tester) async {
       await tester.pumpWidget(const AbeApp(previewMode: false));
 
-      expect(find.text("Aqeelah's Beauty Empire"), findsOneWidget);
+      expect(find.text('Glossit'), findsOneWidget);
       expect(find.text('Nail Artists Near You'), findsOneWidget);
       // Clients must never see the Nail Tech Upload Set button or legacy top-right profile icon.
       expect(find.byKey(const Key('feed_open_tech_upload_button')), findsNothing);

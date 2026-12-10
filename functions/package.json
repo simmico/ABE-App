@@ -1,7 +1,7 @@
 {
   "name": "abe-cloud-functions",
   "version": "1.0.0",
-  "description": "Firebase Cloud Functions for Aqeelah's Beauty Empire (ABE): SA payment webhooks, 4-digit PIN generation, automated reminders, and public onboarding endpoints.",
+  "description": "Firebase Cloud Functions for Glossit: SA payment webhooks, 4-digit PIN generation, automated reminders, and public onboarding endpoints.",
   "type": "module",
   "main": "src/index.js",
   "engines": {

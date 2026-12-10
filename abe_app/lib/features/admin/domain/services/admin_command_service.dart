@@ -998,7 +998,7 @@ class AdminCommandService {
         tierBadge: TechTierBadge.rising,
         verifiedStudioId: 'venue_cpt_seapoint_01',
         city: 'CPT',
-        bio: 'Established Cape Town nail artist onboarding into ABE.',
+        bio: 'Established Cape Town nail artist onboarding into Glossit.',
         rating: 5.0,
         completedBookingsCount: 0,
         isApproved: false,

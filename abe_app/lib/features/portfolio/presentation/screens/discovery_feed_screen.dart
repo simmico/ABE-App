@@ -469,6 +469,13 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
         title: const Text(
           BrandConfig.appName,
           overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontFamily: BrandConfig.signatureFontFamily,
+            fontSize: 38,
+            fontWeight: FontWeight.w400,
+            height: 1.05,
+            color: BrandConfig.espresso,
+          ),
         ),
         actions: widget.appBarActions,
       ),

@@ -8,7 +8,7 @@
 You do **not** need live merchant accounts before running `Chat 5`.
 
 1. **Step 1 (`Chat 5` builds the integration):** Antigravity writes all the Flutter checkout screens, backend webhook handlers, signature verification, and idempotency checks using **Sandbox (Test) Keys**. You can test fake payments, 75/25 cancellations, and wallet deductions right away.
-2. **Step 2 (Deploy the Public Website):** `Chat 5` also builds `public-site/`. Deploy that website to Cloudflare Pages first, because South African payment providers inspect your live website before approving your merchant account.
+2. **Step 2 (Deploy the Public Website):** `Chat 5` also builds `public-site/`. Deploy that website to **Firebase Hosting** first, because South African payment providers inspect your live website before approving your merchant account.
 3. **Step 3 (Apply for Merchant Accounts & Get API Keys):** You submit your FICA/business documents to the providers below.
 4. **Step 4 (Plug in the Keys):** Once approved, you paste your **Public Key**, **Secret Key**, and **Webhook Secret** into your Firebase Functions environment config (never hard-coded in Dart or pushed to GitHub) and switch from Sandbox to Live.
 

@@ -45,17 +45,17 @@ android {
             dimension = "environment"
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
-            resValue("string", "app_name", "ABE Dev")
+            resValue("string", "app_name", "Glossit Dev")
         }
         create("staging") {
             dimension = "environment"
             applicationIdSuffix = ".staging"
             versionNameSuffix = "-staging"
-            resValue("string", "app_name", "ABE Staging")
+            resValue("string", "app_name", "Glossit Staging")
         }
         create("prod") {
             dimension = "environment"
-            resValue("string", "app_name", "Aqeelah\\'s Beauty Empire")
+            resValue("string", "app_name", "Glossit")
         }
     }
 

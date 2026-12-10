@@ -165,7 +165,7 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Choose your city and how you will use Aqeelah\'s Beauty Empire.',
+                    'Choose your city and how you will use Glossit.',
                     style: textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 24),
@@ -235,7 +235,7 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
                     key: const Key('onboarding_role_salon'),
                     title: 'I own a nail bar or salon',
                     description:
-                        'Use our free synced chair calendar for your own clients and earn a flat chair fee when vetted ABE techs book your quiet hours.',
+                        'Use our free synced chair calendar for your own clients and earn a flat chair fee when vetted Glossit techs book your quiet hours.',
                     icon: Icons.storefront_outlined,
                     isSelected: _selectedRole == AbeUacGroupId.salonPartner,
                     onTap: () => setState(() {
@@ -283,7 +283,7 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'For client and technician safety, all ABE appointments take place at verified commercial venues (no house calls).',
+            'For client and technician safety, all Glossit appointments take place at verified commercial venues (no house calls).',
             style: textTheme.bodyMedium?.copyWith(fontSize: 13),
           ),
           const SizedBox(height: 12),

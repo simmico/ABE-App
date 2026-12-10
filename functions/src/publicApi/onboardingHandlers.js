@@ -189,7 +189,7 @@ export class PublicOnboardingHandlers {
       email,
       city,
       preferredLook,
-      voucherCodeIssued: 'ABE_FOUNDING_50',
+      voucherCodeIssued: 'GLOSSIT_FOUNDING_50',
       createdAtIso: new Date().toISOString(),
     };
     await this.store.saveWaitlistEntry(record);

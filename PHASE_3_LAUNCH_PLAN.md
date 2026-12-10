@@ -1,14 +1,15 @@
-# PHASE_3_LAUNCH_PLAN.md: Firebase Backend, Admin Console & Soft Launch Roadmap
+# PHASE_3_LAUNCH_PLAN.md: Glossit Firebase Backend, Admin Console & Soft Launch Roadmap
 
 > **Active Working Document (Single Source of Truth for Next Chat):**
 > All Phase 1 foundation items (`Item 1` to `Item 18`) and Phase 2 UI Polish (`Page 1` to `Page 15`) are **completed and merged into `dev`**.
-> Current working branch: **`feat/firebase-backend`** (`0` analyzer issues, `166/166` Flutter tests passing).
+> Current working branch: **`feat/firebase-backend`** (`0` analyser issues, `169/169` Flutter tests passing).
 
 ---
 
 ## 1. Quick Context Handoff (Read First in New Chat)
 - **Founders:** **Aqeelah** (Brand, Quality, CPT Ops) and **Rio** (Engineering, Architecture, JHB Ops).
-- **Placeholder Brand Name:** `"ABE"` (`Aqeelah's Beauty Empire`) is a placeholder until the final app name is chosen. Keep all brand strings centralised in `abe_app/lib/core/config/brand_config.dart` so renaming later is a clean single-config swap.
+- **Hosting Platform:** **Firebase Hosting only** (`https://abe-beauty-sa-6cc5a.web.app`, target `hosting:web-dashboards`). Cloudflare Pages is not used.
+- **Locked Brand Name & Rollout:** **Glossit** (formerly working title ABE). Full codebase (`abe_app/`, `public-site/`, `founder-hub/`, `functions/`, docs), bundled `AlexBrush-Regular.ttf`, Icon 01 PNGs (Web, Android, iOS), `GlossitSplashScreen`, and Brush Cursive logo spots (Splash, Welcome/Sign-In, Explore AppBar) are live on Firebase Hosting. See `brand/BRAND_GUIDELINES.md` for the visual spec and `abe_app/lib/core/config/brand_config.dart` for app tokens.
 - **Firebase Project (Spark Free Plan, R0/month):**
   - Account: `riolyng@gmail.com`
   - Project ID: **`abe-beauty-sa-6cc5a`** (Project Number: `168662738371`)
@@ -58,7 +59,7 @@
   - Rebuilt the Founder Admin Console (`MasterAdminCommandCentreScreen`) as a clean 6-tab console backed directly by Cloud Firestore (`abe-beauty-sa-6cc5a`) via `FirebaseBackendService` and `AdminCommandService`:
     - **Overview & Global Demo Mode Switch:** Live platform summary and global `app_config/runtime_flags` toggle to hide demo seed data once real CPT and JHB artists and studios are live.
     - **Artists:** Add, approve, edit, suspend, apply tier fast-track overrides, and review location move requests (paired with `AccountProfileScreen` location move request picker).
-    - **Studios & Partner Salons:** Add, verify, and edit `commercial_venues` records (name, city, suburb, address, GPS `latitude`/`longitude`, operating hours, chair count, and ABE chair allocation).
+    - **Studios & Partner Salons:** Add, verify, and edit `commercial_venues` records (name, city, suburb, address, GPS `latitude`/`longitude`, operating hours, chair count, and Glossit chair allocation).
     - **Promo Vouchers:** Create and revoke single-use-per-account, non-stackable promo codes.
     - **Disputes:** Resolve 3-photo disputes on the Spark plan without client-side wallet writes.
     - **Team & Access:** Staff UAC permission matrix and audit log aligned with signed-in staff UIDs in `main.dart`.
@@ -75,8 +76,8 @@
   - Handle Nail Artist SA bank details / KYC and weekly ZAR payout splits directly via the payment gateway API (subaccounts / transfer recipients).
 
 ### Milestone E: Final Branding, SSO & App Store Launch
-- [ ] **E1. Final App Name, Domain & Branded Auth Emails:**
-  - Replace `"ABE"` placeholder in `BrandConfig`, app icons, custom domain, and Firebase Auth email templates once the final brand name is decided.
+- [ ] **E1. Custom Domain & Branded Auth Emails:**
+  - Connect the production **Glossit** custom domain and configure Firebase Auth email templates with the locked Glossit branding (`brand/BRAND_GUIDELINES.md`).
 - [ ] **E2. Google & Apple SSO:**
   - Enable **Google Sign-In** and **Sign in with Apple** once the Apple Developer account is active (satisfies App Store requirement to offer Apple SSO alongside Google SSO).
 - [ ] **E3. Pre-Launch Cleanup & Device QA:**

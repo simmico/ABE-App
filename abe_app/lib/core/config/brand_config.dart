@@ -1,20 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Central brand and aesthetic configuration for Aqeelah's Beauty Empire (ABE).
+/// Central brand and aesthetic configuration for Glossit.
 ///
 /// Holds the brand name, tagline, launch cities, asset paths, typography families,
 /// and the official Warm Luxury ("Dusty Rose & Alabaster Studio") colour palette
 /// so they can be managed from a single source of truth.
 abstract final class BrandConfig {
   /// Full official brand name.
-  static const String appName = "Aqeelah's Beauty Empire";
+  static const String appName = 'Glossit';
 
-  /// Short brand monogram for compact badges and headers.
-  static const String shortName = 'ABE';
+  /// Short brand name for compact badges and headers.
+  static const String shortName = 'Glossit';
 
   /// Official brand tagline in UK/South African English (zero em-dashes).
   static const String tagline =
-      'Book the exact nail look you love. Verified studios in Cape Town and Johannesburg.';
+      'Book the exact nail look you love. Verified beauty studios in Cape Town and Johannesburg.';
 
   /// Venue safety statement displayed on discovery and booking screens.
   static const String venueSafetyStatement =
@@ -34,17 +34,20 @@ abstract final class BrandConfig {
   };
 
   /// Asset paths (swappable in one place).
-  static const String logoPrimaryAsset = 'assets/branding/abe_logo_primary.svg';
-  static const String logoMonogramAsset = 'assets/branding/abe_monogram.svg';
+  static const String logoPrimaryAsset =
+      'assets/branding/glossit_logo_primary.svg';
+  static const String logoMonogramAsset =
+      'assets/branding/glossit_monogram.svg';
   static const String certifiedProSealAsset =
       'assets/branding/certified_pro_seal.svg';
 
   /// Typography families.
+  static const String signatureFontFamily = 'Alex Brush';
   static const String headingFontFamily = 'Cormorant Garamond';
   static const String bodyFontFamily = 'Plus Jakarta Sans';
 
   // ---------------------------------------------------------------------------
-  // Official ABE Colour Tokens ("Dusty Rose & Alabaster Studio")
+  // Official Glossit Colour Tokens ("Dusty Rose & Alabaster Studio")
   // ---------------------------------------------------------------------------
 
   /// Primary app scaffold background (warm alabaster cream, `#FAF6F5`).
@@ -108,7 +111,7 @@ abstract final class BrandConfig {
   ];
 
   /// Platform fee percentage (15%) and cancellation split constants.
-  /// Phase 1 launch policy: 100% credited to Client ABE Wallet (0% client fee).
+  /// Phase 1 launch policy: 100% credited to Client Glossit Wallet (0% client fee).
   static const double platformFeeRate = 0.15;
   static const double clientLateCancelWalletRefundRate = 1.00;
   static const double clientLateCancelTechCompensationRate = 0.00;

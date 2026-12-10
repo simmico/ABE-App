@@ -337,7 +337,7 @@ class WalletAndLedgerService {
         techCompensatedCents: 0,
         apologyVoucher: apologyVoucher,
         message:
-            '100% credited to client ABE Wallet plus single-use voucher ${apologyVoucher.code} (R${apologyVoucher.discountValue} off).',
+            '100% credited to client Glossit Wallet plus single-use voucher ${apologyVoucher.code} (R${apologyVoucher.discountValue} off).',
       );
     } else {
       final clientCreditCents =
@@ -384,7 +384,7 @@ class WalletAndLedgerService {
         cancelledByTech: false,
         clientWalletCreditedCents: clientCreditCents,
         techCompensatedCents: techCompCents,
-        message: '100% credited to your ABE Wallet.',
+        message: '100% credited to your Glossit Wallet.',
       );
     }
 

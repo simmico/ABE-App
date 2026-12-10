@@ -50,7 +50,7 @@ class _DisputeSupportQueueScreenState extends State<DisputeSupportQueueScreen> {
       setState(() {
         _isError = false;
         _statusMessage =
-            'Dispute ${ticket.id} resolved: credited client ABE Wallet.';
+            'Dispute ${ticket.id} resolved: credited client Glossit Wallet.';
       });
     } catch (_) {
       setState(() {

@@ -59,7 +59,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
 
     final cleanName = _isRegisterMode
         ? InputSanitiser.sanitiseText(_nameController.text, maxLength: 100)
-        : 'ABE Member';
+        : 'Glossit Member';
     final cleanEmail =
         InputSanitiser.sanitiseText(_emailController.text, maxLength: 140);
     final password = _passwordController.text;
@@ -71,7 +71,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
 
     final result = _isRegisterMode
         ? await FirebaseBackendService.instance.registerWithEmail(
-            fullName: cleanName.isEmpty ? 'ABE Member' : cleanName,
+            fullName: cleanName.isEmpty ? 'Glossit Member' : cleanName,
             email: cleanEmail,
             password: password,
             roleCode: _selectedRole.code,
@@ -99,7 +99,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
     widget.onAuthenticated(
       fullName: result.displayName?.isNotEmpty == true
           ? result.displayName!
-          : (cleanName.isEmpty ? 'ABE Member' : cleanName),
+          : (cleanName.isEmpty ? 'Glossit Member' : cleanName),
       email: result.email ?? cleanEmail,
       isNewRegistration: _isRegisterMode,
       selectedRole: _selectedRole,
@@ -519,10 +519,16 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        Text(
+        const Text(
           BrandConfig.appName,
           textAlign: TextAlign.center,
-          style: textTheme.displayMedium,
+          style: TextStyle(
+            fontFamily: BrandConfig.signatureFontFamily,
+            fontSize: 58,
+            fontWeight: FontWeight.w400,
+            height: 1.05,
+            color: BrandConfig.espresso,
+          ),
         ),
         const SizedBox(height: 8),
         Text(

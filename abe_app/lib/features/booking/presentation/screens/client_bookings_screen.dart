@@ -468,7 +468,7 @@ class _BookingCard extends StatelessWidget {
           ),
           title: const Text('Would you like to cancel?'),
           content: Text(
-            '100% (R${booking.totalPriceZar}) will be credited straight to your ABE Wallet to use on your next booking.',
+            '100% (R${booking.totalPriceZar}) will be credited straight to your Glossit Wallet to use on your next booking.',
           ),
           actions: <Widget>[
             TextButton(
@@ -599,7 +599,7 @@ class _BookingCard extends StatelessWidget {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text(
-                        'Issue submitted to ABE Support. We will review both photos and follow up.',
+                        'Issue submitted to Glossit Support. We will review both photos and follow up.',
                       ),
                     ),
                   );

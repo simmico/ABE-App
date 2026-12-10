@@ -479,7 +479,7 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${_workspace.totalChairs} total chairs • ${_workspace.abeAllocatedChairs} allocated to ABE',
+                        '${_workspace.totalChairs} total chairs • ${_workspace.abeAllocatedChairs} allocated to Glossit',
                         style: textTheme.bodySmall?.copyWith(
                           color: BrandConfig.textMuted,
                           fontWeight: FontWeight.w600,
@@ -641,7 +641,7 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
                   border: Border.all(color: BrandConfig.borderWarm),
                 ),
                 child: Text(
-                  isAbeAllocated ? 'Open to ABE & Walk-Ins' : 'Salon Walk-Ins Only',
+                  isAbeAllocated ? 'Open to Glossit & Walk-Ins' : 'Salon Walk-Ins Only',
                   style: textTheme.labelSmall?.copyWith(
                     color: isAbeAllocated
                         ? BrandConfig.roseDark
@@ -773,7 +773,7 @@ class SalonEarningsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Flat chair fee: R${workspace.flatChairFeeZar} per ABE booking • Paid weekly on Thursdays',
+                    'Flat chair fee: R${workspace.flatChairFeeZar} per Glossit booking • Paid weekly on Thursdays',
                     style: textTheme.bodySmall?.copyWith(
                       color: BrandConfig.textMuted,
                     ),
@@ -782,7 +782,7 @@ class SalonEarningsScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 18),
-            Text('Recent ABE Chair Bookings', style: textTheme.titleLarge),
+            Text('Recent Glossit Chair Bookings', style: textTheme.titleLarge),
             const SizedBox(height: 10),
             if (abeBookings.isEmpty)
               Container(
@@ -793,7 +793,7 @@ class SalonEarningsScreen extends StatelessWidget {
                   border: Border.all(color: BrandConfig.borderWarm),
                 ),
                 child: Text(
-                  'Chair fees from ABE bookings at your salon will appear here.',
+                  'Chair fees from Glossit bookings at your salon will appear here.',
                   style: textTheme.bodyMedium,
                 ),
               )
@@ -1050,13 +1050,13 @@ class _SalonSettingsScreenState extends State<SalonSettingsScreen> {
                         color: BrandConfig.roseDark,
                       ),
                       title: Text(
-                        'Chairs & ABE Allocation',
+                        'Chairs & Glossit Allocation',
                         style: textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                       subtitle: Text(
-                        '${ws.totalChairs} total chairs • ${ws.abeAllocatedChairs} for ABE • R${ws.flatChairFeeZar} fee',
+                        '${ws.totalChairs} total chairs • ${ws.abeAllocatedChairs} for Glossit • R${ws.flatChairFeeZar} fee',
                         style: textTheme.bodySmall?.copyWith(
                           color: BrandConfig.textMuted,
                         ),
@@ -1458,7 +1458,7 @@ class _SalonChairsEditPageState extends State<_SalonChairsEditPage> {
     final textTheme = Theme.of(context).textTheme;
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
-      appBar: AppBar(title: const Text('Chairs & ABE Allocation')),
+      appBar: AppBar(title: const Text('Chairs & Glossit Allocation')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
@@ -1498,7 +1498,7 @@ class _SalonChairsEditPageState extends State<_SalonChairsEditPage> {
                   const Divider(height: 20, color: BrandConfig.borderWarm),
                   _stepperRow(
                     textTheme,
-                    label: 'Chairs Allocated to ABE',
+                    label: 'Chairs Allocated to Glossit',
                     value: _abeChairs,
                     onDecrement: () => setState(() {
                       _abeChairs = (_abeChairs - 1).clamp(0, _totalChairs);
@@ -1515,7 +1515,7 @@ class _SalonChairsEditPageState extends State<_SalonChairsEditPage> {
                     controller: _feeController,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                      labelText: 'Flat Chair Fee per ABE Booking',
+                      labelText: 'Flat Chair Fee per Glossit Booking',
                       prefixText: 'R ',
                     ),
                   ),

@@ -322,7 +322,7 @@
       try {
         await postJsonSafe('/submitWaitlistClaim', payload);
         form.reset();
-        showStatus('waitlist-form-status', 'You are on the ' + payload.city + ' waitlist! Use voucher ABE_FOUNDING_50 at checkout.', true);
+        showStatus('waitlist-form-status', 'You are on the ' + payload.city + ' waitlist! Use voucher GLOSSIT_FOUNDING_50 at checkout.', true);
       } catch (err) {
         showStatus('waitlist-form-status', err.message || 'Could not reach the server. Please check your connection and try again.', false);
       }

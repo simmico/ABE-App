@@ -289,7 +289,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                 _isProcessing
                     ? 'Processing payment...'
                     : (preview.remainingGatewayDueZarCents == 0
-                        ? 'Confirm Booking with ABE Wallet'
+                        ? 'Confirm Booking with Glossit Wallet'
                         : 'Pay ${_formatZar(dueZar)} Securely'),
                 style: textTheme.titleMedium?.copyWith(
                   color: Colors.white,

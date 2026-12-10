@@ -1,7 +1,7 @@
-# AGENTS.md: Global Rules for Antigravity & Google Jules
+# AGENTS.md: Glossit Global Rules for Antigravity & Subagents
 
-> **Mandatory Instructions for All AI Agents (Antigravity, Subagents, and Google Jules):**
-> Read this file and `PROJECT_CONTEXT.md` before writing any code, creating any UI, or modifying any database schema.
+> **Mandatory Instructions for All AI Agents (Antigravity and Subagents):**
+> Read this file, `PROJECT_CONTEXT.md`, and `brand/BRAND_GUIDELINES.md` before writing any code, creating any UI, or modifying any database schema.
 
 ---
 
@@ -33,13 +33,14 @@ Every feature, API endpoint, and database security rule must enforce these invar
 5. **Closed-Loop Wallet & Automated Cancellation Splits:**
    - **15% Platform Fee** on every completed booking.
    - **Customer Wallet is Closed-Loop:** Clients can spend wallet credits at checkout, but there must **never** be a client cash-withdrawal endpoint, and client SDKs must **never** have direct write access to `walletBalance`.
-   - **Client Cancellation (Phase 1 Launch):** Automatically credits **100%** to the client's ABE Wallet (0% cancellation fee; serial cancellations tracked quietly for Admin).
-   - **Tech Cancellation:** Automatically credits **100%** to the client's ABE Wallet plus generates a discount voucher for their next booking with any tech.
+   - **Client Cancellation (Phase 1 Launch):** Automatically credits **100%** to the client's Glossit Wallet (0% cancellation fee; serial cancellations tracked quietly for Admin).
+   - **Tech Cancellation:** Automatically credits **100%** to the client's Glossit Wallet plus generates a discount voucher for their next booking with any tech.
 
 ---
 
-## 3. Anti-AI Design System ("Warm Luxury Beauty Studio")
-Never generate default blue/purple Material templates or generic AI dashboards. Follow `.agents/skills/abe-anti-ai-design/SKILL.md`:
+## 3. Glossit Brand Identity & Anti-AI Design System ("Warm Luxury Beauty Studio")
+Never generate default blue/purple Material templates or generic AI dashboards. Follow `brand/BRAND_GUIDELINES.md` (the locked visual source of truth) and `.agents/skills/abe-anti-ai-design/SKILL.md`:
+- **Brand Name & Wordmark:** **Glossit** (formerly working title ABE). Primary wordmark uses Brush Cursive *Alex Brush* (`#2B2123`) on Soft Blush (`#F5E6E8`); App Icon uses **Icon 01** (full Brush Cursive `Glossit` centred on a Soft Blush satin tile `#F8ECEE` to `#EED7DB`).
 - **Colour Tokens:**
   - Alabaster Cream Background: `#FAF6F5`
   - Pure Surface Card: `#FFFFFF`
@@ -50,6 +51,7 @@ Never generate default blue/purple Material templates or generic AI dashboards. 
   - Warm Border Hairline: `#EADCD9`
   - Sage Success: `#5E8C76`
 - **Typography:**
+  - Brand Signature / Wordmark & Splash `G`: *Alex Brush* (Brush Cursive)
   - Editorial Headings: *Cormorant Garamond* (semi-bold/bold, tight tracking)
   - Body, Prices, Badges & Controls: *Plus Jakarta Sans*
 - **Component Feel:** Generous padding, `14px` to `22px` border radii, subtle warm borders (`1px solid #EADCD9`), soft espresso shadows (`rgba(43, 33, 35, 0.05)`), and high-contrast price/duration pills stamped cleanly onto nail photography.

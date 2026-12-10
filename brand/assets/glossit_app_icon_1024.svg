@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="softBlushMatte" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8ECEE"/>
+      <stop offset="100%" stop-color="#EED7DB"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#softBlushMatte)"/>
+  <text x="512" y="614"
+        text-anchor="middle"
+        font-family="'Alex Brush', 'Brush Script MT', cursive"
+        font-size="382"
+        font-weight="400"
+        fill="#2B2123">Glossit</text>
+</svg>
