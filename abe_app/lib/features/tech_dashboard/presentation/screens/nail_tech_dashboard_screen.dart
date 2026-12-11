@@ -11,15 +11,11 @@ class NailTechDashboardScreen extends StatelessWidget {
   const NailTechDashboardScreen({
     super.key,
     required this.snapshot,
-    this.onOpenCalendarSetup,
-    this.onOpenPortfolioUpload,
     this.onBack,
     this.appBarActions,
   });
 
   final TechDashboardSnapshot snapshot;
-  final VoidCallback? onOpenCalendarSetup;
-  final VoidCallback? onOpenPortfolioUpload;
   final VoidCallback? onBack;
   final List<Widget>? appBarActions;
 

@@ -37,6 +37,16 @@ class CouponVoucherService {
         issuedForReason: 'First booking welcome voucher',
       ),
       PromoCouponRecord(
+        id: 'vch_glossit_welcome_50',
+        code: 'GLOSSITWELCOME50',
+        discountType: VoucherDiscountType.fixedZar,
+        discountValue: 50,
+        minSpendZar: 350,
+        maxRedemptions: 500,
+        perUserLimit: 1,
+        issuedForReason: 'First booking Glossit welcome voucher',
+      ),
+      PromoCouponRecord(
         id: 'vch_founding_100',
         code: 'FOUNDING100',
         discountType: VoucherDiscountType.fixedZar,
@@ -111,13 +121,13 @@ class CouponVoucherService {
     final suffix = cleanBooking.isEmpty
         ? _clock().millisecondsSinceEpoch.toString().substring(7)
         : '${cleanBooking}_$_apologySequence';
-    final code = InputSanitiser.sanitiseVoucherCode('ABE_CARE_$suffix');
+    final code = InputSanitiser.sanitiseVoucherCode('GLOSSIT_CARE_$suffix');
     final voucher = PromoCouponRecord(
       id: 'vch_apology_${_clock().millisecondsSinceEpoch}_$_apologySequence',
       code: code,
       discountType: VoucherDiscountType.fixedZar,
       discountValue: discountZar,
-      minSpendZar: 150,
+      minSpendZar: 250,
       maxRedemptions: 1,
       perUserLimit: 1,
       expiresAtUtc: _clock().toUtc().add(const Duration(days: 60)),

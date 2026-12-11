@@ -1,3 +1,4 @@
+import 'package:abe_app/features/wallet/domain/models/voucher_code.dart';
 import 'package:abe_app/features/wallet/domain/models/wallet_ledger_models.dart';
 import 'package:abe_app/features/wallet/domain/services/coupon_voucher_service.dart';
 import 'package:abe_app/features/wallet/domain/services/wallet_and_ledger_service.dart';
@@ -172,8 +173,61 @@ void main() {
       expect(techCancel.clientWalletCreditedCents, equals(50000));
       expect(techCancel.techCompensatedCents, equals(0));
       expect(techCancel.apologyVoucher, isNotNull);
+      expect(techCancel.apologyVoucher!.code, startsWith('GLOSSIT_CARE_'));
+      expect(techCancel.apologyVoucher!.minSpendZar, equals(250));
       expect(techCancel.apologyVoucher!.maxRedemptions, equals(1));
       expect(techCancel.apologyVoucher!.assignedToUserId, equals('client_b'));
+
+      // Apology voucher rejects spend below R250 floor
+      final belowFloorVoucher = service.voucherService.validateCoupon(
+        rawCode: techCancel.apologyVoucher!.code,
+        userId: 'client_b',
+        subtotalZar: 249,
+      );
+      expect(belowFloorVoucher.valid, isFalse);
+
+      // 3-line ledger settlement with Partner Salon chair fee + Founding 0% fee
+      service.recordCompletedBookingSettlement(
+        bookingId: 'bk_3line_founding',
+        techId: 'tech_founding',
+        grossAmountCents: 50000, // R500
+        completionPhotoUrl: 'https://storage.abe.co.za/completions/bk_3line.jpg',
+        idempotencyKey: 'settle_3line_1',
+        chairFeeCents: 14250, // R142.50 (28.5% <= 35%)
+        salonVenueId: 'venue_cpt_seapoint_02',
+        artistCompletedBookingsCount: 1, // Founding 0% fee
+      );
+      expect(
+        service.getSalonPendingPayoutCents('venue_cpt_seapoint_02'),
+        equals(14250),
+      );
+      expect(
+        service.getTechAccount('tech_founding').unpaidNetEarningsCents,
+        equals(35750), // 50000 - 0 - 14250
+      );
+      final threeLineEntries = service.ledgerEntries
+          .where((e) => e.bookingId == 'bk_3line_founding')
+          .toList();
+      expect(threeLineEntries, hasLength(3));
+      expect(
+        threeLineEntries.any(
+          (e) =>
+              e.entryType == LedgerEntryType.salonChairFeeCredit &&
+              e.entryType.code == 'salon_chair_fee_credit' &&
+              e.amountZarCents == 14250,
+        ),
+        isTrue,
+      );
+
+      // Verify VoucherCode extracted model works directly
+      final directVoucher = VoucherCode(
+        id: 'vch_direct_1',
+        code: 'GLOSSIT250',
+        discountAmountZar: 50,
+        minSpendZar: 250,
+        maxUses: 1,
+      );
+      expect(directVoucher.canRedeem, isTrue);
     });
 
     test('CouponVoucherService enforces percentage/fixed, per-user limits, pause, and rate limiting', () {

@@ -2,11 +2,10 @@ import '../../../booking/domain/models/booking_modifier.dart';
 import '../../../booking/domain/models/booking_venue_models.dart';
 import '../../../../core/utils/input_sanitiser.dart';
 
-/// Supported South African payment gateway providers.
+/// Supported South African payment providers (Peach Payments Growth Plan +
+/// Glossit Closed-Loop Wallet).
 enum PaymentGatewayProvider {
-  paystack('paystack', 'Paystack South Africa'),
   peachPayments('peach_payments', 'Peach Payments'),
-  payJustNow('payjustnow', 'PayJustNow BNPL'),
   abeWallet('abe_wallet', 'Glossit Closed-Loop Wallet');
 
   const PaymentGatewayProvider(this.code, this.displayName);
@@ -18,8 +17,7 @@ enum PaymentGatewayProvider {
 /// Supported checkout payment methods in ZAR.
 enum PaymentMethodType {
   card('card', 'Debit or Credit Card'),
-  instantEft('instant_eft', 'Instant EFT (SA Banks)'),
-  bnplPayJustNow('bnpl_payjustnow', 'PayJustNow (3 Interest-Free Instalments)'),
+  instantEft('instant_eft', 'Instant EFT / Pay by Bank'),
   walletFullCover('wallet_full_cover', 'Glossit Wallet & Voucher');
 
   const PaymentMethodType(this.code, this.label);
@@ -28,10 +26,10 @@ enum PaymentMethodType {
   final String label;
 }
 
-/// Tokenised card reference returned by Paystack or Peach Payments.
+/// Tokenised card reference returned by Peach Payments.
 ///
 /// Raw card numbers (PAN) and CVV values are never stored or transmitted
-/// through ABE domain models.
+/// through Glossit domain models.
 class SavedCardToken {
   SavedCardToken({
     required String id,
@@ -110,41 +108,6 @@ class SavedCardToken {
   }
 }
 
-/// 3-instalment schedule preview for PayJustNow BNPL checkouts.
-class PayJustNowInstalmentPlan {
-  const PayJustNowInstalmentPlan({
-    required this.totalZarCents,
-    required this.firstInstalmentCents,
-    required this.secondInstalmentCents,
-    required this.thirdInstalmentCents,
-  });
-
-  factory PayJustNowInstalmentPlan.fromTotalCents(int totalZarCents) {
-    final validTotal = InputSanitiser.requireNonNegativeInt(
-      totalZarCents,
-      fieldName: 'totalZarCents',
-      strictlyPositive: true,
-    );
-    final baseInstalment = validTotal ~/ 3;
-    final remainder = validTotal - (baseInstalment * 3);
-    return PayJustNowInstalmentPlan(
-      totalZarCents: validTotal,
-      firstInstalmentCents: baseInstalment + remainder,
-      secondInstalmentCents: baseInstalment,
-      thirdInstalmentCents: baseInstalment,
-    );
-  }
-
-  final int totalZarCents;
-  final int firstInstalmentCents;
-  final int secondInstalmentCents;
-  final int thirdInstalmentCents;
-
-  double get firstInstalmentZar => firstInstalmentCents / 100.0;
-  double get secondInstalmentZar => secondInstalmentCents / 100.0;
-  double get thirdInstalmentZar => thirdInstalmentCents / 100.0;
-}
-
 /// Input payload to initiate a booking checkout session.
 class PaymentCheckoutRequest {
   PaymentCheckoutRequest({
@@ -155,11 +118,12 @@ class PaymentCheckoutRequest {
     required this.quote,
     required this.venueSelection,
     required this.paymentMethod,
-    this.preferredCardOrEftProvider = PaymentGatewayProvider.paystack,
+    this.preferredCardOrEftProvider = PaymentGatewayProvider.peachPayments,
     String? voucherCode,
     this.maxWalletToApplyCents,
     this.saveCardForFutureBookings = false,
     String? savedCardTokenId,
+    String? deviceId,
     required String idempotencyKey,
   })  : bookingId = InputSanitiser.sanitiseText(bookingId, maxLength: 128),
         clientId = InputSanitiser.sanitiseText(clientId, maxLength: 128),
@@ -171,6 +135,9 @@ class PaymentCheckoutRequest {
         savedCardTokenId = savedCardTokenId == null
             ? null
             : InputSanitiser.sanitiseText(savedCardTokenId, maxLength: 128),
+        deviceId = deviceId == null
+            ? null
+            : InputSanitiser.sanitiseText(deviceId, maxLength: 128),
         idempotencyKey = InputSanitiser.sanitiseText(
           idempotencyKey,
           maxLength: 160,
@@ -192,12 +159,6 @@ class PaymentCheckoutRequest {
         'A valid client email address is required for ZAR gateway receipts.',
       );
     }
-    if (preferredCardOrEftProvider == PaymentGatewayProvider.payJustNow &&
-        paymentMethod != PaymentMethodType.bnplPayJustNow) {
-      throw ArgumentError(
-        'PayJustNow provider may only be used with PaymentMethodType.bnplPayJustNow.',
-      );
-    }
   }
 
   final String bookingId;
@@ -212,10 +173,11 @@ class PaymentCheckoutRequest {
   final int? maxWalletToApplyCents;
   final bool saveCardForFutureBookings;
   final String? savedCardTokenId;
+  final String? deviceId;
   final String idempotencyKey;
 }
 
-/// Checkout session returned by the selected SA payment adapter.
+/// Checkout session returned by the Peach Payments adapter.
 class GatewayCheckoutSession {
   GatewayCheckoutSession({
     required String sessionId,
@@ -225,7 +187,6 @@ class GatewayCheckoutSession {
     required String authorizationUrl,
     required int amountDueZarCents,
     required String idempotencyKey,
-    this.instalmentPlan,
     this.status = 'pending',
     Map<String, String> metadata = const <String, String>{},
   })  : sessionId = InputSanitiser.sanitiseText(sessionId, maxLength: 128),
@@ -258,7 +219,6 @@ class GatewayCheckoutSession {
   final String authorizationUrl;
   final int amountDueZarCents;
   final String idempotencyKey;
-  final PayJustNowInstalmentPlan? instalmentPlan;
   final String status;
   final Map<String, String> metadata;
 

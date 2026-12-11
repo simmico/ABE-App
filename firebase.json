@@ -58,20 +58,7 @@
             },
             {
               "key": "Content-Security-Policy",
-              "value": "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://firebasestorage.googleapis.com data:; connect-src 'self' https://africa-south1-abe-sa-prod.cloudfunctions.net; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests"
-            }
-          ]
-        },
-        {
-          "source": "/admin-seeder.html",
-          "headers": [
-            {
-              "key": "X-Robots-Tag",
-              "value": "noindex, nofollow, noarchive"
-            },
-            {
-              "key": "Cache-Control",
-              "value": "no-store, max-age=0"
+              "value": "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' https://firebasestorage.googleapis.com data:; connect-src 'self' https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests"
             }
           ]
         }

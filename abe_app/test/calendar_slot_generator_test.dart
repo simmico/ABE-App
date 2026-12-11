@@ -1,7 +1,6 @@
 import 'package:abe_app/core/theme/abe_theme.dart';
 import 'package:abe_app/features/calendar/domain/models/calendar_models.dart';
 import 'package:abe_app/features/calendar/domain/services/slot_generator_service.dart';
-import 'package:abe_app/features/calendar/presentation/screens/tech_calendar_setup_screen.dart';
 import 'package:abe_app/features/calendar/presentation/widgets/client_slot_picker_sheet.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -160,41 +159,6 @@ void main() {
   });
 
   group('Calendar Presentation Widget Tests', () {
-    testWidgets('TechCalendarSetupScreen toggles day, blocks time, and saves',
-        (WidgetTester tester) async {
-      TechAvailabilitySchedule? saved;
-      final initial = TechAvailabilitySchedule.defaultStudio(techId: 'tech_1');
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AbeTheme.lightTheme,
-          home: TechCalendarSetupScreen(
-            initialSchedule: initial,
-            onSave: (schedule) => saved = schedule,
-          ),
-        ),
-      );
-
-      await tester.drag(find.byType(ListView), const Offset(0, -350));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey<String>('day_switch_1')));
-      await tester.pumpAndSettle();
-
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('add_block_time_button')),
-        200,
-      );
-      await tester.tap(find.byKey(const Key('add_block_time_button')));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const Key('save_studio_hours_button')));
-      await tester.pumpAndSettle();
-
-      expect(saved, isNotNull);
-      expect(saved!.weeklyHours[DateTime.monday]!.isWorkingDay, isTrue);
-      expect(saved!.blockedWindowsByDate, isNotEmpty);
-    });
-
     testWidgets('ClientSlotPickerSheet selects slot and triggers confirmation',
         (WidgetTester tester) async {
       AppointmentSlot? confirmed;

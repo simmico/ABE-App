@@ -25,7 +25,7 @@ import 'package:material_ui/material_ui.dart';
 void registerAbeLifecycleE2eTests() {
   group('ABE End-to-End Lifecycle Integration (Sub-task 17.2)', () {
     testWidgets(
-      'Discovery -> Modifier & Voucher -> Venue Check -> Upfront Payment -> 4-Digit PIN -> Live Camera -> Tech Ledger -> Stock-Up Store -> 75/25 Cancel Split',
+      'Discovery -> Modifier & Voucher -> Venue Check -> Upfront Payment -> 4-Digit PIN -> Live Camera -> Tech Ledger -> Stock-Up Store -> 100% Wallet Cancel',
       (WidgetTester tester) async {
         const clientId = 'client_e2e_01';
         const bookingId = 'bk_e2e_01';
@@ -139,7 +139,7 @@ void registerAbeLifecycleE2eTests() {
         expect(bookingPayload.verifiedStudioId, verifiedStudio.id);
 
         // ------------------------------------------------------------------
-        // Step 4: Upfront Payment (R100 ABE Wallet + Paystack ZAR)
+        // Step 4: Upfront Payment (R100 Glossit Wallet + Peach Payments ZAR)
         // ------------------------------------------------------------------
         walletService.creditClientWallet(
           clientId: clientId,
@@ -155,7 +155,7 @@ void registerAbeLifecycleE2eTests() {
             home: CheckoutPaymentScreen(
               bookingId: bookingId,
               clientId: clientId,
-              clientEmail: 'amara@abe.co.za',
+              clientEmail: 'amara@glossit.co.za',
               contract: contract,
               quote: quote,
               venueSelection: venueSelection,

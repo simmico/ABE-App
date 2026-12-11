@@ -15,9 +15,9 @@ class AbeRemoteConfigKeys {
   static const String minimumSupportedVersion = 'abe_min_supported_version';
 
   static const Map<String, Object> defaults = <String, Object>{
-    payJustNowBnpl: true,
+    payJustNowBnpl: false,
     emptyChairSalonPartner: true,
-    stockUpSupplyStore: true,
+    stockUpSupplyStore: false,
     closedLoopWallet: true,
     monthlyBeautyBox: false,
     softLaunchCities: 'CPT,JHB',

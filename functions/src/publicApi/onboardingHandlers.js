@@ -247,13 +247,13 @@ export class PublicOnboardingHandlers {
     const baseDurationMinutes = Number(safe.baseDurationMinutes);
     if (
       !Number.isFinite(basePriceZar) ||
-      basePriceZar < 150 ||
+      basePriceZar < 250 ||
       basePriceZar > 5000 ||
       !Number.isFinite(baseDurationMinutes) ||
       baseDurationMinutes < 30 ||
       baseDurationMinutes > 300
     ) {
-      throw new Error('Price must be R150 to R5,000 and duration must be 30 to 300 minutes.');
+      throw new Error('Price must be R250 to R5,000 and duration must be 30 to 300 minutes.');
     }
 
     const photoUrl = sanitiseSingleLine(safe.photoUrl, 500);
@@ -290,6 +290,7 @@ export class PublicOnboardingHandlers {
       venueType: normalisedVenueType,
       styleCategory: sanitiseSingleLine(safe.styleCategory || 'BIAB & Structured Gel', 80),
       allowedModifiers: [],
+      moderationStatus: 'approved',
       seededBy: actor.uid,
       createdAtIso: nowIso,
     };

@@ -1,8 +1,10 @@
+import '../../../../core/config/brand_config.dart';
 import '../../../../core/utils/input_sanitiser.dart';
 import '../../../venue/domain/models/commercial_venue.dart';
 import '../models/booking_venue_models.dart';
+import 'booking_calculator_service.dart';
 
-/// Enforces ABE's Strict Venue-Only Policy (Zero House Calls) during booking
+/// Enforces Glossit's Strict Venue-Only Policy (Zero House Calls) during booking
 /// venue selection and payload validation.
 class VenueSelectionService {
   VenueSelectionService({
@@ -48,7 +50,11 @@ class VenueSelectionService {
         address: '118 Regent Road, Sea Point, Cape Town',
         type: CommercialVenueType.partnerSalon,
         isVerified: true,
-        emptyChairFeeZar: 95,
+        hourlyChairRateCents: 9500,
+        addendumAccepted: true,
+        addendumVersion: 'v1.0',
+        receptionCheckInReady: true,
+        bankDetailsVerified: true,
       ),
       CommercialVenue(
         id: 'venue_jhb_sandton_01',
@@ -58,7 +64,7 @@ class VenueSelectionService {
         address: '19 Cradock Avenue, Rosebank, Johannesburg',
         type: CommercialVenueType.verifiedStudio,
         isVerified: true,
-        emptyChairFeeZar: 0,
+        hourlyChairRateCents: 0,
       ),
       CommercialVenue(
         id: 'venue_jhb_bryanston_02',
@@ -68,7 +74,11 @@ class VenueSelectionService {
         address: '74 Sloane Street, Bryanston, Johannesburg',
         type: CommercialVenueType.partnerSalon,
         isVerified: true,
-        emptyChairFeeZar: 110,
+        hourlyChairRateCents: 11000,
+        addendumAccepted: true,
+        addendumVersion: 'v1.0',
+        receptionCheckInReady: true,
+        bankDetailsVerified: true,
       ),
     ];
   }
@@ -83,7 +93,7 @@ class VenueSelectionService {
         city: 'CPT',
         suburb: 'Sea Point',
         address: '118 Regent Road, Sea Point, Cape Town',
-        chairFeeZar: 95,
+        hourlyChairRateCents: 9500,
         windowLabel: 'Tue - Thu • 09:30 - 14:30',
         isAvailable: true,
       ),
@@ -94,7 +104,7 @@ class VenueSelectionService {
         city: 'JHB',
         suburb: 'Bryanston',
         address: '74 Sloane Street, Bryanston, Johannesburg',
-        chairFeeZar: 110,
+        hourlyChairRateCents: 11000,
         windowLabel: 'Mon - Wed • 10:00 - 15:00',
         isAvailable: true,
       ),
@@ -125,6 +135,41 @@ class VenueSelectionService {
               (normalisedCity == null || slot.city == normalisedCity),
         )
         .toList(growable: false);
+  }
+
+  /// Lists available partner salon chair slots whose parent venue is verified,
+  /// has signed the Partner Salon Addendum, and satisfies `Chair Fee <= 35% of Look Price`.
+  List<PartnerSalonChairSlot> listCompliantPartnerChairSlots({
+    required int lookPriceCents,
+    required int durationMinutes,
+    String? city,
+  }) {
+    if (lookPriceCents < BrandConfig.minBasePriceCents || durationMinutes <= 0) {
+      return const <PartnerSalonChairSlot>[];
+    }
+    final normalisedCity =
+        city == null ? null : InputSanitiser.validateCityCode(city);
+    return _partnerChairSlots.where((slot) {
+      if (!slot.isAvailable) return false;
+      if (normalisedCity != null && slot.city != normalisedCity) return false;
+      final venue = findVerifiedVenueById(slot.venueId);
+      if (venue == null ||
+          !venue.isVerified ||
+          venue.type != CommercialVenueType.partnerSalon ||
+          !venue.addendumAccepted) {
+        return false;
+      }
+      final resolvedHourlyCents = venue.hourlyChairRateCents > 0
+          ? venue.hourlyChairRateCents
+          : slot.hourlyChairRateCents;
+      final billedHalfHourBlocks = (durationMinutes + 29) ~/ 30;
+      final chairFeeCents =
+          ((billedHalfHourBlocks * resolvedHourlyCents) / 2).round();
+      return BookingCalculatorService.isChairFeeCompliant(
+        lookPriceCents,
+        chairFeeCents,
+      );
+    }).toList(growable: false);
   }
 
   CommercialVenue? findVerifiedVenueById(String venueId) {
@@ -189,6 +234,7 @@ class VenueSelectionService {
     required int totalDurationMinutes,
     required DateTime scheduledAt,
     List<String> selectedModifierIds = const <String>[],
+    int chairFeeCents = 0,
   }) {
     final cleanId = InputSanitiser.sanitiseText(bookingId, maxLength: 128);
     final cleanClientId = InputSanitiser.sanitiseText(clientId, maxLength: 128);
@@ -203,11 +249,11 @@ class VenueSelectionService {
         cleanContractId.isEmpty) {
       throw ArgumentError('Booking identifiers cannot be empty.');
     }
-    if (totalPriceZar <= 0) {
+    if (totalPriceZar < BrandConfig.minBasePriceZar) {
       throw ArgumentError.value(
         totalPriceZar,
         'totalPriceZar',
-        'Booking totalPriceZar must be greater than zero.',
+        'Booking totalPriceZar must meet the R${BrandConfig.minBasePriceZar} minimum floor.',
       );
     }
     if (totalDurationMinutes <= 0) {
@@ -215,6 +261,20 @@ class VenueSelectionService {
         totalDurationMinutes,
         'totalDurationMinutes',
         'Booking totalDurationMinutes must be greater than zero.',
+      );
+    }
+    final validChairFeeCents = InputSanitiser.requireNonNegativeInt(
+      chairFeeCents,
+      fieldName: 'chairFeeCents',
+    );
+    if (!BookingCalculatorService.isChairFeeCompliant(
+      totalPriceZar * 100,
+      validChairFeeCents,
+    )) {
+      throw ArgumentError.value(
+        chairFeeCents,
+        'chairFeeCents',
+        'Partner salon chair fee exceeds ${BrandConfig.maxChairFeePercent}% of look price.',
       );
     }
     if (!venueSelection.venue.isVerified) {
@@ -297,6 +357,31 @@ class VenueSelectionService {
     _rejectResidentialText(
       '${payload['venueName'] ?? ''} ${payload['address'] ?? ''} ${payload['notes'] ?? ''}',
     );
+
+    if (payload.containsKey('totalPriceZar')) {
+      final totalPriceZar = (payload['totalPriceZar'] as num?)?.toInt() ?? 0;
+      if (totalPriceZar < BrandConfig.minBasePriceZar) {
+        throw ArgumentError.value(
+          totalPriceZar,
+          'totalPriceZar',
+          'Booking totalPriceZar must meet the R${BrandConfig.minBasePriceZar} minimum floor.',
+        );
+      }
+      if (payload.containsKey('chairFeeCents')) {
+        final chairFeeCents =
+            (payload['chairFeeCents'] as num?)?.toInt() ?? -1;
+        if (!BookingCalculatorService.isChairFeeCompliant(
+          totalPriceZar * 100,
+          chairFeeCents,
+        )) {
+          throw ArgumentError.value(
+            chairFeeCents,
+            'chairFeeCents',
+            'Partner salon chair fee exceeds ${BrandConfig.maxChairFeePercent}% of look price.',
+          );
+        }
+      }
+    }
   }
 
   void _rejectResidentialText(String rawText) {

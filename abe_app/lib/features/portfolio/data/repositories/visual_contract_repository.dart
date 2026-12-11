@@ -1,3 +1,4 @@
+import '../../../../core/config/brand_config.dart';
 import '../../../../core/utils/input_sanitiser.dart';
 import '../../../auth/domain/models/tech_profile.dart';
 import '../../../venue/domain/models/commercial_venue.dart';
@@ -7,9 +8,9 @@ import '../../presentation/screens/tech_portfolio_upload_screen.dart';
 
 /// Repository layer for reading and publishing [VisualContractItem] records.
 ///
-/// Enforces ABE business and security invariants:
+/// Enforces Glossit business and security invariants:
 /// 1. XSS and HTML tag sanitisation on all string inputs (zero em-dashes).
-/// 2. Realistic price bounds (`R150` to `R5,000`) and duration bounds (`30` to `300 mins`).
+/// 2. Realistic price bounds (`R250` to `R5,000`) and duration bounds (`30` to `300 mins`).
 /// 3. Strict Venue-Only Policy (Zero House Calls): every published Visual Contract
 ///    must reference an active, verified commercial studio or partner salon.
 class VisualContractRepository {
@@ -23,7 +24,7 @@ class VisualContractRepository {
           verifiedVenues ?? TechPortfolioUploadScreen.defaultVerifiedVenues(),
         );
 
-  static const int minBasePriceZar = 150;
+  static const int minBasePriceZar = BrandConfig.minBasePriceZar;
   static const int maxBasePriceZar = 5000;
   static const int minBaseDurationMinutes = 30;
   static const int maxBaseDurationMinutes = 300;
@@ -87,7 +88,7 @@ class VisualContractRepository {
       throw ArgumentError.value(
         title,
         'title',
-        'Visual Contract title must be at least 4 characters after sanitisation.',
+        'Look listing title must be at least 4 characters after sanitisation.',
       );
     }
 
@@ -142,7 +143,7 @@ class VisualContractRepository {
       throw ArgumentError.value(
         venueId,
         'venueId',
-        'Strict Venue-Only Policy: Visual Contract must reference a verified commercial studio or partner salon. No residential house calls are permitted.',
+        'Strict Venue-Only Policy: Look listing must reference a verified commercial studio or partner salon. No residential house calls are permitted.',
       );
     }
 

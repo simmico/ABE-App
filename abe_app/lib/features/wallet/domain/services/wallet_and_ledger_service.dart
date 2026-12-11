@@ -23,11 +23,13 @@ class WalletAndLedgerService {
       <String, ClosedLoopClientWallet>{};
   final Map<String, TechEarningsLedgerAccount> _techAccounts =
       <String, TechEarningsLedgerAccount>{};
+  final Map<String, int> _salonPendingPayoutsCents = <String, int>{};
   final List<FinancialLedgerEntry> _ledgerEntries = <FinancialLedgerEntry>[];
   final List<TechPayoutRecord> _payoutRecords = <TechPayoutRecord>[];
   final Set<String> _processedIdempotencyKeys = <String>{};
   final Set<String> _settledBookingIds = <String>{};
   final Set<String> _cancelledBookingIds = <String>{};
+  final Set<String> _noShowReviewBookingIds = <String>{};
   final Map<String, CancellationSplitOutcome> _cancellationOutcomesByKey =
       <String, CancellationSplitOutcome>{};
   final Map<String, TechPayoutRecord> _payoutsByKey =
@@ -41,6 +43,17 @@ class WalletAndLedgerService {
   CouponVoucherService get voucherService => _voucherService;
   int get platformRevenueCents => _platformRevenueCents;
   int get totalGmvCents => _totalGmvCents;
+
+  int getSalonPendingPayoutCents(String salonVenueId) {
+    final cleanId = InputSanitiser.sanitiseText(salonVenueId, maxLength: 128);
+    return _salonPendingPayoutsCents[cleanId] ?? 0;
+  }
+
+  int get totalPendingSalonPayoutsCents => _salonPendingPayoutsCents.values
+      .fold<int>(0, (sum, cents) => sum + cents);
+
+  bool isFlaggedForNoShowReview(String bookingId) => _noShowReviewBookingIds
+      .contains(InputSanitiser.sanitiseText(bookingId, maxLength: 128));
 
   int get totalClientWalletFloatCents => _clientWallets.values
       .fold<int>(0, (sum, wallet) => sum + wallet.balanceCents);
@@ -84,9 +97,10 @@ class WalletAndLedgerService {
   bool isBookingSettled(String bookingId) =>
       _settledBookingIds.contains(InputSanitiser.sanitiseText(bookingId, maxLength: 128));
 
-  /// Settles a completed booking into the double-entry ledger:
-  /// - Deducts **15% Platform Fee**
-  /// - Credits **85% Net Earnings** to the tech's pending payout ledger
+  /// Settles a completed booking into the 3-line double-entry ledger:
+  /// - Deducts **15% Platform Fee** (**0%** on a Founding Artist's first 3 bookings)
+  /// - Credits **Partner Salon Chair Fee** (when [chairFeeCents] > 0, capped at <= 35% of gross)
+  /// - Credits **Tech Net Earnings** (`gross - platformFee - chairFee`)
   /// - Strictly requires [completionPhotoUrl] (Live Camera Lock invariant) and [idempotencyKey].
   void recordCompletedBookingSettlement({
     required String bookingId,
@@ -94,6 +108,9 @@ class WalletAndLedgerService {
     required int grossAmountCents,
     required String? completionPhotoUrl,
     required String idempotencyKey,
+    int chairFeeCents = 0,
+    String? salonVenueId,
+    int artistCompletedBookingsCount = 3,
   }) {
     final cleanKey = 'settle:${_requireIdempotencyKey(idempotencyKey)}';
     if (_processedIdempotencyKeys.contains(cleanKey)) {
@@ -123,16 +140,44 @@ class WalletAndLedgerService {
       fieldName: 'grossAmountCents',
       strictlyPositive: true,
     );
+    final validChairFee = InputSanitiser.requireNonNegativeInt(
+      chairFeeCents,
+      fieldName: 'chairFeeCents',
+    );
+    final cleanSalonId = salonVenueId == null
+        ? ''
+        : InputSanitiser.sanitiseText(salonVenueId, maxLength: 128);
+    if (validChairFee > 0) {
+      if (cleanSalonId.isEmpty) {
+        throw ArgumentError(
+          'salonVenueId is required when settling a partner salon chair fee.',
+        );
+      }
+      if (validChairFee * 100 > validGross * BrandConfig.maxChairFeePercent) {
+        throw ArgumentError.value(
+          validChairFee,
+          'chairFeeCents',
+          'Partner salon chair fee exceeds ${BrandConfig.maxChairFeePercent}% of gross booking amount.',
+        );
+      }
+    }
 
-    final platformFeeCents =
-        (validGross * BrandConfig.platformFeeRate).round();
-    final techNetCents = validGross - platformFeeCents;
+    final isFoundingZeroFee = artistCompletedBookingsCount <
+        BrandConfig.foundingArtistFreeBookingsLimit;
+    final platformFeeCents = isFoundingZeroFee
+        ? 0
+        : (validGross * BrandConfig.platformFeeRate).round();
+    final techNetCents = validGross - platformFeeCents - validChairFee;
     final now = _clock().toUtc();
 
     final currentTech = getTechAccount(cleanTechId);
     _techAccounts[cleanTechId] = currentTech.copyWith(
       unpaidNetEarningsCents: currentTech.unpaidNetEarningsCents + techNetCents,
     );
+    if (validChairFee > 0) {
+      _salonPendingPayoutsCents[cleanSalonId] =
+          (_salonPendingPayoutsCents[cleanSalonId] ?? 0) + validChairFee;
+    }
     _platformRevenueCents += platformFeeCents;
     _totalGmvCents += validGross;
     _settledBookingIds.add(cleanBookingId);
@@ -144,17 +189,32 @@ class WalletAndLedgerService {
       entryType: LedgerEntryType.platformCommission,
       amountZarCents: platformFeeCents,
       direction: 'credit',
-      description: '15% platform fee on completed booking $cleanBookingId',
+      description: isFoundingZeroFee
+          ? '0% Founding Artist promo platform fee on completed booking $cleanBookingId'
+          : '15% platform fee on completed booking $cleanBookingId',
       bookingId: cleanBookingId,
       now: now,
     );
+    if (validChairFee > 0) {
+      _appendEntry(
+        idempotencyKey: cleanKey,
+        userId: cleanSalonId,
+        entryType: LedgerEntryType.salonChairFeeCredit,
+        amountZarCents: validChairFee,
+        direction: 'credit',
+        description:
+            'Partner salon chair fee for completed booking $cleanBookingId',
+        bookingId: cleanBookingId,
+        now: now,
+      );
+    }
     _appendEntry(
       idempotencyKey: cleanKey,
       userId: cleanTechId,
       entryType: LedgerEntryType.techPendingEarning,
       amountZarCents: techNetCents,
       direction: 'credit',
-      description: '85% net tech earnings for completed booking $cleanBookingId',
+      description: 'Net tech earnings for completed booking $cleanBookingId',
       bookingId: cleanBookingId,
       now: now,
     );
@@ -266,8 +326,9 @@ class WalletAndLedgerService {
   }
 
   /// Automated Cancellation Split Engine:
-  /// - **Client Cancellation (Phase 1 Launch):** 100% to Client's ABE Wallet (0% penalty fee).
-  /// - **Tech Cancellation:** 100% to Client's ABE Wallet + single-use apology discount voucher.
+  /// - **Client Cancellation (Phase 1 Launch):** 100% to Client's Glossit Wallet (0% penalty fee),
+  ///   blocked past the 15-minute no-show cutoff and flagged for Admin review.
+  /// - **Tech Cancellation:** 100% to Client's Glossit Wallet + single-use apology discount voucher.
   CancellationSplitOutcome processCancellationSplit({
     required String bookingId,
     required String clientId,
@@ -276,6 +337,7 @@ class WalletAndLedgerService {
     required bool cancelledByTech,
     required String idempotencyKey,
     bool isUnder24HoursNotice = true,
+    DateTime? scheduledAt,
   }) {
     final cleanKey = 'cancel:${_requireIdempotencyKey(idempotencyKey)}';
     final existing = _cancellationOutcomesByKey[cleanKey];
@@ -302,6 +364,19 @@ class WalletAndLedgerService {
       strictlyPositive: true,
     );
     final now = _clock().toUtc();
+
+    if (!cancelledByTech && scheduledAt != null) {
+      final cutoff = scheduledAt.toUtc().add(
+            const Duration(minutes: BrandConfig.noShowCutoffMinutes),
+          );
+      if (now.isAfter(cutoff)) {
+        _noShowReviewBookingIds.add(cleanBookingId);
+        throw StateError(
+          'Self-service refund blocked past the ${BrandConfig.noShowCutoffMinutes}-minute no-show cutoff. '
+          'Booking $cleanBookingId has been flagged for Admin no-show review.',
+        );
+      }
+    }
 
     late final CancellationSplitOutcome outcome;
 

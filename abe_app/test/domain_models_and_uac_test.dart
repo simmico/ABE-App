@@ -1,11 +1,12 @@
 import 'package:abe_app/core/uac/uac_permission_matrix.dart';
 import 'package:abe_app/core/utils/input_sanitiser.dart';
 import 'package:abe_app/features/auth/domain/models/tech_profile.dart';
-import 'package:abe_app/features/auth/domain/models/uac_group.dart';
 import 'package:abe_app/features/disputes/domain/models/dispute_and_audit_models.dart';
 import 'package:abe_app/features/portfolio/domain/models/visual_contract_item.dart';
 import 'package:abe_app/features/store/domain/models/store_models.dart';
 import 'package:abe_app/features/venue/domain/models/commercial_venue.dart';
+import 'package:abe_app/features/wallet/domain/models/voucher_code.dart'
+    as wallet_voucher;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -338,52 +339,6 @@ void main() {
   });
 
   group('Domain Models Serialisation & Business Invariants', () {
-    test('UacGroup and AbeUser serialise to/from JSON and enforce sanitisation & active checks', () {
-      final group = UacGroup.fromJson(<String, dynamic>{
-        'id': 'ops_admin',
-        'name': 'Operations & Brand Admin \u2014 CPT',
-        'permissions': <String>[
-          AbePermissions.techsAwardPro,
-          AbePermissions.disputesResolve,
-        ],
-        'isActive': true,
-      });
-
-      expect(group.id, equals('ops_admin'));
-      expect(group.name, equals('Operations & Brand Admin - CPT'));
-      expect(group.hasPermission(AbePermissions.techsAwardPro), isTrue);
-      expect(group.toJson()['permissions'], hasLength(2));
-
-      final inactiveGroup = UacGroup(
-        id: 'ops_admin',
-        name: 'Inactive Ops',
-        permissions: <String>[AbePermissions.techsAwardPro],
-        isActive: false,
-      );
-      expect(inactiveGroup.hasPermission(AbePermissions.techsAwardPro), isFalse);
-
-      final user = AbeUser.fromJson(<String, dynamic>{
-        'id': 'user_aqeelah',
-        'name': 'Aqeelah <script>evil()</script>',
-        'email': 'aqeelah@abe.co.za',
-        'uacGroupId': 'ops_admin',
-        'city': 'cpt',
-        'permissions': <String>[AbePermissions.ledgerExport],
-        'isActive': true,
-        'walletBalanceZar': 350.0,
-      });
-
-      expect(user.name, equals('Aqeelah'));
-      expect(user.city, equals('CPT'));
-      expect(user.parsedGroup, equals(AbeUacGroupId.opsAdmin));
-      expect(user.hasPermission(AbePermissions.techsAwardPro), isTrue);
-      expect(user.hasPermission(AbePermissions.ledgerExport), isTrue);
-
-      final roundTrip = AbeUser.fromJson(user.toJson());
-      expect(roundTrip.id, equals(user.id));
-      expect(roundTrip.walletBalanceZar, equals(350.0));
-    });
-
     test('TechProfile serialises cleanly and enforces non-empty verifiedStudioId', () {
       final tech = TechProfile.fromJson(<String, dynamic>{
         'userId': 'tech_01',
@@ -428,7 +383,45 @@ void main() {
       });
 
       expect(studio.type, equals(CommercialVenueType.verifiedStudio));
+      expect(studio.hourlyChairRateCents, equals(0));
       expect(CommercialVenue.fromJson(studio.toJson()).name, equals('Blush Atelier Studio'));
+
+      // Hourly chair rate + addendum metadata round-trip and backwards-compatible emptyChairFeeZar
+      final partner = CommercialVenue(
+        id: 'venue_cpt_partner_1',
+        name: 'Cavendish Partner Bar',
+        city: 'CPT',
+        suburb: 'Claremont',
+        address: '18 Dreyer Street, Claremont',
+        type: CommercialVenueType.partnerSalon,
+        isVerified: true,
+        hourlyChairRateCents: 8500,
+        addendumAccepted: true,
+        addendumAcceptedAtIso: '2026-12-10T10:00:00Z',
+        addendumVersion: 'v1.0',
+        receptionCheckInReady: true,
+        bankDetailsVerified: true,
+      );
+      expect(partner.emptyChairFeeZar, equals(85));
+      final roundTripPartner = CommercialVenue.fromJson(partner.toJson());
+      expect(roundTripPartner.hourlyChairRateCents, equals(8500));
+      expect(roundTripPartner.addendumAccepted, isTrue);
+      expect(roundTripPartner.receptionCheckInReady, isTrue);
+      expect(roundTripPartner.bankDetailsVerified, isTrue);
+
+      expect(
+        () => CommercialVenue(
+          id: 'venue_over_cap',
+          name: 'Expensive Partner',
+          city: 'CPT',
+          suburb: 'Sea Point',
+          address: '12 Main Road',
+          type: CommercialVenueType.partnerSalon,
+          isVerified: true,
+          hourlyChairRateCents: 100001,
+        ),
+        throwsArgumentError,
+      );
 
       // Rejects invalid venue type (such as house_call)
       expect(
@@ -529,6 +522,7 @@ void main() {
       expect(voucher.code, equals('TECH-CANCEL-100'));
       expect(voucher.canRedeem, isTrue);
       expect(VoucherCode.fromJson(voucher.toJson()).discountAmountZar, equals(100));
+      expect(identical(VoucherCode, wallet_voucher.VoucherCode), isTrue);
 
       final exhaustedVoucher = VoucherCode(
         id: 'vouch_2',

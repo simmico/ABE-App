@@ -1,25 +1,29 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model (Aqeelah's Beauty Empire - ABE)
+// Assumed Data Model (Glossit / Aqeelah's Beauty Empire)
 // ===============================================================
 //
 // This security rules file enforces the non-negotiable business and security
-// invariants for Aqeelah's Beauty Empire (ABE) across Cape Town ('CPT') and
-// Johannesburg ('JHB').
+// invariants for Glossit across Cape Town ('CPT') and Johannesburg ('JHB').
 //
 // Collection: users/{userId}
 // Fields:
 //   - id: string (required, immutable, matches userId, 1..128 chars)
 //   - name: string (required, clean text, 1..120 chars)
 //   - email: string (required, valid email, 3..160 chars)
+//   - phone: string (optional, null or clean text, 0..32 chars)
+//   - bio: string (optional, null or clean text, 0..500 chars)
 //   - uacGroupId: string (required, in ['super_admin', 'ops_admin', 'support_agent', 'supplier_partner', 'salon_partner', 'tech', 'client'])
 //   - city: string (required, in ['CPT', 'JHB'])
 //   - permissions: list of strings (required, max 20 items, granular UAC overrides)
 //   - isActive: bool (required, instant revocation switch)
 //   - walletBalanceZar: number (required, 0..1000000, read-only for self, closed-loop)
-//   - fcmToken: string (optional, clean text, 0..512 chars, Firebase Cloud Messaging device token)
+//   - fcmToken: string (optional, null or clean text, 0..512 chars, Firebase Cloud Messaging device token)
 //   - bookingRemindersEnabled: bool (optional, opt-in toggle for push booking reminders)
+//   - cancellationStrikesLast90Days: int (optional, 0..1000, server/admin-only anti-abuse counter)
+//   - noShowStrikesLast90Days: int (optional, 0..1000, server/admin-only 15-min no-show counter)
+//   - promoRestricted: bool (optional, server/admin-only promo abuse restriction flag)
 //
 // Collection: uac_groups/{groupId}
 // Fields:
@@ -41,10 +45,31 @@ rules_version = '2';
 //   - completedBookingsCount: int (required, 0..1000000, protected system field)
 //   - isApproved: bool (required, protected admin field)
 //   - preferredVenueIds: list of strings (optional, max 5 items, 1..128 chars each)
+//   - defaultExtras: list of TechExtraOption maps (optional, max 15 items)
 //   - cancellationsLast90Days: int (optional, 0..1000, protected system/admin field)
 //   - adminTierOverride: string (optional, in ['rising', 'verified', 'certified_pro'], protected admin field)
 //   - adminTierOverrideReason: string (optional, clean text, 0..200 chars, protected admin field)
 //   - isSuspended: bool (optional, protected admin field)
+//
+// Collection: tech_auditions/{auditionId}
+//   - Strictly immutable once created by techs.award_pro staff.
+// Fields:
+//   - id: string (required, immutable, matches auditionId, 1..128 chars)
+//   - techId: string (required, immutable, 1..128 chars)
+//   - assessorId: string (required, immutable, matches request.auth.uid, 1..128 chars)
+//   - evaluatedSetCount: int (required, >= 1 and <= 50)
+//   - cuticleNeatnessScore: int (required, 0..2)
+//   - apexBalanceScore: int (required, 0..2)
+//   - shapingConsistencyScore: int (required, 0..2)
+//   - surfaceFinishScore: int (required, 0..2)
+//   - hygieneVenueScore: int (required, 0..2)
+//   - photoHonestyScore: int (required, 0..2)
+//   - averageScore: number (required, 0..12)
+//   - passed: bool (required)
+//   - createdAtIso: string (required, valid ISO 8601, 10..64 chars)
+//   - resubmissionEligibleAtIso: string (optional, valid ISO 8601, 10..64 chars)
+//   - feedback: string (optional, clean text, 0..800 chars)
+//   - hasAutoFail: bool (optional)
 //
 // Collection: commercial_venues/{venueId}
 // Fields:
@@ -55,8 +80,14 @@ rules_version = '2';
 //   - suburb: string (required, clean text, 1..100 chars)
 //   - address: string (required, clean commercial text, 1..240 chars)
 //   - type: string (required, in ['verified_studio', 'partner_salon'])
-//   - isVerified: bool (required, only settable by techs.approve)
-//   - emptyChairFeeZar: int (required, 0..50000)
+//   - isVerified: bool (required, only settable by techs.approve; requires addendumAccepted == true when type == 'partner_salon')
+//   - emptyChairFeeZar: int (optional if hourlyChairRateCents present, 0..50000)
+//   - hourlyChairRateCents: int (optional if emptyChairFeeZar present, 0..100000)
+//   - addendumAccepted: bool (optional, required true when type == 'partner_salon' and isVerified == true)
+//   - addendumAcceptedAtIso: string (optional, null or valid ISO 8601, 10..64 chars)
+//   - addendumVersion: string (optional, null or clean text, 1..40 chars)
+//   - receptionCheckInReady: bool (optional)
+//   - bankDetailsVerified: bool (optional, staff/server only)
 //   - latitude: number (optional, paired with longitude, -90..90)
 //   - longitude: number (optional, paired with latitude, -180..180)
 //   - operatingHours: string (optional, clean text, 1..140 chars)
@@ -92,7 +123,7 @@ rules_version = '2';
 //   - techTierBadge: string (required, in ['rising', 'verified', 'certified_pro'])
 //   - photoUrl: string (required, valid HTTPS URL, 10..500 chars)
 //   - title: string (required, clean commercial text, 1..140 chars)
-//   - basePriceZar: int (required, 1..50000)
+//   - basePriceZar: int (required, 250..50000, R250 global catalogue floor)
 //   - baseDurationMinutes: int (required, 1..1440)
 //   - city: string (required, in ['CPT', 'JHB'])
 //   - venueId: string (required, commercial-clean, 1..128 chars)
@@ -100,33 +131,55 @@ rules_version = '2';
 //   - venueType: string (required, in ['verified_studio', 'partner_salon'])
 //   - styleCategory: string (required, clean text, 1..80 chars)
 //   - allowedModifiers: list of ContractModifier maps (required, max 15 items)
+//   - moderationStatus: string (optional, in ['pending', 'approved', 'hidden'], overrides restricted to techs.approve / techs.award_pro)
+//   - moderationReason: string (optional, clean text, 0..300 chars, staff only)
+//   - seededBy: string (optional, immutable, 1..128 chars, staff only)
+//   - createdAtIso: string (optional, immutable, valid ISO 8601, 10..64 chars)
 //
 // Collection: bookings/{bookingId}
+//   - Created exclusively by createCheckoutSession Cloud Function (allow create: if false).
 // Fields:
 //   - id: string (required, immutable, matches bookingId, 1..128 chars)
 //   - clientId: string (required, immutable, 1..128 chars)
 //   - techId: string (required, immutable, 1..128 chars)
 //   - visualContractItemId: string (required, immutable, 1..128 chars)
 //   - venueType: string (required, in ['verified_studio', 'partner_salon', 'partner_salon_chair'])
-//   - venueId: string (required, 1..128 chars)
-//   - verifiedStudioId: string (optional, 1..128 chars)
-//   - partnerSalonChairSlotId: string (optional, commercial-clean, 1..128 chars)
-//   - city: string (required, in ['CPT', 'JHB'])
-//   - status: string (required, in ['pending_payment', 'confirmed', 'in_progress', 'completed', 'cancelled_by_client', 'cancelled_by_tech', 'disputed'])
-//   - totalPriceZar: int (required, 1..100000)
-//   - totalDurationMinutes: int (required, 1..1440)
-//   - biometricVerified: bool (optional, server-authoritative)
-//   - pinVerified: bool (optional, server-authoritative)
-//   - liveCompletionPhotoUrl: string (optional, valid HTTPS URL, 10..500 chars)
-//   - completionPhotoSource: string (optional, must equal 'camera' when completed)
-//   - selectedModifierIds: list of strings (optional, max 15 items, 1..64 chars each)
-//   - scheduledAtIso: string (optional, valid ISO 8601 timestamp, 10..64 chars)
-//   - paymentProvider: string (optional, server-written, immutable, in ['paystack', 'peach_payments', 'payjustnow', 'abe_wallet'])
+//   - venueId: string (required, immutable, 1..128 chars)
+//   - verifiedStudioId: string (optional, immutable, 1..128 chars)
+//   - partnerSalonChairSlotId: string (optional, immutable, commercial-clean, 1..128 chars)
+//   - city: string (required, immutable, in ['CPT', 'JHB'])
+//   - status: string (required, in ['pending_payment', 'confirmed', 'in_progress', 'completed', 'cancelled_by_client', 'cancelled_by_tech', 'no_show_review', 'disputed'])
+//   - totalPriceZar: int (required, immutable, 250..100000, pre-voucher gross subtotal >= R250)
+//   - totalDurationMinutes: int (required, immutable, 1..1440)
+//   - biometricVerified: bool (optional, immutable, server-authoritative)
+//   - pinVerified: bool (optional, immutable, server-authoritative)
+//   - liveCompletionPhotoUrl: string (optional, immutable, valid HTTPS URL, 10..500 chars)
+//   - completionPhotoSource: string (optional, immutable, must equal 'camera' when completed)
+//   - selectedModifierIds: list of strings (optional, immutable, max 15 items, 1..64 chars each)
+//   - scheduledAtIso: string (optional, immutable, valid ISO 8601 timestamp, 10..64 chars)
+//   - paymentProvider: string (optional, server-written, immutable, in ['peach_payments', 'abe_wallet', 'paystack', 'payjustnow'])
 //   - paymentReference: string (optional, server-written, immutable, 1..128 chars)
 //   - confirmedAtIso: string (optional, server-written, immutable, valid ISO 8601, 10..64 chars)
+//   - grossTotalCents: int (optional, server-written, immutable, 25000..10000000)
+//   - chairFeeCents: int (optional, server-written, immutable, 0..10000000, <= 35% of pre-voucher gross total)
+//   - hourlyChairRateCentsSnapshot: int (optional, server-written, immutable, 0..100000)
+//   - platformFeeCents: int (optional, server-written, immutable, 0..10000000)
+//   - techNetCents: int (optional, server-written, immutable, 0..10000000)
+//   - voucherDiscountCents: int (optional, server-written, immutable, 0..10000000)
+//   - walletAppliedCents: int (optional, server-written, immutable, 0..10000000)
 //   - expectedGatewayDueCents: int (optional, server-written, immutable, 0..10000000)
+//   - salonOwnerId: string (optional, server-written, immutable, null or 1..128 chars)
 //   - venueName: string (optional, server-written, immutable, clean commercial text, 1..140 chars)
 //   - venueAddress: string (optional, server-written, immutable, clean commercial text, 1..240 chars)
+//   - createdAtIso: string (optional, server-written, immutable, valid ISO 8601, 10..64 chars)
+//   - deviceId: string (optional, server-written, immutable, null or clean text, 1..128 chars)
+//   - collusionFeeOverride: bool (optional, server-written, immutable)
+//   - cardFingerprint: string (optional, server-written, immutable, null or clean text, 1..160 chars)
+//   - registrationId: string (optional, server-written, immutable, null or clean text, 1..160 chars)
+//   - startedAtIso: string (optional, server-written, immutable, valid ISO 8601, 10..64 chars)
+//   - completedAtIso: string (optional, server-written, immutable, valid ISO 8601, 10..64 chars)
+//   - cancelledAtIso: string (optional, server-written, immutable, valid ISO 8601, 10..64 chars)
+//   - cancellationReason: string (optional, server-written, immutable, null or clean text, 0..300 chars)
 //
 // Collection: booking_pins/{bookingId}
 //   - Strictly write-locked from all client SDKs (Cloud Functions / Admin SDK only).
@@ -155,7 +208,7 @@ rules_version = '2';
 //   - createdAtIso: string (required, immutable, valid ISO 8601, 10..64 chars)
 //   - isResolved: bool (required, updatable only by disputes.resolve staff)
 //
-// Collection: wallets/{walletId} (Client: wallets/{clientId}, Tech: wallets/tech_{techId})
+// Collection: wallets/{walletId} (Client: wallets/{clientId}, Tech: wallets/tech_{techId}, Salon: wallets/salon_{salonOwnerId})
 //   - Strictly write-locked from all client SDKs (Cloud Functions / Admin SDK only).
 //   - Closed-loop invariant: client wallets have no cash withdrawal endpoint or balance write access.
 // Fields (Client Wallet):
@@ -163,12 +216,13 @@ rules_version = '2';
 //   - balanceCents: int (required, >= 0, non-withdrawable closed-loop credit in ZAR cents)
 //   - supportsCashWithdrawal: bool (required, always false)
 //   - updatedAtIso: string (optional, 10..64 chars)
-// Fields (Tech Earnings Account):
-//   - techId: string (required, immutable, 1..128 chars)
+// Fields (Tech / Partner Salon Earnings Account):
+//   - techId / salonOwnerId / ownerId: string (immutable, 1..128 chars)
+//   - beneficiaryType: string (optional, in ['tech', 'salon_partner'])
 //   - unpaidNetEarningsCents: int (required, >= 0)
 //   - openStoreOrdersCents: int (required, >= 0)
 //   - paidOutTotalCents: int (required, >= 0)
-//   - payoutCadence: string (required, in ['weekly', 'bi_weekly'])
+//   - payoutCadence: string (optional, in ['weekly', 'bi_weekly'])
 //
 // Collection: financial_ledger/{entryId}
 //   - Strictly write-locked from all client SDKs (Cloud Functions / Admin SDK only).
@@ -185,7 +239,13 @@ rules_version = '2';
 //   - orderId: string (optional, immutable, 1..128 chars)
 //   - createdAtIso: string (required, immutable, 10..64 chars)
 //
-// Collection: payouts/{payoutId}
+// Collection: payout_batches/{batchId}
+//   - Strictly write-locked from all client SDKs (Cloud Functions / Admin SDK only).
+//   - Readable only by active staff with ledger.export permission.
+//
+// Collection: collusion_flags/{flagId}
+//   - Strictly write-locked from all client SDKs (Cloud Functions / Admin SDK only).
+//   - Readable only by active staff with disputes.view or uac.manage_roles.
 //   - Strictly write-locked from all client SDKs (Cloud Functions / Admin SDK only).
 // Fields:
 //   - id: string (required, immutable, matches payoutId, 1..128 chars)
@@ -253,8 +313,14 @@ rules_version = '2';
 //   - suburb: string (required, clean text, 1..100 chars)
 //   - address: string (required, clean commercial text, 1..240 chars)
 //   - venueType: string (required, must equal 'partner_salon')
-//   - isVerified: bool (required, only settable/modifiable by techs.approve)
-//   - defaultChairFeeZar: int (required, 0..50000)
+//   - isVerified: bool (required, only settable/modifiable by techs.approve; requires addendumAccepted == true)
+//   - defaultChairFeeZar: int (optional if hourlyChairRateCents present, 0..50000)
+//   - hourlyChairRateCents: int (optional if defaultChairFeeZar present, 0..100000)
+//   - addendumAccepted: bool (optional, required true when isVerified == true)
+//   - addendumAcceptedAtIso: string (optional, null or valid ISO 8601, 10..64 chars)
+//   - addendumVersion: string (optional, null or clean text, 1..40 chars)
+//   - receptionCheckInReady: bool (optional)
+//   - bankDetailsVerified: bool (optional, staff/server only)
 //
 // Collection: empty_chair_slots/{slotId}
 // Fields:
@@ -276,12 +342,17 @@ rules_version = '2';
 //   - bookingId: string (required, immutable, 1..128 chars)
 //   - clientId: string (required, immutable, 1..128 chars)
 //   - techId: string (required, immutable, 1..128 chars)
+//   - bookingAmountCents: int (required, immutable, > 0, matches booking totalPriceZar * 100 on create)
 //   - portfolioPhotoUrl: string (required, valid HTTPS URL, 10..500 chars)
 //   - techLiveCompletionPhotoUrl: string (required, valid HTTPS URL, 10..500 chars)
 //   - clientComplaintPhotoUrl: string (required, valid HTTPS URL, 10..500 chars)
 //   - clientReason: string (required, clean text, 1..800 chars)
 //   - status: string (required, in ['open', 'under_review', 'resolved_refund_client', 'resolved_payout_tech', 'resolved_split'])
 //   - resolutionNotes: string (optional, clean text, 0..800 chars)
+//   - refundSplitClientPct: int (optional, 0..100)
+//   - createdAtIso: string (optional, immutable, valid ISO 8601, 10..64 chars)
+//   - resolvedBy: string (optional, server-written, 1..128 chars)
+//   - resolvedAtIso: string (optional, server-written, valid ISO 8601, 10..64 chars)
 //
 // Collection: staff_audit_logs/{logId}
 // Fields:
@@ -591,6 +662,96 @@ service cloud.firestore {
         (items.size() < 15 || validCleanString(items[14], 1, maxItemLen));
     }
 
+    function isValidProductIdList(items) {
+      return items is list &&
+        items.size() >= 1 &&
+        items.size() <= 50 &&
+        (items.size() < 1 || validCleanString(items[0], 1, 128)) &&
+        (items.size() < 2 || validCleanString(items[1], 1, 128)) &&
+        (items.size() < 3 || validCleanString(items[2], 1, 128)) &&
+        (items.size() < 4 || validCleanString(items[3], 1, 128)) &&
+        (items.size() < 5 || validCleanString(items[4], 1, 128)) &&
+        (items.size() < 6 || validCleanString(items[5], 1, 128)) &&
+        (items.size() < 7 || validCleanString(items[6], 1, 128)) &&
+        (items.size() < 8 || validCleanString(items[7], 1, 128)) &&
+        (items.size() < 9 || validCleanString(items[8], 1, 128)) &&
+        (items.size() < 10 || validCleanString(items[9], 1, 128)) &&
+        (items.size() < 11 || validCleanString(items[10], 1, 128)) &&
+        (items.size() < 12 || validCleanString(items[11], 1, 128)) &&
+        (items.size() < 13 || validCleanString(items[12], 1, 128)) &&
+        (items.size() < 14 || validCleanString(items[13], 1, 128)) &&
+        (items.size() < 15 || validCleanString(items[14], 1, 128)) &&
+        (items.size() < 16 || validCleanString(items[15], 1, 128)) &&
+        (items.size() < 17 || validCleanString(items[16], 1, 128)) &&
+        (items.size() < 18 || validCleanString(items[17], 1, 128)) &&
+        (items.size() < 19 || validCleanString(items[18], 1, 128)) &&
+        (items.size() < 20 || validCleanString(items[19], 1, 128)) &&
+        (items.size() < 21 || validCleanString(items[20], 1, 128)) &&
+        (items.size() < 22 || validCleanString(items[21], 1, 128)) &&
+        (items.size() < 23 || validCleanString(items[22], 1, 128)) &&
+        (items.size() < 24 || validCleanString(items[23], 1, 128)) &&
+        (items.size() < 25 || validCleanString(items[24], 1, 128)) &&
+        (items.size() < 26 || validCleanString(items[25], 1, 128)) &&
+        (items.size() < 27 || validCleanString(items[26], 1, 128)) &&
+        (items.size() < 28 || validCleanString(items[27], 1, 128)) &&
+        (items.size() < 29 || validCleanString(items[28], 1, 128)) &&
+        (items.size() < 30 || validCleanString(items[29], 1, 128)) &&
+        (items.size() < 31 || validCleanString(items[30], 1, 128)) &&
+        (items.size() < 32 || validCleanString(items[31], 1, 128)) &&
+        (items.size() < 33 || validCleanString(items[32], 1, 128)) &&
+        (items.size() < 34 || validCleanString(items[33], 1, 128)) &&
+        (items.size() < 35 || validCleanString(items[34], 1, 128)) &&
+        (items.size() < 36 || validCleanString(items[35], 1, 128)) &&
+        (items.size() < 37 || validCleanString(items[36], 1, 128)) &&
+        (items.size() < 38 || validCleanString(items[37], 1, 128)) &&
+        (items.size() < 39 || validCleanString(items[38], 1, 128)) &&
+        (items.size() < 40 || validCleanString(items[39], 1, 128)) &&
+        (items.size() < 41 || validCleanString(items[40], 1, 128)) &&
+        (items.size() < 42 || validCleanString(items[41], 1, 128)) &&
+        (items.size() < 43 || validCleanString(items[42], 1, 128)) &&
+        (items.size() < 44 || validCleanString(items[43], 1, 128)) &&
+        (items.size() < 45 || validCleanString(items[44], 1, 128)) &&
+        (items.size() < 46 || validCleanString(items[45], 1, 128)) &&
+        (items.size() < 47 || validCleanString(items[46], 1, 128)) &&
+        (items.size() < 48 || validCleanString(items[47], 1, 128)) &&
+        (items.size() < 49 || validCleanString(items[48], 1, 128)) &&
+        (items.size() < 50 || validCleanString(items[49], 1, 128));
+    }
+
+    function isValidTechExtraOption(opt) {
+      return opt is map &&
+        opt.keys().hasAll(['id', 'name', 'additionalPriceZar', 'additionalDurationMinutes']) &&
+        opt.keys().hasOnly(['id', 'name', 'additionalPriceZar', 'additionalDurationMinutes']) &&
+        validCleanString(opt.id, 1, 64) &&
+        validCleanString(opt.name, 1, 80) &&
+        opt.additionalPriceZar is int &&
+        opt.additionalPriceZar >= 0 &&
+        opt.additionalPriceZar <= 10000 &&
+        opt.additionalDurationMinutes is int &&
+        opt.additionalDurationMinutes >= 0 &&
+        opt.additionalDurationMinutes <= 480;
+    }
+
+    function isValidDefaultExtrasList(extras) {
+      return extras is list &&
+        extras.size() <= 15 &&
+        (extras.size() < 1 || isValidTechExtraOption(extras[0])) &&
+        (extras.size() < 2 || isValidTechExtraOption(extras[1])) &&
+        (extras.size() < 3 || isValidTechExtraOption(extras[2])) &&
+        (extras.size() < 4 || isValidTechExtraOption(extras[3])) &&
+        (extras.size() < 5 || isValidTechExtraOption(extras[4])) &&
+        (extras.size() < 6 || isValidTechExtraOption(extras[5])) &&
+        (extras.size() < 7 || isValidTechExtraOption(extras[6])) &&
+        (extras.size() < 8 || isValidTechExtraOption(extras[7])) &&
+        (extras.size() < 9 || isValidTechExtraOption(extras[8])) &&
+        (extras.size() < 10 || isValidTechExtraOption(extras[9])) &&
+        (extras.size() < 11 || isValidTechExtraOption(extras[10])) &&
+        (extras.size() < 12 || isValidTechExtraOption(extras[11])) &&
+        (extras.size() < 13 || isValidTechExtraOption(extras[12])) &&
+        (extras.size() < 14 || isValidTechExtraOption(extras[13])) &&
+        (extras.size() < 15 || isValidTechExtraOption(extras[14]));
+    }
+
     // ===============================================================
     // Domain Validator Functions (Called on BOTH create and update)
     // ===============================================================
@@ -598,13 +759,17 @@ service cloud.firestore {
     function isValidUser(data, userId) {
       return hasRequiredFields(['id', 'name', 'email', 'uacGroupId', 'city', 'permissions', 'isActive', 'walletBalanceZar']) &&
         hasOnlyAllowedFields([
-          'id', 'name', 'email', 'uacGroupId', 'city', 'permissions',
-          'isActive', 'walletBalanceZar', 'fcmToken', 'bookingRemindersEnabled'
+          'id', 'name', 'email', 'phone', 'bio', 'uacGroupId', 'city',
+          'permissions', 'isActive', 'walletBalanceZar', 'fcmToken',
+          'bookingRemindersEnabled', 'cancellationStrikesLast90Days',
+          'noShowStrikesLast90Days', 'promoRestricted'
         ]) &&
         data.id == userId &&
         validString(data.id, 1, 128) &&
         validCleanString(data.name, 1, 120) &&
         isValidEmail(data.email) &&
+        (!('phone' in data) || data.phone == null || validCleanString(data.phone, 0, 32)) &&
+        (!('bio' in data) || data.bio == null || validCleanString(data.bio, 0, 500)) &&
         data.uacGroupId in ['super_admin', 'ops_admin', 'support_agent', 'supplier_partner', 'salon_partner', 'tech', 'client'] &&
         isValidCity(data.city) &&
         data.permissions is list &&
@@ -614,8 +779,11 @@ service cloud.firestore {
         data.walletBalanceZar is number &&
         data.walletBalanceZar >= 0 &&
         data.walletBalanceZar <= 1000000 &&
-        (!('fcmToken' in data) || validCleanString(data.fcmToken, 0, 512)) &&
-        (!('bookingRemindersEnabled' in data) || data.bookingRemindersEnabled is bool);
+        (!('fcmToken' in data) || data.fcmToken == null || validCleanString(data.fcmToken, 0, 512)) &&
+        (!('bookingRemindersEnabled' in data) || data.bookingRemindersEnabled is bool) &&
+        (!('cancellationStrikesLast90Days' in data) || (data.cancellationStrikesLast90Days is int && data.cancellationStrikesLast90Days >= 0 && data.cancellationStrikesLast90Days <= 1000)) &&
+        (!('noShowStrikesLast90Days' in data) || (data.noShowStrikesLast90Days is int && data.noShowStrikesLast90Days >= 0 && data.noShowStrikesLast90Days <= 1000)) &&
+        (!('promoRestricted' in data) || data.promoRestricted is bool);
     }
 
     function isValidUacGroup(data, groupId) {
@@ -640,7 +808,7 @@ service cloud.firestore {
           'userId', 'displayName', 'tierBadge', 'verifiedStudioId',
           'city', 'bio', 'pendingStoreCreditZar', 'rating',
           'completedBookingsCount', 'isApproved',
-          'preferredVenueIds', 'cancellationsLast90Days',
+          'preferredVenueIds', 'defaultExtras', 'cancellationsLast90Days',
           'adminTierOverride', 'adminTierOverrideReason', 'isSuspended'
         ]) &&
         data.userId == userId &&
@@ -662,18 +830,72 @@ service cloud.firestore {
         data.completedBookingsCount <= 1000000 &&
         data.isApproved is bool &&
         (!('preferredVenueIds' in data) || isValidShortIdList(data.preferredVenueIds, 5, 128)) &&
+        (!('defaultExtras' in data) || isValidDefaultExtrasList(data.defaultExtras)) &&
         (!('cancellationsLast90Days' in data) || (data.cancellationsLast90Days is int && data.cancellationsLast90Days >= 0 && data.cancellationsLast90Days <= 1000)) &&
         (!('adminTierOverride' in data) || isValidTechTier(data.adminTierOverride)) &&
         (!('adminTierOverrideReason' in data) || validCleanString(data.adminTierOverrideReason, 0, 200)) &&
         (!('isSuspended' in data) || data.isSuspended is bool);
     }
 
+    function isValidTechAudition(data, auditionId) {
+      return hasRequiredFields([
+          'id', 'techId', 'assessorId', 'evaluatedSetCount',
+          'cuticleNeatnessScore', 'apexBalanceScore', 'shapingConsistencyScore',
+          'surfaceFinishScore', 'hygieneVenueScore', 'photoHonestyScore',
+          'averageScore', 'passed', 'createdAtIso'
+        ]) &&
+        hasOnlyAllowedFields([
+          'id', 'techId', 'assessorId', 'evaluatedSetCount',
+          'cuticleNeatnessScore', 'apexBalanceScore', 'shapingConsistencyScore',
+          'surfaceFinishScore', 'hygieneVenueScore', 'photoHonestyScore',
+          'averageScore', 'passed', 'createdAtIso',
+          'resubmissionEligibleAtIso', 'feedback', 'hasAutoFail'
+        ]) &&
+        data.id == auditionId &&
+        validString(data.id, 1, 128) &&
+        validString(data.techId, 1, 128) &&
+        validString(data.assessorId, 1, 128) &&
+        data.assessorId == request.auth.uid &&
+        data.evaluatedSetCount is int &&
+        data.evaluatedSetCount >= 1 &&
+        data.evaluatedSetCount <= 50 &&
+        data.cuticleNeatnessScore is int && data.cuticleNeatnessScore >= 0 && data.cuticleNeatnessScore <= 2 &&
+        data.apexBalanceScore is int && data.apexBalanceScore >= 0 && data.apexBalanceScore <= 2 &&
+        data.shapingConsistencyScore is int && data.shapingConsistencyScore >= 0 && data.shapingConsistencyScore <= 2 &&
+        data.surfaceFinishScore is int && data.surfaceFinishScore >= 0 && data.surfaceFinishScore <= 2 &&
+        data.hygieneVenueScore is int && data.hygieneVenueScore >= 0 && data.hygieneVenueScore <= 2 &&
+        data.photoHonestyScore is int && data.photoHonestyScore >= 0 && data.photoHonestyScore <= 2 &&
+        data.averageScore is number &&
+        data.averageScore >= 0 &&
+        data.averageScore <= 12 &&
+        data.passed is bool &&
+        (
+          !data.passed ||
+          (
+            data.averageScore >= 10 &&
+            data.cuticleNeatnessScore > 0 &&
+            data.apexBalanceScore > 0 &&
+            data.shapingConsistencyScore > 0 &&
+            data.surfaceFinishScore > 0 &&
+            data.hygieneVenueScore > 0 &&
+            data.photoHonestyScore > 0
+          )
+        ) &&
+        isValidIsoString(data.createdAtIso) &&
+        (!('resubmissionEligibleAtIso' in data) || data.resubmissionEligibleAtIso == null || isValidIsoString(data.resubmissionEligibleAtIso)) &&
+        (!('feedback' in data) || data.feedback == null || validCleanString(data.feedback, 0, 800)) &&
+        (!('hasAutoFail' in data) || data.hasAutoFail is bool);
+    }
+
     function isValidCommercialVenue(data, venueId) {
-      return hasRequiredFields(['id', 'name', 'city', 'suburb', 'address', 'type', 'isVerified', 'emptyChairFeeZar']) &&
+      return hasRequiredFields(['id', 'name', 'city', 'suburb', 'address', 'type', 'isVerified']) &&
+        ('emptyChairFeeZar' in data || 'hourlyChairRateCents' in data) &&
         hasOnlyAllowedFields([
           'id', 'ownerId', 'name', 'city', 'suburb', 'address', 'type',
-          'isVerified', 'emptyChairFeeZar', 'latitude', 'longitude',
-          'operatingHours', 'chairCount', 'abeChairAllocation'
+          'isVerified', 'emptyChairFeeZar', 'hourlyChairRateCents',
+          'addendumAccepted', 'addendumAcceptedAtIso', 'addendumVersion',
+          'receptionCheckInReady', 'bankDetailsVerified',
+          'latitude', 'longitude', 'operatingHours', 'chairCount', 'abeChairAllocation'
         ]) &&
         data.id == venueId &&
         validString(data.id, 1, 128) &&
@@ -686,9 +908,14 @@ service cloud.firestore {
         isCommercialAddressClean(data.address) &&
         isValidVenueType(data.type) &&
         data.isVerified is bool &&
-        data.emptyChairFeeZar is int &&
-        data.emptyChairFeeZar >= 0 &&
-        data.emptyChairFeeZar <= 50000 &&
+        (!('emptyChairFeeZar' in data) || (data.emptyChairFeeZar is int && data.emptyChairFeeZar >= 0 && data.emptyChairFeeZar <= 50000)) &&
+        (!('hourlyChairRateCents' in data) || (data.hourlyChairRateCents is int && data.hourlyChairRateCents >= 0 && data.hourlyChairRateCents <= 100000)) &&
+        (!('addendumAccepted' in data) || data.addendumAccepted is bool) &&
+        (!('addendumAcceptedAtIso' in data) || data.addendumAcceptedAtIso == null || isValidIsoString(data.addendumAcceptedAtIso)) &&
+        (!('addendumVersion' in data) || data.addendumVersion == null || validCleanString(data.addendumVersion, 1, 40)) &&
+        (!('receptionCheckInReady' in data) || data.receptionCheckInReady is bool) &&
+        (!('bankDetailsVerified' in data) || data.bankDetailsVerified is bool) &&
+        (data.type != 'partner_salon' || data.isVerified == false || ('addendumAccepted' in data && data.addendumAccepted == true)) &&
         (('latitude' in data) == ('longitude' in data)) &&
         (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90)) &&
         (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180)) &&
@@ -741,11 +968,14 @@ service cloud.firestore {
     function isValidSalonPartner(data, salonId) {
       return hasRequiredFields([
           'id', 'ownerId', 'name', 'city', 'suburb',
-          'address', 'venueType', 'isVerified', 'defaultChairFeeZar'
+          'address', 'venueType', 'isVerified'
         ]) &&
+        ('defaultChairFeeZar' in data || 'hourlyChairRateCents' in data) &&
         hasOnlyAllowedFields([
           'id', 'ownerId', 'name', 'city', 'suburb',
-          'address', 'venueType', 'isVerified', 'defaultChairFeeZar'
+          'address', 'venueType', 'isVerified', 'defaultChairFeeZar',
+          'hourlyChairRateCents', 'addendumAccepted', 'addendumAcceptedAtIso',
+          'addendumVersion', 'receptionCheckInReady', 'bankDetailsVerified'
         ]) &&
         data.id == salonId &&
         validString(data.id, 1, 128) &&
@@ -758,9 +988,14 @@ service cloud.firestore {
         isCommercialAddressClean(data.address) &&
         data.venueType == 'partner_salon' &&
         data.isVerified is bool &&
-        data.defaultChairFeeZar is int &&
-        data.defaultChairFeeZar >= 0 &&
-        data.defaultChairFeeZar <= 50000;
+        (!('defaultChairFeeZar' in data) || (data.defaultChairFeeZar is int && data.defaultChairFeeZar >= 0 && data.defaultChairFeeZar <= 50000)) &&
+        (!('hourlyChairRateCents' in data) || (data.hourlyChairRateCents is int && data.hourlyChairRateCents >= 0 && data.hourlyChairRateCents <= 100000)) &&
+        (!('addendumAccepted' in data) || data.addendumAccepted is bool) &&
+        (!('addendumAcceptedAtIso' in data) || data.addendumAcceptedAtIso == null || isValidIsoString(data.addendumAcceptedAtIso)) &&
+        (!('addendumVersion' in data) || data.addendumVersion == null || validCleanString(data.addendumVersion, 1, 40)) &&
+        (!('receptionCheckInReady' in data) || data.receptionCheckInReady is bool) &&
+        (!('bankDetailsVerified' in data) || data.bankDetailsVerified is bool) &&
+        (data.isVerified == false || ('addendumAccepted' in data && data.addendumAccepted == true));
     }
 
     function isValidEmptyChairSlot(data, slotId) {
@@ -816,7 +1051,8 @@ service cloud.firestore {
           'id', 'techId', 'techDisplayName', 'techTierBadge',
           'photoUrl', 'title', 'basePriceZar', 'baseDurationMinutes',
           'city', 'venueId', 'venueName', 'venueType',
-          'styleCategory', 'allowedModifiers'
+          'styleCategory', 'allowedModifiers',
+          'moderationStatus', 'moderationReason', 'seededBy', 'createdAtIso'
         ]) &&
         data.id == itemId &&
         validString(data.id, 1, 128) &&
@@ -827,7 +1063,7 @@ service cloud.firestore {
         validCleanString(data.title, 1, 140) &&
         isCommercialAddressClean(data.title) &&
         data.basePriceZar is int &&
-        data.basePriceZar > 0 &&
+        data.basePriceZar >= 250 &&
         data.basePriceZar <= 50000 &&
         data.baseDurationMinutes is int &&
         data.baseDurationMinutes > 0 &&
@@ -835,11 +1071,28 @@ service cloud.firestore {
         isValidCity(data.city) &&
         validCleanString(data.venueId, 1, 128) &&
         isCommercialAddressClean(data.venueId) &&
+        (
+          (
+            exists(/databases/$(database)/documents/commercial_venues/$(data.venueId)) &&
+            get(/databases/$(database)/documents/commercial_venues/$(data.venueId)).data.isVerified == true &&
+            get(/databases/$(database)/documents/commercial_venues/$(data.venueId)).data.city == data.city
+          ) ||
+          (
+            data.venueType == 'partner_salon' &&
+            exists(/databases/$(database)/documents/salon_partners/$(data.venueId)) &&
+            get(/databases/$(database)/documents/salon_partners/$(data.venueId)).data.isVerified == true &&
+            get(/databases/$(database)/documents/salon_partners/$(data.venueId)).data.city == data.city
+          )
+        ) &&
         validCleanString(data.venueName, 1, 140) &&
         isCommercialAddressClean(data.venueName) &&
         isValidVenueType(data.venueType) &&
         validCleanString(data.styleCategory, 1, 80) &&
-        isValidAllowedModifiersList(data.allowedModifiers);
+        isValidAllowedModifiersList(data.allowedModifiers) &&
+        (!('moderationStatus' in data) || (data.moderationStatus is string && data.moderationStatus in ['pending', 'approved', 'hidden'])) &&
+        (!('moderationReason' in data) || data.moderationReason == null || validCleanString(data.moderationReason, 0, 300)) &&
+        (!('seededBy' in data) || data.seededBy == null || validString(data.seededBy, 1, 128)) &&
+        (!('createdAtIso' in data) || isValidIsoString(data.createdAtIso));
     }
 
     function isValidBooking(data, bookingId) {
@@ -855,7 +1108,12 @@ service cloud.firestore {
           'biometricVerified', 'pinVerified', 'liveCompletionPhotoUrl',
           'completionPhotoSource', 'selectedModifierIds', 'scheduledAtIso',
           'paymentProvider', 'paymentReference', 'confirmedAtIso',
-          'expectedGatewayDueCents', 'venueName', 'venueAddress'
+          'grossTotalCents', 'chairFeeCents', 'hourlyChairRateCentsSnapshot',
+          'platformFeeCents', 'techNetCents', 'voucherDiscountCents',
+          'walletAppliedCents', 'expectedGatewayDueCents', 'salonOwnerId',
+          'venueName', 'venueAddress', 'createdAtIso', 'deviceId',
+          'collusionFeeOverride', 'cardFingerprint', 'registrationId',
+          'startedAtIso', 'completedAtIso', 'cancelledAtIso', 'cancellationReason'
         ]) &&
         data.id == bookingId &&
         validString(data.id, 1, 128) &&
@@ -907,10 +1165,10 @@ service cloud.firestore {
         isValidCity(data.city) &&
         data.status in [
           'pending_payment', 'confirmed', 'in_progress', 'completed',
-          'cancelled_by_client', 'cancelled_by_tech', 'disputed'
+          'cancelled_by_client', 'cancelled_by_tech', 'no_show_review', 'disputed'
         ] &&
         data.totalPriceZar is int &&
-        data.totalPriceZar > 0 &&
+        data.totalPriceZar >= 250 &&
         data.totalPriceZar <= 100000 &&
         data.totalDurationMinutes is int &&
         data.totalDurationMinutes > 0 &&
@@ -921,12 +1179,29 @@ service cloud.firestore {
         (!('completionPhotoSource' in data) || (data.completionPhotoSource is string && data.completionPhotoSource == 'camera')) &&
         (!('selectedModifierIds' in data) || isValidShortIdList(data.selectedModifierIds, 15, 64)) &&
         (!('scheduledAtIso' in data) || isValidIsoString(data.scheduledAtIso)) &&
-        (!('paymentProvider' in data) || (data.paymentProvider is string && data.paymentProvider in ['paystack', 'peach_payments', 'payjustnow', 'abe_wallet'])) &&
+        (!('paymentProvider' in data) || (data.paymentProvider is string && data.paymentProvider in ['peach_payments', 'abe_wallet', 'paystack', 'payjustnow'])) &&
         (!('paymentReference' in data) || validCleanString(data.paymentReference, 1, 128)) &&
         (!('confirmedAtIso' in data) || isValidIsoString(data.confirmedAtIso)) &&
+        (!('grossTotalCents' in data) || (data.grossTotalCents is int && data.grossTotalCents >= 25000 && data.grossTotalCents <= 10000000)) &&
+        (!('chairFeeCents' in data) || (data.chairFeeCents is int && data.chairFeeCents >= 0 && data.chairFeeCents <= 10000000 && data.chairFeeCents * 100 <= data.totalPriceZar * 100 * 35)) &&
+        (!('hourlyChairRateCentsSnapshot' in data) || (data.hourlyChairRateCentsSnapshot is int && data.hourlyChairRateCentsSnapshot >= 0 && data.hourlyChairRateCentsSnapshot <= 100000)) &&
+        (!('platformFeeCents' in data) || (data.platformFeeCents is int && data.platformFeeCents >= 0 && data.platformFeeCents <= 10000000)) &&
+        (!('techNetCents' in data) || (data.techNetCents is int && data.techNetCents >= 0 && data.techNetCents <= 10000000)) &&
+        (!('voucherDiscountCents' in data) || (data.voucherDiscountCents is int && data.voucherDiscountCents >= 0 && data.voucherDiscountCents <= 10000000)) &&
+        (!('walletAppliedCents' in data) || (data.walletAppliedCents is int && data.walletAppliedCents >= 0 && data.walletAppliedCents <= 10000000)) &&
         (!('expectedGatewayDueCents' in data) || (data.expectedGatewayDueCents is int && data.expectedGatewayDueCents >= 0 && data.expectedGatewayDueCents <= 10000000)) &&
+        (!('salonOwnerId' in data) || data.salonOwnerId == null || validString(data.salonOwnerId, 1, 128)) &&
         (!('venueName' in data) || (validCleanString(data.venueName, 1, 140) && isCommercialAddressClean(data.venueName))) &&
         (!('venueAddress' in data) || (validCleanString(data.venueAddress, 1, 240) && isCommercialAddressClean(data.venueAddress))) &&
+        (!('createdAtIso' in data) || isValidIsoString(data.createdAtIso)) &&
+        (!('deviceId' in data) || data.deviceId == null || validCleanString(data.deviceId, 1, 128)) &&
+        (!('collusionFeeOverride' in data) || data.collusionFeeOverride is bool) &&
+        (!('cardFingerprint' in data) || data.cardFingerprint == null || validCleanString(data.cardFingerprint, 1, 160)) &&
+        (!('registrationId' in data) || data.registrationId == null || validCleanString(data.registrationId, 1, 160)) &&
+        (!('startedAtIso' in data) || isValidIsoString(data.startedAtIso)) &&
+        (!('completedAtIso' in data) || isValidIsoString(data.completedAtIso)) &&
+        (!('cancelledAtIso' in data) || isValidIsoString(data.cancelledAtIso)) &&
+        (!('cancellationReason' in data) || data.cancellationReason == null || validCleanString(data.cancellationReason, 0, 300)) &&
         // Appointment Start Lock invariant: cannot be in_progress unless biometric + PIN verified
         (
           data.status != 'in_progress' ||
@@ -1080,9 +1355,7 @@ service cloud.firestore {
         data.id == orderId &&
         validString(data.id, 1, 128) &&
         validString(data.techUserId, 1, 128) &&
-        data.productIds is list &&
-        data.productIds.size() >= 1 &&
-        data.productIds.size() <= 50 &&
+        isValidProductIdList(data.productIds) &&
         (
           ('totalCents' in data && data.totalCents is int && data.totalCents > 0 && data.totalCents <= 100000000) ||
           ('totalAmountZar' in data && data.totalAmountZar is int && data.totalAmountZar > 0 && data.totalAmountZar <= 1000000)
@@ -1098,21 +1371,25 @@ service cloud.firestore {
 
     function isValidDisputeTicket(data, ticketId) {
       return hasRequiredFields([
-          'id', 'bookingId', 'clientId', 'techId',
+          'id', 'bookingId', 'clientId', 'techId', 'bookingAmountCents',
           'portfolioPhotoUrl', 'techLiveCompletionPhotoUrl',
           'clientComplaintPhotoUrl', 'clientReason', 'status'
         ]) &&
         hasOnlyAllowedFields([
-          'id', 'bookingId', 'clientId', 'techId',
+          'id', 'bookingId', 'clientId', 'techId', 'bookingAmountCents',
           'portfolioPhotoUrl', 'techLiveCompletionPhotoUrl',
           'clientComplaintPhotoUrl', 'clientReason', 'status',
-          'resolutionNotes'
+          'resolutionNotes', 'refundSplitClientPct',
+          'createdAtIso', 'resolvedBy', 'resolvedAtIso'
         ]) &&
         data.id == ticketId &&
         validString(data.id, 1, 128) &&
         validString(data.bookingId, 1, 128) &&
         validString(data.clientId, 1, 128) &&
         validString(data.techId, 1, 128) &&
+        data.bookingAmountCents is int &&
+        data.bookingAmountCents > 0 &&
+        data.bookingAmountCents <= 10000000 &&
         isValidHttpsUrl(data.portfolioPhotoUrl) &&
         isValidHttpsUrl(data.techLiveCompletionPhotoUrl) &&
         isValidHttpsUrl(data.clientComplaintPhotoUrl) &&
@@ -1121,7 +1398,11 @@ service cloud.firestore {
           'open', 'under_review',
           'resolved_refund_client', 'resolved_payout_tech', 'resolved_split'
         ] &&
-        (!('resolutionNotes' in data) || validCleanString(data.resolutionNotes, 0, 800));
+        (!('resolutionNotes' in data) || validCleanString(data.resolutionNotes, 0, 800)) &&
+        (!('refundSplitClientPct' in data) || (data.refundSplitClientPct is int && data.refundSplitClientPct >= 0 && data.refundSplitClientPct <= 100)) &&
+        (!('createdAtIso' in data) || isValidIsoString(data.createdAtIso)) &&
+        (!('resolvedBy' in data) || validString(data.resolvedBy, 1, 128)) &&
+        (!('resolvedAtIso' in data) || isValidIsoString(data.resolvedAtIso));
     }
 
     function isValidStaffAuditLog(data, logId) {
@@ -1218,27 +1499,33 @@ service cloud.firestore {
         hasPermission('techs.approve');
 
       // On create: self-registration allows only non-privileged initial groups ('client', 'tech', 'salon_partner')
-      // with zero wallet balance, empty custom permissions, and active status.
-      allow create: if isValidUser(request.resource.data, userId) && (
-        (
-          isOwner(userId) &&
-          request.resource.data.uacGroupId in ['client', 'tech', 'salon_partner'] &&
-          request.resource.data.permissions.size() == 0 &&
-          request.resource.data.isActive == true &&
-          request.resource.data.walletBalanceZar == 0
-        ) ||
-        hasPermission('uac.manage_roles')
-      );
+      // with zero wallet balance, empty custom permissions, zero strike counters, and active status.
+      allow create: if isValidUser(request.resource.data, userId) &&
+        request.resource.data.walletBalanceZar == 0 && (
+          (
+            isOwner(userId) &&
+            request.resource.data.uacGroupId in ['client', 'tech', 'salon_partner'] &&
+            request.resource.data.permissions.size() == 0 &&
+            request.resource.data.isActive == true &&
+            (!('cancellationStrikesLast90Days' in request.resource.data) || request.resource.data.cancellationStrikesLast90Days == 0) &&
+            (!('noShowStrikesLast90Days' in request.resource.data) || request.resource.data.noShowStrikesLast90Days == 0) &&
+            (!('promoRestricted' in request.resource.data) || request.resource.data.promoRestricted == false)
+          ) ||
+          hasPermission('uac.manage_roles')
+        );
 
-      // On update: self cannot modify uacGroupId, permissions, isActive, or walletBalanceZar.
-      // Only users with uac.manage_roles can update uacGroupId, permissions, or isActive,
-      // and walletBalanceZar can never be modified from client SDKs.
+      // On update: self cannot modify uacGroupId, permissions, isActive, walletBalanceZar,
+      // or server/admin strike/restriction fields. Only uac.manage_roles staff can update
+      // governance fields, and walletBalanceZar can never be modified from client SDKs.
       allow update: if isValidUser(request.resource.data, userId) &&
         areImmutableFieldsUnchanged(['id', 'walletBalanceZar']) && (
           (
             isOwner(userId) &&
             isActiveUser() &&
-            areImmutableFieldsUnchanged(['uacGroupId', 'permissions', 'isActive', 'walletBalanceZar'])
+            areImmutableFieldsUnchanged([
+              'uacGroupId', 'permissions', 'isActive', 'walletBalanceZar',
+              'cancellationStrikesLast90Days', 'noShowStrikesLast90Days', 'promoRestricted'
+            ])
           ) ||
           hasPermission('uac.manage_roles')
         );
@@ -1294,15 +1581,17 @@ service cloud.firestore {
         hasPermission('techs.award_pro')
       );
 
-      // Techs can update their own displayName, bio, verifiedStudioId, preferredVenueIds, and city,
-      // but cannot self-promote tierBadge or modify pendingStoreCreditZar, rating,
-      // completedBookingsCount, isApproved, admin overrides, cancellations, or suspension.
+      // Techs can update their own displayName, bio, preferredVenueIds, and defaultExtras,
+      // but cannot alter verifiedStudioId or city (must go through location_move_requests + techs.approve),
+      // nor self-promote tierBadge or modify pendingStoreCreditZar, rating, completedBookingsCount,
+      // isApproved, admin overrides, cancellations, or suspension.
       allow update: if isValidTechProfile(request.resource.data, userId) &&
         areImmutableFieldsUnchanged(['userId']) && (
           (
             isOwner(userId) &&
             isActiveUser() &&
             areImmutableFieldsUnchanged([
+              'verifiedStudioId', 'city',
               'tierBadge', 'pendingStoreCreditZar', 'rating',
               'completedBookingsCount', 'isApproved',
               'adminTierOverride', 'adminTierOverrideReason',
@@ -1310,12 +1599,36 @@ service cloud.firestore {
             ])
           ) ||
           (
-            (hasPermission('techs.approve') || hasPermission('techs.award_pro')) &&
+            hasPermission('techs.approve') &&
             areImmutableFieldsUnchanged(['pendingStoreCreditZar', 'completedBookingsCount'])
+          ) ||
+          (
+            hasPermission('techs.award_pro') &&
+            areImmutableFieldsUnchanged([
+              'verifiedStudioId', 'city', 'isApproved', 'isSuspended',
+              'pendingStoreCreditZar', 'completedBookingsCount'
+            ])
           )
         );
 
       allow delete: if false;
+    }
+
+    match /tech_auditions/{auditionId} {
+      allow read: if isActiveUser() && (
+        resource.data.techId == request.auth.uid ||
+        (
+          isActiveStaff() &&
+          (hasPermission('techs.award_pro') || hasPermission('techs.approve'))
+        )
+      );
+
+      allow create: if isActiveStaff() &&
+        hasPermission('techs.award_pro') &&
+        isValidTechAudition(request.resource.data, auditionId);
+
+      // Certified Pro auditions are strictly immutable audit records.
+      allow update, delete: if false;
     }
 
     match /location_move_requests/{requestId} {
@@ -1382,11 +1695,12 @@ service cloud.firestore {
           isActiveUser() &&
           currentUserDoc().uacGroupId in ['salon_partner', 'tech'] &&
           request.resource.data.isVerified == false &&
+          (!('bankDetailsVerified' in request.resource.data) || request.resource.data.bankDetailsVerified == false) &&
           (!('ownerId' in request.resource.data) || request.resource.data.ownerId == request.auth.uid)
         )
       );
 
-      // Only users with techs.approve can set or modify isVerified.
+      // Only users with techs.approve can set or modify isVerified or bankDetailsVerified.
       // Once verified, city and type cannot be altered by non-admin owners.
       allow update: if isValidCommercialVenue(request.resource.data, venueId) &&
         areImmutableFieldsUnchanged(['id', 'ownerId']) && (
@@ -1395,8 +1709,14 @@ service cloud.firestore {
             isActiveUser() &&
             'ownerId' in resource.data &&
             resource.data.ownerId == request.auth.uid &&
-            areImmutableFieldsUnchanged(['isVerified']) &&
-            (resource.data.isVerified == false || areImmutableFieldsUnchanged(['city', 'type']))
+            areImmutableFieldsUnchanged(['isVerified', 'bankDetailsVerified']) &&
+            (
+              resource.data.isVerified == false ||
+              areImmutableFieldsUnchanged([
+                'city', 'type', 'name', 'address',
+                'hourlyChairRateCents', 'emptyChairFeeZar'
+              ])
+            )
           )
         );
 
@@ -1413,7 +1733,8 @@ service cloud.firestore {
           isActiveUser() &&
           currentUserDoc().uacGroupId == 'salon_partner' &&
           request.resource.data.ownerId == request.auth.uid &&
-          request.resource.data.isVerified == false
+          request.resource.data.isVerified == false &&
+          (!('bankDetailsVerified' in request.resource.data) || request.resource.data.bankDetailsVerified == false)
         )
       );
 
@@ -1424,8 +1745,14 @@ service cloud.firestore {
             isActiveUser() &&
             'ownerId' in resource.data &&
             resource.data.ownerId == request.auth.uid &&
-            areImmutableFieldsUnchanged(['isVerified']) &&
-            (resource.data.isVerified == false || areImmutableFieldsUnchanged(['city', 'venueType']))
+            areImmutableFieldsUnchanged(['isVerified', 'bankDetailsVerified']) &&
+            (
+              resource.data.isVerified == false ||
+              areImmutableFieldsUnchanged([
+                'city', 'venueType', 'name', 'address',
+                'hourlyChairRateCents', 'defaultChairFeeZar'
+              ])
+            )
           )
         );
 
@@ -1485,15 +1812,28 @@ service cloud.firestore {
     // ===============================================================
 
     match /visual_contract_items/{itemId} {
-      allow read: if isActiveUser();
+      // Hidden moderation items are never exposed to clients or unrelated users.
+      allow read: if isActiveUser() && (
+        !('moderationStatus' in resource.data) ||
+        resource.data.moderationStatus != 'hidden' ||
+        resource.data.techId == request.auth.uid ||
+        (isActiveStaff() && (hasPermission('techs.approve') || hasPermission('techs.award_pro')))
+      );
 
       // Techs cannot spoof a higher merit badge than their tech_profiles/{uid} record.
+      // Moderation overrides (approved/hidden, moderationReason, seededBy) are restricted to techs.approve / techs.award_pro staff.
       allow create: if isValidVisualContractItem(request.resource.data, itemId) && (
-        hasPermission('techs.approve') ||
+        (
+          (hasPermission('techs.approve') || hasPermission('techs.award_pro')) &&
+          (!('seededBy' in request.resource.data) || request.resource.data.seededBy == null || request.resource.data.seededBy == request.auth.uid)
+        ) ||
         (
           isActiveUser() &&
           currentUserDoc().uacGroupId in ['tech', 'ops_admin', 'super_admin'] &&
           request.resource.data.techId == request.auth.uid &&
+          !('seededBy' in request.resource.data) &&
+          !('moderationReason' in request.resource.data) &&
+          (!('moderationStatus' in request.resource.data) || request.resource.data.moderationStatus == 'pending') &&
           (
             (
               exists(/databases/$(database)/documents/tech_profiles/$(request.auth.uid)) &&
@@ -1508,18 +1848,20 @@ service cloud.firestore {
       );
 
       allow update: if isValidVisualContractItem(request.resource.data, itemId) &&
-        areImmutableFieldsUnchanged(['id', 'techId']) && (
+        areImmutableFieldsUnchanged(['id', 'techId', 'seededBy', 'createdAtIso']) && (
           hasPermission('techs.approve') ||
+          hasPermission('techs.award_pro') ||
           (
             isActiveUser() &&
             resource.data.techId == request.auth.uid &&
             request.resource.data.techId == request.auth.uid &&
-            areImmutableFieldsUnchanged(['techTierBadge'])
+            areImmutableFieldsUnchanged(['techTierBadge', 'moderationStatus', 'moderationReason'])
           )
         );
 
       allow delete: if (isActiveUser() && resource.data.techId == request.auth.uid) ||
-        hasPermission('techs.approve');
+        hasPermission('techs.approve') ||
+        hasPermission('techs.award_pro');
     }
 
     // ===============================================================
@@ -1535,74 +1877,41 @@ service cloud.firestore {
         hasPermission('ledger.export')
       );
 
-      // Client can only create a booking in 'pending_payment' or 'confirmed' status
-      // without forged server verification flags, payment settlement fields, or completion photos.
-      allow create: if isActiveUser() &&
-        isValidBooking(request.resource.data, bookingId) &&
-        request.resource.data.clientId == request.auth.uid &&
-        request.resource.data.status in ['pending_payment', 'confirmed'] &&
-        (!('biometricVerified' in request.resource.data) || request.resource.data.biometricVerified == false) &&
-        (!('pinVerified' in request.resource.data) || request.resource.data.pinVerified == false) &&
-        !('liveCompletionPhotoUrl' in request.resource.data) &&
-        !('completionPhotoSource' in request.resource.data) &&
-        !('paymentProvider' in request.resource.data) &&
-        !('paymentReference' in request.resource.data) &&
-        !('confirmedAtIso' in request.resource.data) &&
-        !('expectedGatewayDueCents' in request.resource.data);
+      // Bookings are created exclusively by the server-authoritative createCheckoutSession Cloud Function.
+      allow create: if false;
 
-      // Server-authoritative lock fields (biometricVerified, pinVerified), payment
-      // settlement metadata, and core contract/venue fields are strictly immutable.
-      // Valid status transitions are strictly enforced per participant role.
+      // Server-authoritative lifecycle transitions (in_progress, completed, cancelled_by_client,
+      // cancelled_by_tech, no_show_review) and all financial/venue/lock fields are blocked from
+      // direct client/tech SDK writes and routed through Cloud Functions.
+      // Only the owning client may initiate a dispute (confirmed/completed -> disputed), or
+      // active staff with disputes.resolve may resolve disputed/no_show_review bookings.
       allow update: if isActiveUser() &&
         isValidBooking(request.resource.data, bookingId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
         areImmutableFieldsUnchanged([
           'id', 'clientId', 'techId', 'visualContractItemId',
           'venueType', 'venueId', 'verifiedStudioId', 'partnerSalonChairSlotId',
           'city', 'totalPriceZar', 'totalDurationMinutes',
           'selectedModifierIds', 'scheduledAtIso',
           'biometricVerified', 'pinVerified',
+          'liveCompletionPhotoUrl', 'completionPhotoSource',
           'paymentProvider', 'paymentReference', 'confirmedAtIso',
-          'expectedGatewayDueCents', 'venueName', 'venueAddress'
+          'grossTotalCents', 'chairFeeCents', 'hourlyChairRateCentsSnapshot',
+          'platformFeeCents', 'techNetCents', 'voucherDiscountCents',
+          'walletAppliedCents', 'expectedGatewayDueCents', 'salonOwnerId',
+          'venueName', 'venueAddress', 'createdAtIso', 'deviceId',
+          'collusionFeeOverride', 'cardFingerprint', 'registrationId',
+          'startedAtIso', 'completedAtIso', 'cancelledAtIso', 'cancellationReason'
         ]) && (
           (
             resource.data.clientId == request.auth.uid &&
-            areImmutableFieldsUnchanged(['liveCompletionPhotoUrl', 'completionPhotoSource']) &&
-            (
-              (resource.data.status in ['pending_payment', 'confirmed'] && request.resource.data.status == 'cancelled_by_client') ||
-              (resource.data.status == 'completed' && request.resource.data.status == 'disputed')
-            )
+            resource.data.status in ['confirmed', 'completed'] &&
+            request.resource.data.status == 'disputed'
           ) ||
           (
-            resource.data.techId == request.auth.uid &&
-            (
-              (
-                resource.data.status in ['pending_payment', 'confirmed'] &&
-                request.resource.data.status == 'cancelled_by_tech' &&
-                areImmutableFieldsUnchanged(['liveCompletionPhotoUrl', 'completionPhotoSource'])
-              ) ||
-              (
-                resource.data.status == 'confirmed' &&
-                request.resource.data.status == 'in_progress' &&
-                'biometricVerified' in resource.data &&
-                resource.data.biometricVerified == true &&
-                'pinVerified' in resource.data &&
-                resource.data.pinVerified == true &&
-                areImmutableFieldsUnchanged(['liveCompletionPhotoUrl', 'completionPhotoSource'])
-              ) ||
-              (
-                resource.data.status == 'in_progress' &&
-                request.resource.data.status == 'completed' &&
-                'biometricVerified' in resource.data &&
-                resource.data.biometricVerified == true &&
-                'pinVerified' in resource.data &&
-                resource.data.pinVerified == true
-              )
-            )
-          ) ||
-          (
+            isActiveStaff() &&
             hasPermission('disputes.resolve') &&
-            areImmutableFieldsUnchanged(['liveCompletionPhotoUrl', 'completionPhotoSource']) &&
-            resource.data.status == 'disputed' &&
+            resource.data.status in ['disputed', 'no_show_review'] &&
             request.resource.data.status in ['disputed', 'completed', 'cancelled_by_client', 'cancelled_by_tech']
           )
         );
@@ -1643,11 +1952,17 @@ service cloud.firestore {
     match /wallets/{walletId} {
       allow read: if (
           isActiveUser() &&
-          (isOwner(walletId) || walletId == 'tech_' + request.auth.uid)
+          (
+            isOwner(walletId) ||
+            walletId == 'tech_' + request.auth.uid ||
+            walletId == 'salon_' + request.auth.uid
+          )
         ) ||
         (isActiveUser() && resource != null && (
           ('clientId' in resource.data && resource.data.clientId == request.auth.uid) ||
-          ('techId' in resource.data && resource.data.techId == request.auth.uid)
+          ('techId' in resource.data && resource.data.techId == request.auth.uid) ||
+          ('salonOwnerId' in resource.data && resource.data.salonOwnerId == request.auth.uid) ||
+          ('ownerId' in resource.data && resource.data.ownerId == request.auth.uid)
         )) ||
         hasPermission('ledger.export') ||
         hasPermission('wallet.credit_client');
@@ -1666,6 +1981,21 @@ service cloud.firestore {
       allow read: if hasPermission('ledger.export') ||
         (isActiveUser() && resource.data.techId == request.auth.uid);
       // Tech payout records are created and updated exclusively via backend Cloud Functions / Admin SDK.
+      allow write: if false;
+    }
+
+    match /payout_batches/{batchId} {
+      allow read: if isActiveStaff() && hasPermission('ledger.export');
+      // Weekly Thursday EFT payout batches are strictly server-write-only.
+      allow write: if false;
+    }
+
+    match /collusion_flags/{flagId} {
+      allow read: if isActiveStaff() && (
+        hasPermission('disputes.view') ||
+        hasPermission('uac.manage_roles')
+      );
+      // Anti-collusion flags are strictly server-write-only.
       allow write: if false;
     }
 
@@ -1751,25 +2081,40 @@ service cloud.firestore {
         request.resource.data.clientId == request.auth.uid &&
         request.resource.data.status == 'open' &&
         !('resolutionNotes' in request.resource.data) &&
+        !('refundSplitClientPct' in request.resource.data) &&
+        !('resolvedBy' in request.resource.data) &&
+        !('resolvedAtIso' in request.resource.data) &&
         exists(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)) &&
         get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.clientId == request.auth.uid &&
         get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.techId == request.resource.data.techId &&
-        get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.status in ['completed', 'disputed'];
+        get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.totalPriceZar * 100 == request.resource.data.bookingAmountCents &&
+        get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.status in ['confirmed', 'completed', 'disputed'] &&
+        (
+          !('liveCompletionPhotoUrl' in get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data) ||
+          get(/databases/$(database)/documents/bookings/$(request.resource.data.bookingId)).data.liveCompletionPhotoUrl == request.resource.data.techLiveCompletionPhotoUrl
+        );
 
       allow update: if isActiveStaff() &&
         hasPermission('disputes.resolve') &&
         isValidDisputeTicket(request.resource.data, ticketId) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'resolutionNotes']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'resolutionNotes', 'refundSplitClientPct']) &&
         areImmutableFieldsUnchanged([
-          'id', 'bookingId', 'clientId', 'techId',
+          'id', 'bookingId', 'clientId', 'techId', 'bookingAmountCents',
           'portfolioPhotoUrl', 'techLiveCompletionPhotoUrl',
-          'clientComplaintPhotoUrl', 'clientReason'
+          'clientComplaintPhotoUrl', 'clientReason', 'createdAtIso',
+          'resolvedBy', 'resolvedAtIso'
         ]) &&
         resource.data.status in ['open', 'under_review'] &&
         request.resource.data.status in [
           'under_review', 'resolved_refund_client',
           'resolved_payout_tech', 'resolved_split'
-        ];
+        ] &&
+        (
+          request.resource.data.status != 'resolved_split' ||
+          ('refundSplitClientPct' in request.resource.data &&
+           request.resource.data.refundSplitClientPct >= 1 &&
+           request.resource.data.refundSplitClientPct <= 99)
+        );
 
       allow delete: if false;
     }

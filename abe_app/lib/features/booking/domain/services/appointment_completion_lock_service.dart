@@ -75,7 +75,7 @@ class DeviceLiveCameraAdapter implements LiveCameraCaptureAdapter {
     final now = DateTime.now().toUtc();
     final samplePayload = base64Encode(
       utf8.encode(
-        'ABE_LIVE_CAM:$cleanBooking:${now.toIso8601String()}',
+        'GLOSSIT_LIVE_CAM:$cleanBooking:${now.toIso8601String()}',
       ),
     );
     return LiveCapturedNailPhoto(
@@ -113,7 +113,7 @@ class SimulatedCompletionPhotoUploadGateway
       throw StateError('Salon cellular signal unavailable; upload deferred.');
     }
     LiveCaptureSource.requireCamera(photo.source.code);
-    return 'https://storage.abe.co.za/completions/${bookingId}_${photo.localCaptureId}.jpg';
+    return 'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/completions%2F${bookingId}_${photo.localCaptureId}.jpg?alt=media';
   }
 }
 
@@ -296,6 +296,12 @@ class AppointmentCompletionOutcome {
   final String? offlineQueueId;
 }
 
+typedef RemoteCompletionSettleHandler = Future<AppointmentCompletionOutcome> Function({
+  required String bookingId,
+  required String liveCompletionPhotoUrl,
+  required String photoSource,
+});
+
 /// Enforces the Appointment Completion Lock:
 /// - Only `ImageSource.camera` captures are accepted (gallery disabled).
 /// - A booking cannot transition from `in_progress` to `completed`, nor move
@@ -306,6 +312,7 @@ class AppointmentCompletionLockService {
     LiveCameraCaptureAdapter? cameraAdapter,
     CompletionPhotoUploadGateway? uploadGateway,
     OfflineEncryptedPhotoQueue? offlineQueue,
+    this.remoteSettleHandler,
   })  : _cameraAdapter = cameraAdapter ?? const DeviceLiveCameraAdapter(),
         _uploadGateway =
             uploadGateway ?? SimulatedCompletionPhotoUploadGateway(),
@@ -314,6 +321,7 @@ class AppointmentCompletionLockService {
   final LiveCameraCaptureAdapter _cameraAdapter;
   final CompletionPhotoUploadGateway _uploadGateway;
   final OfflineEncryptedPhotoQueue _offlineQueue;
+  final RemoteCompletionSettleHandler? remoteSettleHandler;
 
   final Map<String, String> _bookingStatuses = <String, String>{};
   final Map<String, String> _bookingTechOwners = <String, String>{};
@@ -425,7 +433,7 @@ class AppointmentCompletionLockService {
       );
     }
 
-    return _finaliseBookingCompletion(
+    return _finaliseWithOptionalRemoteSettlement(
       bookingId: cleanBookingId,
       completionPhotoUrl: uploadedUrl,
       onPayoutUnlocked: onPayoutUnlocked,
@@ -482,7 +490,7 @@ class AppointmentCompletionLockService {
         );
         _offlineQueue.markItemSynced(item.queueId, uploadedUrl);
         results.add(
-          _finaliseBookingCompletion(
+          await _finaliseWithOptionalRemoteSettlement(
             bookingId: item.bookingId,
             completionPhotoUrl: uploadedUrl,
             onPayoutUnlocked: onPayoutUnlocked,
@@ -502,6 +510,39 @@ class AppointmentCompletionLockService {
       }
     }
     return results;
+  }
+
+  Future<AppointmentCompletionOutcome> _finaliseWithOptionalRemoteSettlement({
+    required String bookingId,
+    required String completionPhotoUrl,
+    void Function(String bookingId, String completionPhotoUrl)?
+        onPayoutUnlocked,
+  }) async {
+    final remoteHandler = remoteSettleHandler;
+    if (remoteHandler != null) {
+      final remoteOutcome = await remoteHandler(
+        bookingId: bookingId,
+        liveCompletionPhotoUrl: completionPhotoUrl,
+        photoSource: LiveCaptureSource.camera.code,
+      );
+      if (remoteOutcome.completed) {
+        final resolvedUrl =
+            remoteOutcome.completionPhotoUrl ?? completionPhotoUrl;
+        _bookingStatuses[bookingId] = 'completed';
+        _verifiedCompletionPhotoUrls[bookingId] = resolvedUrl;
+        if (!_payoutUnlockedBookingIds.contains(bookingId)) {
+          _payoutUnlockedBookingIds.add(bookingId);
+          onPayoutUnlocked?.call(bookingId, resolvedUrl);
+        }
+      }
+      return remoteOutcome;
+    }
+
+    return _finaliseBookingCompletion(
+      bookingId: bookingId,
+      completionPhotoUrl: completionPhotoUrl,
+      onPayoutUnlocked: onPayoutUnlocked,
+    );
   }
 
   AppointmentCompletionOutcome _finaliseBookingCompletion({

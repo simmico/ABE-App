@@ -1,6 +1,7 @@
 import 'package:abe_app/core/theme/abe_theme.dart';
 import 'package:abe_app/features/auth/domain/models/tech_profile.dart';
 import 'package:abe_app/features/booking/domain/models/booking_modifier.dart';
+import 'package:abe_app/features/booking/domain/models/booking_venue_models.dart';
 import 'package:abe_app/features/booking/domain/services/booking_calculator_service.dart';
 import 'package:abe_app/features/booking/presentation/screens/visual_contract_detail_screen.dart';
 import 'package:abe_app/features/portfolio/domain/models/visual_contract_item.dart';
@@ -133,6 +134,101 @@ void main() {
           durationMinutes: 15,
         ),
         throwsArgumentError,
+      );
+    });
+
+    test('enforces R250 floor, 35% chair-fee guard on pre-voucher gross subtotal, and Founding 0% fee', () {
+      const calculator = BookingCalculatorService();
+      final belowFloorContract = VisualContractItem(
+        id: 'vc_below_floor',
+        techId: 'tech_cpt_01',
+        techDisplayName: 'Nadia Jacobs',
+        techTierBadge: TechTierBadge.rising,
+        photoUrl: 'https://assets.abe.co.za/cpt/nadia_biab.jpg',
+        title: 'Express Gel Polish',
+        basePriceZar: 249,
+        baseDurationMinutes: 45,
+        city: 'CPT',
+        venueId: 'venue_cpt_01',
+        venueName: 'Atelier Rose Studio, Sea Point',
+        venueType: CommercialVenueType.verifiedStudio,
+      );
+
+      expect(
+        () => calculator.calculateQuote(contract: belowFloorContract),
+        throwsArgumentError,
+      );
+
+      expect(BookingCalculatorService.isChairFeeCompliant(30000, 10500), isTrue);
+      expect(BookingCalculatorService.isChairFeeCompliant(30000, 10501), isFalse);
+      expect(
+        BookingCalculatorService.minimumCompliantLookPriceCents(10500),
+        30000,
+      );
+
+      final slot = PartnerSalonChairSlot(
+        slotId: 'chair_cpt_test',
+        venueId: 'venue_cpt_seapoint_02',
+        venueName: 'Alabaster Nail Bar',
+        city: 'CPT',
+        suburb: 'Sea Point',
+        address: '118 Regent Road, Sea Point, Cape Town',
+        hourlyChairRateCents: 9500,
+        windowLabel: 'Tue 09:30 - 14:30',
+      );
+      expect(slot.calculateChairFeeCents(90), 14250);
+
+      // R450 look (90m) -> chair fee R142.50 (31.67% <= 35%) passes even with voucher applied
+      final partnerQuote = calculator.calculateQuote(
+        contract: sampleContract,
+        partnerChairSlot: slot,
+        rawVoucherCode: 'GLOSSITWELCOME50',
+        artistCompletedBookingsCount: 2, // Founding 0% fee
+      );
+      expect(partnerQuote.isFoundingZeroFee, isTrue);
+      expect(partnerQuote.platformFeeZar, 0);
+      expect(partnerQuote.chairFeeCents, 14250);
+      expect(partnerQuote.totalPayableZar, 400);
+      expect(partnerQuote.techNetPayoutZar, 257); // 400 - 0 - 143 rounded
+
+      // R250 look (90m) -> chair fee R142.50 (57% > 35%) rejected
+      final floorContract = VisualContractItem(
+        id: 'vc_floor_250',
+        techId: 'tech_cpt_01',
+        techDisplayName: 'Nadia Jacobs',
+        techTierBadge: TechTierBadge.rising,
+        photoUrl: 'https://assets.abe.co.za/cpt/nadia_biab.jpg',
+        title: 'Classic Natural BIAB Overlay',
+        basePriceZar: 250,
+        baseDurationMinutes: 90,
+        city: 'CPT',
+        venueId: 'venue_cpt_01',
+        venueName: 'Atelier Rose Studio, Sea Point',
+        venueType: CommercialVenueType.verifiedStudio,
+      );
+      expect(
+        () => calculator.calculateQuote(
+          contract: floorContract,
+          partnerChairSlot: slot,
+        ),
+        throwsArgumentError,
+      );
+
+      // 15-minute no-show cutoff check
+      final scheduledAt = DateTime.utc(2026, 12, 11, 10, 0);
+      expect(
+        BookingCalculatorService.isPastNoShowCutoff(
+          scheduledAt: scheduledAt,
+          now: DateTime.utc(2026, 12, 11, 10, 15),
+        ),
+        isFalse,
+      );
+      expect(
+        BookingCalculatorService.isPastNoShowCutoff(
+          scheduledAt: scheduledAt,
+          now: DateTime.utc(2026, 12, 11, 10, 15, 1),
+        ),
+        isTrue,
       );
     });
   });

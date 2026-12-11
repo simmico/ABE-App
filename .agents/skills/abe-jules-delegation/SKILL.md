@@ -2,36 +2,38 @@
 name: abe-jules-delegation
 description: >-
   Formats and delegates self-contained background coding tasks (unit tests,
-  UI polish, shimmer skeletons, and edge-case checks) to Antigravity background
-  subagents (`invoke_subagent`) since Google Jules has wound down.
+  widget tests, UI polish, shimmer skeletons, and edge-case checks across
+  abe_app/, functions/, and public-site/) to Antigravity background subagents
+  via invoke_subagent.
 ---
 
-# ABE Background Subagent Delegation Skill (Replacing Google Jules)
+# Glossit Background Subagent Delegation Skill
 
-> **Important Update:** Since Google Jules (`jules.google.com`) has wound down, all tasks listed under the **Background Subagent Offload Queue** in `chats/CHAT_1_*.md` through `chats/CHAT_5_*.md` must be executed directly inside Antigravity using native background subagents (`invoke_subagent` with `TypeName: "self"` or a defined `abe-qa-tester` subagent) rather than asking Rio to paste issues into an external site.
+> **Execution Pattern:** All self-contained background coding, test expansion, and audit tasks in `PHASE_3_LAUNCH_PLAN.md` are executed directly inside Antigravity via `invoke_subagent` (using `TypeName: "self"`, `Workspace: "inherit"` for shared-tree tasks, or `"branch"` for isolated checks).
 
 ---
 
 ## How Background Subagents Work in Antigravity
-1. Whenever a Stage Chat (`CHAT_1` to `CHAT_5`) reaches its **Background Subagent Offload Queue**, the main agent spawns a background subagent via `invoke_subagent` to complete those unit tests or UI polish tasks automatically.
-2. Every subagent prompt must instruct the subagent to read `AGENTS.md`, `PROJECT_CONTEXT.md`, and `DEV_STATE.md` first.
+1. Before spawning a subagent, assign disjoint **Owned Files** so parallel workers never edit the same source or test file simultaneously.
+2. Every subagent prompt must instruct the subagent to read `AGENTS.md`, `docs/WORKSPACE_INDEX.md`, `PROJECT_CONTEXT.md`, and `PHASE_3_LAUNCH_PLAN.md` first.
+3. Never spawn a subagent to modify Aqeelah's `[ ]` checkboxes in `ROADMAP_AQEELAH.md` or `founder-hub/data/roadmap.json`.
 
 ---
 
 ## Template for Spawning a Background Subagent Task
-When invoking `invoke_subagent` for an offload task, pass this structured prompt:
+When invoking `invoke_subagent` for a scoped task, pass this structured prompt:
 
 ```markdown
 ### [Background Subagent Task] <Short Descriptive Title>
-**Context Files to Read First:** `AGENTS.md`, `PROJECT_CONTEXT.md`, `DEV_STATE.md`
-**Files to Create / Modify:**
+**Context Files to Read First:** `AGENTS.md`, `docs/WORKSPACE_INDEX.md`, `PROJECT_CONTEXT.md`, `PHASE_3_LAUNCH_PLAN.md`
+**Owned Files (ONLY modify these):**
 - `<exact/path/to/file1.dart>`
 - `<exact/path/to/test_file1.dart>`
 
 **Requirements:**
-1. <Specific requirement 1 following UK English, zero em-dashes, and ABE design/security rules>
+1. <Specific requirement 1 following UK/SA English, zero em-dashes, Ponytail minimalism, and Glossit design/security rules>
 2. <Specific requirement 2>
 
 **Verification / Done Criteria:**
-- Run `flutter analyze` and `flutter test <test_file_path>` with zero errors.
+- Run `flutter analyze` and `flutter test <test_file_path>` (or `functions`/`public-site` tests) with zero errors and report results via `send_message`.
 ```

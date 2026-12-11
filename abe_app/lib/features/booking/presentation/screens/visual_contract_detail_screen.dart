@@ -6,6 +6,7 @@ import '../../../calendar/domain/models/calendar_models.dart';
 import '../../../calendar/presentation/widgets/client_slot_picker_sheet.dart';
 import '../../../portfolio/domain/models/visual_contract_item.dart';
 import '../../domain/models/booking_modifier.dart';
+import '../../domain/models/booking_venue_models.dart';
 import '../../domain/services/booking_calculator_service.dart';
 
 /// Look Detail & Dynamic Modifier Booking Screen.
@@ -23,6 +24,9 @@ class VisualContractDetailScreen extends StatefulWidget {
     this.customModifiers,
     this.techSchedule,
     this.approvedVenues = const <String>[],
+    this.chairFeeCents = 0,
+    this.partnerChairSlot,
+    this.artistCompletedBookingsCount = 3,
     this.onConfirmBooking,
     this.onConfirmBookingWithSlot,
     this.onBack,
@@ -33,6 +37,9 @@ class VisualContractDetailScreen extends StatefulWidget {
   final List<BookingModifier>? customModifiers;
   final TechAvailabilitySchedule? techSchedule;
   final List<String> approvedVenues;
+  final int chairFeeCents;
+  final PartnerSalonChairSlot? partnerChairSlot;
+  final int artistCompletedBookingsCount;
   final void Function(BookingPriceQuote quote)? onConfirmBooking;
   final void Function(
     BookingPriceQuote quote,
@@ -63,6 +70,9 @@ class _VisualContractDetailScreenState
       contract: widget.contract,
       modifiers: _modifiers,
       selectedQuantities: _selectedQuantities,
+      chairFeeCents: widget.chairFeeCents,
+      partnerChairSlot: widget.partnerChairSlot,
+      artistCompletedBookingsCount: widget.artistCompletedBookingsCount,
     );
   }
 

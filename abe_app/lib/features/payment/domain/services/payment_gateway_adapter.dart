@@ -1,12 +1,18 @@
 import '../../../../core/utils/input_sanitiser.dart';
 import '../models/payment_models.dart';
 
+/// Injectable transport callback for creating server-authoritative checkout
+/// sessions (e.g. wired to Firebase Cloud Functions in the app shell).
+typedef PeachCheckoutSessionTransport = Future<Map<String, dynamic>> Function(
+  Map<String, dynamic> payload,
+);
+
 /// Contract implemented by South African payment gateway adapters
-/// (Paystack South Africa, Peach Payments, and PayJustNow BNPL).
+/// (Peach Payments Growth Plan).
 ///
-/// Only public publishable identifiers may be configured in Flutter client
-/// code. Secret keys and webhook secrets belong strictly inside Firebase
-/// Functions environment secrets.
+/// Only public entity identifiers may be configured in Flutter client code.
+/// Access tokens, payout API keys, and webhook secrets belong strictly inside
+/// Firebase Cloud Functions environment secrets.
 abstract interface class SouthAfricanPaymentGatewayAdapter {
   PaymentGatewayProvider get provider;
 
@@ -30,130 +36,32 @@ abstract interface class SouthAfricanPaymentGatewayAdapter {
   });
 }
 
-/// Paystack South Africa adapter supporting ZAR Card tokenisation and Instant EFT.
-class PaystackGatewayAdapter implements SouthAfricanPaymentGatewayAdapter {
-  PaystackGatewayAdapter({
-    String publicKey = 'pk_test_abe_sandbox_placeholder',
-    this.callbackUrl = 'https://abe.co.za/checkout/callback',
-  }) : publicKey = InputSanitiser.sanitiseText(publicKey, maxLength: 160) {
-    if (!callbackUrl.startsWith('https://')) {
-      throw ArgumentError('Paystack callbackUrl must use HTTPS.');
-    }
-    if (this.publicKey.startsWith('sk_')) {
-      throw ArgumentError(
-        'Security Violation: Paystack secret keys (sk_*) must never be placed in Flutter client code.',
-      );
-    }
-  }
-
-  final String publicKey;
-  final String callbackUrl;
-
-  @override
-  PaymentGatewayProvider get provider => PaymentGatewayProvider.paystack;
-
-  @override
-  Future<GatewayCheckoutSession> createCheckoutSession({
-    required String bookingId,
-    required String clientId,
-    required String clientEmail,
-    required int amountDueZarCents,
-    required PaymentMethodType method,
-    required String idempotencyKey,
-    bool saveCardToken = false,
-    String? savedCardAuthorizationCode,
-    Map<String, String> metadata = const <String, String>{},
-  }) async {
-    if (method != PaymentMethodType.card &&
-        method != PaymentMethodType.instantEft) {
-      throw ArgumentError(
-        'Paystack South Africa supports Card and Instant EFT methods only.',
-      );
-    }
-
-    final validAmount = InputSanitiser.requireNonNegativeInt(
-      amountDueZarCents,
-      fieldName: 'amountDueZarCents',
-      strictlyPositive: true,
-    );
-    final cleanRef = 'ABE_PS_${_shortSafeRef(bookingId, idempotencyKey)}';
-    final channel = method == PaymentMethodType.instantEft ? 'eft' : 'card';
-
-    return GatewayCheckoutSession(
-      sessionId: 'ps_sess_$cleanRef',
-      provider: provider,
-      method: method,
-      reference: cleanRef,
-      authorizationUrl: 'https://checkout.paystack.com/$cleanRef',
-      amountDueZarCents: validAmount,
-      idempotencyKey: idempotencyKey,
-      metadata: <String, String>{
-        ...metadata,
-        'currency': 'ZAR',
-        'channel': channel,
-        'saveCardToken': saveCardToken.toString(),
-        if (savedCardAuthorizationCode != null &&
-            savedCardAuthorizationCode.isNotEmpty)
-          'reusableAuthorization': 'true',
-      },
-    );
-  }
-
-  @override
-  Future<GatewayVerificationResponse> verifyCheckoutTransaction({
-    required String reference,
-    required int expectedAmountZarCents,
-    required String clientId,
-    bool saveCardToken = false,
-  }) async {
-    final cleanRef = InputSanitiser.sanitiseText(reference, maxLength: 128);
-    if (!cleanRef.startsWith('ABE_PS_')) {
-      return GatewayVerificationResponse(
-        verified: false,
-        provider: provider,
-        reference: cleanRef,
-        amountPaidZarCents: 0,
-        failureReason: 'Invalid Paystack transaction reference.',
-      );
-    }
-
-    final token = saveCardToken
-        ? SavedCardToken(
-            id: 'tok_ps_${cleanRef.toLowerCase()}',
-            clientId: clientId,
-            provider: provider,
-            authorizationCode: 'AUTH_${cleanRef}_ZAR',
-            last4: '4242',
-            cardBrand: 'Visa',
-            expiryMonth: '08',
-            expiryYear: '29',
-            bankName: 'FNB South Africa',
-          )
-        : null;
-
-    return GatewayVerificationResponse(
-      verified: true,
-      provider: provider,
-      reference: cleanRef,
-      amountPaidZarCents: expectedAmountZarCents,
-      cardToken: token,
-    );
-  }
-}
-
-/// Peach Payments / PayGate South Africa adapter for Card tokenisation and Instant EFT.
+/// Peach Payments Growth Plan adapter for ZAR Card tokenisation (including
+/// Apple/Google Pay) and Instant EFT / Pay by Bank / Capitec Pay.
 class PeachPaymentsGatewayAdapter implements SouthAfricanPaymentGatewayAdapter {
   PeachPaymentsGatewayAdapter({
     String entityId = '8ac7a4ca_abe_sandbox_entity',
-    this.shopperResultUrl = 'https://abe.co.za/checkout/peach-return',
+    this.shopperResultUrl = 'https://glossit.co.za/checkout/peach-return',
+    this.createSessionTransport,
   }) : entityId = InputSanitiser.sanitiseText(entityId, maxLength: 128) {
     if (!shopperResultUrl.startsWith('https://')) {
       throw ArgumentError('Peach Payments shopperResultUrl must use HTTPS.');
+    }
+    final lowerEntity = this.entityId.toLowerCase();
+    if (this.entityId.isEmpty ||
+        this.entityId.startsWith('sk_') ||
+        this.entityId.startsWith('whsec_') ||
+        lowerEntity.contains('secret') ||
+        lowerEntity.contains('access_token')) {
+      throw ArgumentError(
+        'Security Violation: Peach Payments entityId must be a valid public identifier and must never contain server secrets.',
+      );
     }
   }
 
   final String entityId;
   final String shopperResultUrl;
+  final PeachCheckoutSessionTransport? createSessionTransport;
 
   @override
   PaymentGatewayProvider get provider => PaymentGatewayProvider.peachPayments;
@@ -173,7 +81,7 @@ class PeachPaymentsGatewayAdapter implements SouthAfricanPaymentGatewayAdapter {
     if (method != PaymentMethodType.card &&
         method != PaymentMethodType.instantEft) {
       throw ArgumentError(
-        'Peach Payments supports Card and Instant EFT methods only.',
+        'Peach Payments supports Card and Instant EFT / Pay by Bank methods only.',
       );
     }
 
@@ -182,14 +90,123 @@ class PeachPaymentsGatewayAdapter implements SouthAfricanPaymentGatewayAdapter {
       fieldName: 'amountDueZarCents',
       strictlyPositive: true,
     );
-    final cleanRef = 'ABE_PP_${_shortSafeRef(bookingId, idempotencyKey)}';
+    final fallbackRef = 'GLOSSIT_PP_${_shortSafeRef(bookingId, idempotencyKey)}';
+
+    final transport = createSessionTransport;
+    if (transport != null) {
+      final lookId = metadata['lookId'] ?? metadata['visualContractItemId'];
+      final scheduledAtIso = metadata['scheduledAtIso'];
+      final venueId = metadata['venueId'];
+      final venueType = metadata['venueType'];
+      final voucherCode = metadata['voucherCode'];
+      final deviceId = metadata['deviceId'];
+      final partnerSlotId = metadata['partnerSalonChairSlotId'];
+      final rawApplyWallet = metadata['applyWallet'];
+      final parsedMaxWallet = metadata['maxWalletToApplyCents'] != null
+          ? int.tryParse(metadata['maxWalletToApplyCents']!)
+          : null;
+      final rawSelectedModIds = metadata['selectedModifierIds'];
+      final selectedModIds = rawSelectedModIds != null &&
+              rawSelectedModIds.isNotEmpty
+          ? rawSelectedModIds
+              .split(',')
+              .where((id) => id.isNotEmpty)
+              .toList(growable: false)
+          : null;
+
+      final response = await transport(<String, dynamic>{
+        'bookingId': bookingId,
+        'clientId': clientId,
+        'clientEmail': clientEmail,
+        'amountDueZarCents': validAmount,
+        'method': method.code,
+        'idempotencyKey': idempotencyKey,
+        'entityId': entityId,
+        'shopperResultUrl': shopperResultUrl,
+        'saveCardToken': saveCardToken,
+        if (savedCardAuthorizationCode != null &&
+            savedCardAuthorizationCode.isNotEmpty)
+          'savedCardAuthorizationCode': savedCardAuthorizationCode,
+        if (lookId != null && lookId.isNotEmpty) 'lookId': lookId,
+        if (scheduledAtIso != null && scheduledAtIso.isNotEmpty)
+          'scheduledAtIso': scheduledAtIso,
+        if (venueId != null && venueId.isNotEmpty) 'venueId': venueId,
+        if (venueType != null && venueType.isNotEmpty) 'venueType': venueType,
+        if (partnerSlotId != null && partnerSlotId.isNotEmpty)
+          'partnerSalonChairSlotId': partnerSlotId,
+        if (voucherCode != null && voucherCode.isNotEmpty)
+          'voucherCode': voucherCode,
+        if (deviceId != null && deviceId.isNotEmpty) 'deviceId': deviceId,
+        if (rawApplyWallet != null)
+          'applyWallet': rawApplyWallet.toLowerCase() == 'true',
+        'maxWalletToApplyCents': ?parsedMaxWallet,
+        if (selectedModIds != null && selectedModIds.isNotEmpty)
+          'selectedModifierIds': selectedModIds,
+        'metadata': metadata,
+      });
+
+      final rawSession = response['checkoutSession'];
+      final Map<String, dynamic> sessionData = rawSession is Map
+          ? rawSession.map((k, v) => MapEntry(k.toString(), v))
+          : response;
+
+      final remoteRef = InputSanitiser.sanitiseText(
+        (sessionData['reference'] ?? response['reference'] ?? fallbackRef)
+            .toString(),
+        maxLength: 128,
+      );
+      final remoteSessionId = InputSanitiser.sanitiseText(
+        (sessionData['sessionId'] ??
+                response['sessionId'] ??
+                'pp_checkout_$remoteRef')
+            .toString(),
+        maxLength: 128,
+      );
+      final remoteAuthUrl = InputSanitiser.sanitiseText(
+        (sessionData['authorizationUrl'] ??
+                response['authorizationUrl'] ??
+                'https://eu-test.oppwa.com/v1/checkouts/$remoteRef')
+            .toString(),
+        maxLength: 500,
+      );
+      final remoteStatus = InputSanitiser.sanitiseText(
+        (sessionData['status'] ?? response['status'] ?? 'pending').toString(),
+        maxLength: 40,
+      );
+      final rawMeta = sessionData['metadata'] ?? response['metadata'];
+      final remoteMeta = <String, String>{
+        ...metadata,
+        'currency': 'ZAR',
+        'entityId': entityId,
+        'channel': method == PaymentMethodType.instantEft
+            ? 'instant_eft'
+            : 'card',
+      };
+      if (rawMeta is Map) {
+        for (final entry in rawMeta.entries) {
+          remoteMeta[entry.key.toString()] = entry.value.toString();
+        }
+      }
+
+      return GatewayCheckoutSession(
+        sessionId: remoteSessionId,
+        provider: provider,
+        method: method,
+        reference: remoteRef,
+        authorizationUrl: remoteAuthUrl,
+        amountDueZarCents: validAmount,
+        idempotencyKey: idempotencyKey,
+        status: remoteStatus.isEmpty ? 'pending' : remoteStatus,
+        metadata: remoteMeta,
+      );
+    }
 
     return GatewayCheckoutSession(
-      sessionId: 'pp_checkout_$cleanRef',
+      sessionId: 'pp_checkout_$fallbackRef',
       provider: provider,
       method: method,
-      reference: cleanRef,
-      authorizationUrl: 'https://eu-test.oppwa.com/v1/checkouts/$cleanRef',
+      reference: fallbackRef,
+      authorizationUrl: 'https://eu-test.oppwa.com/v1/checkouts/$fallbackRef',
       amountDueZarCents: validAmount,
       idempotencyKey: idempotencyKey,
       metadata: <String, String>{
@@ -197,7 +214,12 @@ class PeachPaymentsGatewayAdapter implements SouthAfricanPaymentGatewayAdapter {
         'currency': 'ZAR',
         'entityId': entityId,
         'paymentType': 'DB',
+        'channel':
+            method == PaymentMethodType.instantEft ? 'instant_eft' : 'card',
         'createRegistration': saveCardToken.toString(),
+        if (savedCardAuthorizationCode != null &&
+            savedCardAuthorizationCode.isNotEmpty)
+          'reusableRegistration': 'true',
       },
     );
   }
@@ -210,7 +232,7 @@ class PeachPaymentsGatewayAdapter implements SouthAfricanPaymentGatewayAdapter {
     bool saveCardToken = false,
   }) async {
     final cleanRef = InputSanitiser.sanitiseText(reference, maxLength: 128);
-    if (!cleanRef.startsWith('ABE_PP_')) {
+    if (!cleanRef.startsWith('GLOSSIT_PP_') && !cleanRef.startsWith('ABE_PP_')) {
       return GatewayVerificationResponse(
         verified: false,
         provider: provider,
@@ -240,95 +262,6 @@ class PeachPaymentsGatewayAdapter implements SouthAfricanPaymentGatewayAdapter {
       reference: cleanRef,
       amountPaidZarCents: expectedAmountZarCents,
       cardToken: token,
-    );
-  }
-}
-
-/// PayJustNow Buy-Now-Pay-Later (3 interest-free monthly instalments) adapter.
-class PayJustNowBnplAdapter implements SouthAfricanPaymentGatewayAdapter {
-  PayJustNowBnplAdapter({
-    String merchantId = 'abe_za_sandbox_merchant',
-    this.callbackUrl = 'https://abe.co.za/checkout/payjustnow-callback',
-  }) : merchantId = InputSanitiser.sanitiseText(merchantId, maxLength: 128) {
-    if (!callbackUrl.startsWith('https://')) {
-      throw ArgumentError('PayJustNow callbackUrl must use HTTPS.');
-    }
-  }
-
-  final String merchantId;
-  final String callbackUrl;
-
-  @override
-  PaymentGatewayProvider get provider => PaymentGatewayProvider.payJustNow;
-
-  @override
-  Future<GatewayCheckoutSession> createCheckoutSession({
-    required String bookingId,
-    required String clientId,
-    required String clientEmail,
-    required int amountDueZarCents,
-    required PaymentMethodType method,
-    required String idempotencyKey,
-    bool saveCardToken = false,
-    String? savedCardAuthorizationCode,
-    Map<String, String> metadata = const <String, String>{},
-  }) async {
-    if (method != PaymentMethodType.bnplPayJustNow) {
-      throw ArgumentError(
-        'PayJustNowBnplAdapter only supports PaymentMethodType.bnplPayJustNow.',
-      );
-    }
-
-    final validAmount = InputSanitiser.requireNonNegativeInt(
-      amountDueZarCents,
-      fieldName: 'amountDueZarCents',
-      strictlyPositive: true,
-    );
-    final plan = PayJustNowInstalmentPlan.fromTotalCents(validAmount);
-    final cleanRef = 'ABE_PJN_${_shortSafeRef(bookingId, idempotencyKey)}';
-
-    return GatewayCheckoutSession(
-      sessionId: 'pjn_order_$cleanRef',
-      provider: provider,
-      method: method,
-      reference: cleanRef,
-      authorizationUrl: 'https://sandbox.payjustnow.com/checkout/$cleanRef',
-      amountDueZarCents: validAmount,
-      idempotencyKey: idempotencyKey,
-      instalmentPlan: plan,
-      metadata: <String, String>{
-        ...metadata,
-        'currency': 'ZAR',
-        'merchantId': merchantId,
-        'instalments': '3',
-        'firstInstalmentCents': plan.firstInstalmentCents.toString(),
-      },
-    );
-  }
-
-  @override
-  Future<GatewayVerificationResponse> verifyCheckoutTransaction({
-    required String reference,
-    required int expectedAmountZarCents,
-    required String clientId,
-    bool saveCardToken = false,
-  }) async {
-    final cleanRef = InputSanitiser.sanitiseText(reference, maxLength: 128);
-    if (!cleanRef.startsWith('ABE_PJN_')) {
-      return GatewayVerificationResponse(
-        verified: false,
-        provider: provider,
-        reference: cleanRef,
-        amountPaidZarCents: 0,
-        failureReason: 'Invalid PayJustNow order reference.',
-      );
-    }
-
-    return GatewayVerificationResponse(
-      verified: true,
-      provider: provider,
-      reference: cleanRef,
-      amountPaidZarCents: expectedAmountZarCents,
     );
   }
 }

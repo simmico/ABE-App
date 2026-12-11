@@ -1,8 +1,12 @@
+import 'package:abe_app/core/config/brand_config.dart';
+import 'package:abe_app/core/services/firebase_backend_service.dart';
 import 'package:abe_app/core/uac/uac_permission_matrix.dart';
+import 'package:abe_app/features/admin/data/admin_firestore_repository.dart';
 import 'package:abe_app/features/admin/domain/services/admin_command_service.dart';
 import 'package:abe_app/features/admin/presentation/screens/master_admin_command_centre_screen.dart';
+import 'package:abe_app/features/admin/presentation/views/disputes_safety_view.dart';
+import 'package:abe_app/features/disputes/domain/models/dispute_and_audit_models.dart';
 import 'package:abe_app/features/disputes/domain/services/dispute_resolution_service.dart';
-import 'package:abe_app/features/disputes/presentation/screens/dispute_support_queue_screen.dart';
 import 'package:abe_app/features/salon_partner/domain/services/salon_partner_portal_service.dart';
 import 'package:abe_app/features/salon_partner/presentation/screens/salon_partner_portal_screen.dart';
 import 'package:abe_app/features/store/domain/models/store_models.dart';
@@ -104,18 +108,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('admin_csv_preview_box')), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('admin_tab_uac')));
+      await tester.tap(find.byKey(const Key('admin_ws_vouchers_uac')));
       await tester.pumpAndSettle();
       expect(find.text('Rio (Co-Founder)'), findsOneWidget);
-
-      await tester.tap(find.byKey(const Key('admin_tab_vouchers')));
-      await tester.pumpAndSettle();
       expect(find.text('R1_EVENT'), findsOneWidget);
     });
   });
 
-  group('DisputeSupportQueueScreen & DisputeResolutionService (Item 15.2)', () {
-    testWidgets('shows 3 photos side-by-side and resolves dispute to client wallet', (tester) async {
+  group('DisputesSafetyView & DisputeResolutionService (Wave 1 #16 / Item 15.2)', () {
+    testWidgets('shows 3 photos side-by-side, resolves full wallet credit and partial split without R450 fallback', (tester) async {
       final uac = UacPermissionMatrix();
       final wallet = WalletAndLedgerService();
       final admin = AdminCommandService(uacMatrix: uac, walletService: wallet);
@@ -125,12 +126,52 @@ void main() {
         adminCommandService: admin,
       );
 
+      // Register a ticket with explicit R600 (60000 cents) and verify zero R450 fallback for unhydrated tickets.
+      final missingAmountTicket = DisputeTicket(
+        id: 'disp_missing_amt',
+        bookingId: 'bk_missing',
+        clientId: 'client_missing',
+        techId: 'tech_cpt_01',
+        bookingAmountCents: 0,
+        portfolioPhotoUrl: 'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/demo%2F1.jpg?alt=media',
+        techLiveCompletionPhotoUrl: 'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/demo%2F2.jpg?alt=media',
+        clientComplaintPhotoUrl: 'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/demo%2F3.jpg?alt=media',
+        clientReason: 'Missing booking amount test',
+      );
+      expect(
+        () => disputes.resolveBookingAmountCents(missingAmountTicket),
+        throwsStateError,
+      );
+
+      disputes.registerTicket(
+        DisputeTicket(
+          id: 'disp_split_600',
+          bookingId: 'bk_split_600',
+          clientId: 'client_split',
+          techId: 'tech_cpt_01',
+          bookingAmountCents: 60000,
+          portfolioPhotoUrl: 'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/demo%2F1.jpg?alt=media',
+          techLiveCompletionPhotoUrl: 'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/demo%2F2.jpg?alt=media',
+          clientComplaintPhotoUrl: 'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/demo%2F3.jpg?alt=media',
+          clientReason: 'Partial uplift on two nails.',
+        ),
+      );
+
       await tester.pumpWidget(
         MaterialApp(
-          home: DisputeSupportQueueScreen(
-            actorId: 'staff_support_01',
-            actorUacGroup: AbeUacGroupId.supportAgent.code,
-            disputeService: disputes,
+          home: Scaffold(
+            backgroundColor: BrandConfig.bgCream,
+            body: SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: DisputesSafetyView(
+                  actorId: 'staff_support_01',
+                  actorUacGroup: AbeUacGroupId.supportAgent.code,
+                  disputeService: disputes,
+                  adminService: admin,
+                ),
+              ),
+            ),
           ),
         ),
       );
@@ -150,7 +191,110 @@ void main() {
         admin.auditLogs.any((l) => l.action == 'dispute.resolve_refund_client'),
         isTrue,
       );
+
+      final splitBtn = find.byKey(const Key('dispute_split_button_disp_split_600'));
+      await tester.ensureVisible(splitBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(splitBtn);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('dispute_split_pct_input_disp_split_600')),
+        '40',
+      );
+      await tester.tap(find.byKey(const Key('dispute_split_confirm_disp_split_600')));
+      await tester.pumpAndSettle();
+
+      expect(wallet.getClientWallet('client_split').balanceCents, equals(24000));
+      expect(
+        admin.auditLogs.any((l) => l.action == 'dispute.resolve_split'),
+        isTrue,
+      );
     });
+
+    testWidgets(
+      'skips redundant onResolveDispute direct write when live resolveDisputeViaFunction succeeds and aborts mutation on function failure',
+      (tester) async {
+        final uac = UacPermissionMatrix();
+        final wallet = WalletAndLedgerService();
+        final admin = AdminCommandService(uacMatrix: uac, walletService: wallet);
+        final disputes = DisputeResolutionService(
+          uacMatrix: uac,
+          walletService: wallet,
+          adminCommandService: admin,
+        );
+
+        var shouldFailFn = true;
+        var directWriteCalled = false;
+        final calls = <(String, Map<String, dynamic>)>[];
+        final repo = AdminFirestoreRepository(
+          callFunction: (fnName, payload) async {
+            calls.add((fnName, payload));
+            if (shouldFailFn) {
+              throw StateError('Simulated Cloud Function failure');
+            }
+            return <String, dynamic>{
+              'ticketId': payload['ticketId'],
+              'status': payload['resolution'],
+            };
+          },
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              backgroundColor: BrandConfig.bgCream,
+              body: SafeArea(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: DisputesSafetyView(
+                    actorId: 'staff_support_01',
+                    actorUacGroup: AbeUacGroupId.supportAgent.code,
+                    disputeService: disputes,
+                    adminService: admin,
+                    repository: repo,
+                    onResolveDispute: ({
+                      required DisputeTicket ticket,
+                      required String bookingStatus,
+                    }) async {
+                      directWriteCalled = true;
+                      return const FirebaseWriteResult(success: true);
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // 1. Function throws -> local wallet & ticket remain unmutated, error banner shown.
+        final refundBtn = find.byKey(const Key('dispute_refund_client_disp_01'));
+        await tester.ensureVisible(refundBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(refundBtn);
+        await tester.pumpAndSettle();
+
+        expect(wallet.getClientWallet('client_naledi').balanceCents, equals(0));
+        expect(directWriteCalled, isFalse);
+        expect(find.byKey(const Key('dispute_status_banner')), findsOneWidget);
+        expect(
+          find.textContaining('Unable to credit client wallet'),
+          findsOneWidget,
+        );
+
+        // 2. Function succeeds -> mutates local state, sends resolutionNotes, skips direct write.
+        shouldFailFn = false;
+        await tester.tap(refundBtn);
+        await tester.pumpAndSettle();
+
+        expect(
+          wallet.getClientWallet('client_naledi').balanceCents,
+          equals(45000),
+        );
+        expect(directWriteCalled, isFalse);
+        expect(calls.last.$1, equals('resolveDispute'));
+        expect(calls.last.$2['resolutionNotes'], isNotEmpty);
+      },
+    );
   });
 
   group('Stock-Up Store, Warehouse Portal & Salon Portal (Item 15.3)', () {

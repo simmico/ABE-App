@@ -1,18 +1,18 @@
 import '../../core/utils/input_sanitiser.dart';
 
-/// Build flavours for Glossit.
+/// Build flavours for Glossit (unified Firebase project `abe-beauty-sa-6cc5a`).
 enum AbeBuildFlavor {
-  dev('dev', 'co.za.abe.abe_app.dev', 'abe-sa-dev', 'Glossit Dev'),
+  dev('dev', 'co.za.abe.abe_app.dev', 'abe-beauty-sa-6cc5a', 'Glossit Dev'),
   staging(
     'staging',
     'co.za.abe.abe_app.staging',
-    'abe-sa-staging',
+    'abe-beauty-sa-6cc5a',
     'Glossit Staging',
   ),
   prod(
     'prod',
     'co.za.abe.abe_app',
-    'abe-sa-prod',
+    'abe-beauty-sa-6cc5a',
     'Glossit',
   );
 
@@ -63,7 +63,6 @@ enum AbeAppCheckWebProvider {
 class AbeEnvironmentConfig {
   AbeEnvironmentConfig({
     required this.flavor,
-    required String paystackPublicKey,
     required String peachEntityId,
     required String functionsBaseUrl,
     required String reCaptchaV3SiteKey,
@@ -72,19 +71,13 @@ class AbeEnvironmentConfig {
     required this.appCheckAppleProvider,
     required this.appCheckWebProvider,
     required this.remoteConfigMinimumFetchInterval,
-  })  : paystackPublicKey =
-            InputSanitiser.sanitiseText(paystackPublicKey, maxLength: 160),
-        peachEntityId =
+  })  : peachEntityId =
             InputSanitiser.sanitiseText(peachEntityId, maxLength: 128),
         functionsBaseUrl =
             InputSanitiser.sanitiseText(functionsBaseUrl, maxLength: 240),
         reCaptchaV3SiteKey =
             InputSanitiser.sanitiseText(reCaptchaV3SiteKey, maxLength: 160) {
-    if (this.paystackPublicKey.startsWith('sk_')) {
-      throw ArgumentError(
-        'Security Violation: Paystack secret keys (sk_*) are forbidden in Flutter client builds.',
-      );
-    }
+    _rejectForbiddenClientSecret(this.peachEntityId, field: 'PEACH_ENTITY_ID');
     if (!this.functionsBaseUrl.startsWith('https://')) {
       throw ArgumentError('functionsBaseUrl must use HTTPS.');
     }
@@ -101,9 +94,12 @@ class AbeEnvironmentConfig {
           'Debug App Check providers are prohibited in production builds.',
         );
       }
-      if (this.paystackPublicKey.contains('sandbox_placeholder')) {
+      final lowerEntity = this.peachEntityId.toLowerCase();
+      if (this.peachEntityId.isEmpty ||
+          lowerEntity.contains('sandbox') ||
+          lowerEntity.contains('replace_with')) {
         throw StateError(
-          'Production builds require a live PAYSTACK_PUBLIC_KEY via --dart-define.',
+          'Production builds require a live PEACH_ENTITY_ID via --dart-define.',
         );
       }
       if (this.reCaptchaV3SiteKey.isEmpty) {
@@ -114,18 +110,33 @@ class AbeEnvironmentConfig {
     }
   }
 
+  static void _rejectForbiddenClientSecret(
+    String value, {
+    required String field,
+  }) {
+    final lower = value.toLowerCase();
+    if (value.startsWith('sk_') ||
+        value.startsWith('whsec_') ||
+        lower.contains('webhook_secret') ||
+        lower.contains('access_token') ||
+        lower.contains('payout_api_key') ||
+        lower.contains('secret')) {
+      throw ArgumentError(
+        'Security Violation: Server payment secrets ($field / sk_*) are forbidden in Flutter client builds.',
+      );
+    }
+  }
+
   /// Resolves configuration from `--dart-define` values cleanly without secret leakage.
   factory AbeEnvironmentConfig.fromDartDefines({
     String? envOverride,
-    String? paystackPublicKeyOverride,
     String? peachEntityIdOverride,
     String? reCaptchaSiteKeyOverride,
+    String? peachWebhookSecretOverride,
+    String? peachAccessTokenOverride,
+    String? paystackSecretOverride,
   }) {
     const rawEnv = String.fromEnvironment('ABE_ENV', defaultValue: 'dev');
-    const rawPaystack = String.fromEnvironment(
-      'PAYSTACK_PUBLIC_KEY',
-      defaultValue: 'pk_test_abe_sandbox_placeholder',
-    );
     const rawPeach = String.fromEnvironment(
       'PEACH_ENTITY_ID',
       defaultValue: '8ac7a4ca_abe_sandbox_entity',
@@ -134,23 +145,40 @@ class AbeEnvironmentConfig {
       'RECAPTCHA_V3_SITE_KEY',
       defaultValue: '',
     );
+    const rawForbiddenPaystackSecret = String.fromEnvironment(
+      'PAYSTACK_SECRET_KEY',
+      defaultValue: '',
+    );
+    const rawForbiddenPeachAccess = String.fromEnvironment(
+      'PEACH_ACCESS_TOKEN',
+      defaultValue: '',
+    );
+    const rawForbiddenPeachWebhook = String.fromEnvironment(
+      'PEACH_WEBHOOK_SECRET',
+      defaultValue: '',
+    );
+
+    final forbiddenPaystack = paystackSecretOverride ?? rawForbiddenPaystackSecret;
+    final forbiddenAccess = peachAccessTokenOverride ?? rawForbiddenPeachAccess;
+    final forbiddenWebhook =
+        peachWebhookSecretOverride ?? rawForbiddenPeachWebhook;
+    if (forbiddenPaystack.isNotEmpty ||
+        forbiddenAccess.isNotEmpty ||
+        forbiddenWebhook.isNotEmpty) {
+      throw ArgumentError(
+        'Security Violation: Paystack secrets (sk_*) and Peach webhook/access secrets are forbidden in Flutter client builds.',
+      );
+    }
 
     final flavor = AbeBuildFlavor.fromCode(envOverride ?? rawEnv);
-    final functionsUrl = switch (flavor) {
-      AbeBuildFlavor.dev =>
-        'https://africa-south1-abe-sa-dev.cloudfunctions.net',
-      AbeBuildFlavor.staging =>
-        'https://africa-south1-abe-sa-staging.cloudfunctions.net',
-      AbeBuildFlavor.prod =>
-        'https://africa-south1-abe-sa-prod.cloudfunctions.net',
-    };
+    const functionsUrl =
+        'https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net';
 
     final isProd = flavor == AbeBuildFlavor.prod;
     final isDev = flavor == AbeBuildFlavor.dev;
 
     return AbeEnvironmentConfig(
       flavor: flavor,
-      paystackPublicKey: paystackPublicKeyOverride ?? rawPaystack,
       peachEntityId: peachEntityIdOverride ?? rawPeach,
       functionsBaseUrl: functionsUrl,
       reCaptchaV3SiteKey: reCaptchaSiteKeyOverride ?? rawReCaptcha,
@@ -170,7 +198,6 @@ class AbeEnvironmentConfig {
   }
 
   final AbeBuildFlavor flavor;
-  final String paystackPublicKey;
   final String peachEntityId;
   final String functionsBaseUrl;
   final String reCaptchaV3SiteKey;

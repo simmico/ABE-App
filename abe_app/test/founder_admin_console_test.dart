@@ -2,9 +2,13 @@ import 'package:abe_app/core/services/device_location_service.dart';
 import 'package:abe_app/core/services/firebase_backend_service.dart';
 import 'package:abe_app/core/theme/abe_theme.dart';
 import 'package:abe_app/core/uac/uac_permission_matrix.dart';
+import 'package:abe_app/features/admin/data/admin_firestore_repository.dart';
+import 'package:abe_app/features/admin/domain/models/salon_addendum_model.dart';
 import 'package:abe_app/features/admin/domain/services/admin_command_service.dart';
 import 'package:abe_app/features/admin/presentation/screens/master_admin_command_centre_screen.dart';
 import 'package:abe_app/features/auth/domain/models/tech_profile.dart';
+import 'package:abe_app/features/booking/domain/models/booking_venue_models.dart';
+import 'package:abe_app/features/booking/presentation/screens/visual_contract_detail_screen.dart';
 import 'package:abe_app/features/disputes/domain/models/dispute_and_audit_models.dart';
 import 'package:abe_app/features/disputes/domain/services/dispute_resolution_service.dart';
 import 'package:abe_app/features/portfolio/domain/models/visual_contract_item.dart';
@@ -619,8 +623,8 @@ void main() {
         expect(lastDemoToggle, isFalse);
         expect(admin.globalDemoModeEnabled, isFalse);
 
-        // 2. Artists tab: add, approve pending artist, suspend, approve location move.
-        await tester.tap(find.byKey(const Key('admin_tab_artists')));
+        // 2. Artists & Auditions workspace: add, approve pending artist, suspend, approve location move.
+        await tester.tap(find.byKey(const Key('admin_ws_artists')));
         await tester.pumpAndSettle();
 
         final addArtistBtn = find.byKey(const Key('admin_add_artist_button'));
@@ -640,7 +644,10 @@ void main() {
           find.byKey(const Key('admin_artist_bio_input')),
           'Sculpted BIAB artist in Sea Point.',
         );
-        await tester.tap(find.byKey(const Key('admin_artist_save_button')));
+        final saveArtistBtn = find.byKey(const Key('admin_artist_save_button'));
+        await tester.ensureVisible(saveArtistBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(saveArtistBtn);
         await tester.pumpAndSettle();
         expect(
           admin.artists.any((a) => a.userId == 'tech_cpt_new_ui'),
@@ -653,7 +660,7 @@ void main() {
         await tester.scrollUntilVisible(
           approveBtn,
           250,
-          scrollable: find.byType(Scrollable).first,
+          scrollable: find.byType(Scrollable).at(1),
         );
         await tester.ensureVisible(approveBtn);
         await tester.pumpAndSettle();
@@ -672,7 +679,7 @@ void main() {
         await tester.scrollUntilVisible(
           suspendBtn,
           250,
-          scrollable: find.byType(Scrollable).first,
+          scrollable: find.byType(Scrollable).at(1),
         );
         await tester.ensureVisible(suspendBtn);
         await tester.pumpAndSettle();
@@ -691,7 +698,7 @@ void main() {
         await tester.scrollUntilVisible(
           moveApproveBtn,
           250,
-          scrollable: find.byType(Scrollable).first,
+          scrollable: find.byType(Scrollable).at(1),
         );
         await tester.ensureVisible(moveApproveBtn);
         await tester.pumpAndSettle();
@@ -704,8 +711,8 @@ void main() {
           equals('approved'),
         );
 
-        // 3. Studios & Salons tab: validate residential rejection, then add valid venue & toggle verification.
-        await tester.tap(find.byKey(const Key('admin_tab_venues')));
+        // 3. Salons & Chairs workspace: validate residential rejection, then add valid venue & toggle verification.
+        await tester.tap(find.byKey(const Key('admin_ws_salons')));
         await tester.pumpAndSettle();
 
         final addVenueBtn = find.byKey(const Key('admin_add_venue_button'));
@@ -730,7 +737,10 @@ void main() {
           find.byKey(const Key('admin_venue_address_input')),
           '12 House Call Road',
         );
-        await tester.tap(find.byKey(const Key('admin_venue_save_button')));
+        final saveVenueBtn = find.byKey(const Key('admin_venue_save_button'));
+        await tester.ensureVisible(saveVenueBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(saveVenueBtn);
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('admin_venue_error_text')), findsOneWidget);
 
@@ -759,7 +769,9 @@ void main() {
           find.byKey(const Key('admin_venue_abe_chairs_input')),
           '4',
         );
-        await tester.tap(find.byKey(const Key('admin_venue_save_button')));
+        await tester.ensureVisible(saveVenueBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(saveVenueBtn);
         await tester.pumpAndSettle();
 
         expect(persistedVenue?.id, equals('venue_cpt_bantry_01'));
@@ -774,7 +786,7 @@ void main() {
         await tester.scrollUntilVisible(
           verifyBtn,
           250,
-          scrollable: find.byType(Scrollable).first,
+          scrollable: find.byType(Scrollable).at(1),
         );
         await tester.ensureVisible(verifyBtn);
         await tester.pumpAndSettle();
@@ -782,8 +794,31 @@ void main() {
         await tester.pumpAndSettle();
         expect(persistedVenue?.isVerified, isFalse);
 
-        // 4. Vouchers tab: create single-use promo and revoke it.
-        await tester.tap(find.byKey(const Key('admin_tab_vouchers')));
+        // 4. Looks & Moderation workspace: seed a founding look and verify R250 floor.
+        await tester.tap(find.byKey(const Key('admin_ws_looks')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('admin_open_look_seeder_button')));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const Key('seeder_title_input')),
+          'Champagne Glaze BIAB',
+        );
+        await tester.enterText(
+          find.byKey(const Key('seeder_price_input')),
+          '420',
+        );
+        final seederSubmit = find.byKey(const Key('seeder_submit_button'));
+        await tester.ensureVisible(seederSubmit);
+        await tester.pumpAndSettle();
+        await tester.tap(seederSubmit);
+        await tester.pumpAndSettle();
+        expect(
+          admin.looks.any((l) => l.item.title == 'Champagne Glaze BIAB'),
+          isTrue,
+        );
+
+        // 5. Vouchers & Access workspace: create single-use promo and revoke it.
+        await tester.tap(find.byKey(const Key('admin_ws_vouchers_uac')));
         await tester.pumpAndSettle();
 
         final couponCodeInput = find.byKey(const Key('admin_coupon_code_input'));
@@ -808,7 +843,7 @@ void main() {
         await tester.scrollUntilVisible(
           couponSwitch,
           250,
-          scrollable: find.byType(Scrollable).first,
+          scrollable: find.byType(Scrollable).at(1),
         );
         await tester.ensureVisible(couponSwitch);
         await tester.pumpAndSettle();
@@ -816,18 +851,24 @@ void main() {
         await tester.pumpAndSettle();
         expect(lastCouponActive, isFalse);
 
-        // 5. Disputes tab: inspect 3-photo dispute and resolve disp_01.
-        await tester.tap(find.byKey(const Key('admin_tab_disputes')));
+        // 6. Disputes & Safety workspace: inspect 3-photo dispute, open lightbox, and resolve disp_01.
+        await tester.tap(find.byKey(const Key('admin_ws_disputes')));
         await tester.pumpAndSettle();
         expect(find.text('1. Booked Look'), findsWidgets);
         expect(find.text('2. Finished Nails'), findsWidgets);
         expect(find.text('3. Client Photo'), findsWidgets);
 
+        await tester.tap(find.byKey(const Key('dispute_photo_booked_disp_01')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('dispute_lightbox_dialog')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('dispute_lightbox_close')));
+        await tester.pumpAndSettle();
+
         final refundBtn = find.byKey(const Key('dispute_refund_client_disp_01'));
         await tester.scrollUntilVisible(
           refundBtn,
           250,
-          scrollable: find.byType(Scrollable).first,
+          scrollable: find.byType(Scrollable).at(1),
         );
         await tester.ensureVisible(refundBtn);
         await tester.pumpAndSettle();
@@ -1057,6 +1098,364 @@ void main() {
         expect(submittedVenueName, equals('Claremont Velvet Studio'));
         expect(submittedCity, equals('CPT'));
         expect(submittedReason, equals('Relocating to Southern Suburbs'));
+      },
+    );
+  });
+
+  group('Phase B PB-M1: 6-Workspace Responsive Admin Studio', () {
+    test(
+      'Certified Pro 12-point rubric, Partner Salon Addendum gate, 30-min Chair Simulator, and offline AdminFirestoreRepository',
+      () async {
+        final uac = UacPermissionMatrix();
+        final wallet = WalletAndLedgerService();
+        final admin = AdminCommandService(uacMatrix: uac, walletService: wallet);
+
+        // 1. 12-point Certified Pro rubric: 10/12 with zero 0s passes; any 0 auto-fails with +14d retry.
+        final failedAudition = admin.submitCertifiedProAudition(
+          actorId: 'admin_aqeelah',
+          techId: 'tech_cpt_02',
+          cuticleNeatnessScore: 0, // Automatic fail
+          apexBalanceScore: 2,
+          shapingConsistencyScore: 2,
+          surfaceFinishScore: 2,
+          hygieneVenueScore: 2,
+          photoHonestyScore: 2,
+          feedback: 'Product touched cuticle on thumb.',
+        );
+        expect(failedAudition.passed, isFalse);
+        expect(failedAudition.hasAutoFail, isTrue);
+        expect(failedAudition.computedResubmissionEligibleAtIso, isNotNull);
+        expect(
+          admin.artists
+              .firstWhere((a) => a.userId == 'tech_cpt_02')
+              .tierBadge,
+          equals(TechTierBadge.verified),
+        );
+
+        final passedAudition = admin.submitCertifiedProAudition(
+          actorId: 'admin_aqeelah',
+          techId: 'tech_cpt_02',
+          cuticleNeatnessScore: 2,
+          apexBalanceScore: 2,
+          shapingConsistencyScore: 2,
+          surfaceFinishScore: 2,
+          hygieneVenueScore: 1,
+          photoHonestyScore: 2,
+          feedback: 'Clean cuticle prep and balanced apex.',
+        );
+        expect(passedAudition.passed, isTrue);
+        expect(passedAudition.averageScore, equals(11.0));
+        expect(
+          admin.artists
+              .firstWhere((a) => a.userId == 'tech_cpt_02')
+              .tierBadge,
+          equals(TechTierBadge.certifiedPro),
+        );
+
+        // 2. Partner Salon verification is blocked until 1-page Addendum + Reception Ready.
+        expect(
+          () => admin.setVenueVerified(
+            actorId: 'admin_aqeelah',
+            venueId: 'venue_jhb_melville_03',
+            isVerified: true,
+          ),
+          throwsStateError,
+        );
+        admin.updatePartnerSalonCompliance(
+          actorId: 'admin_aqeelah',
+          venueId: 'venue_jhb_melville_03',
+          addendumAccepted: true,
+          receptionCheckInReady: true,
+        );
+        final verifiedSalon = admin.setVenueVerified(
+          actorId: 'admin_aqeelah',
+          venueId: 'venue_jhb_melville_03',
+          isVerified: true,
+        );
+        expect(verifiedSalon.isVerified, isTrue);
+
+        // 3. Hourly Chair-Use Rate (30-min blocks) + 35% cap simulator.
+        final simFail = ChairFeeSimulationResult.evaluate(
+          hourlyChairRateCents: 10000, // R100/hr
+          durationMinutes: 75, // 3 x 30m blocks => R150 chair fee
+          lookPriceCents: 35000, // R350 => 42.9% > 35%
+        );
+        expect(simFail.billedHalfHourBlocks, equals(3));
+        expect(simFail.chairFeeCents, equals(15000));
+        expect(simFail.isCompliant, isFalse);
+
+        final simPass = ChairFeeSimulationResult.evaluate(
+          hourlyChairRateCents: 8500, // R85/hr
+          durationMinutes: 90, // 3 x 30m blocks => R127.50
+          lookPriceCents: 40000, // R400 => 31.9% <= 35%
+        );
+        expect(simPass.isCompliant, isTrue);
+        expect(simPass.isWithinRecommendedBand, isTrue);
+
+        // 4. In-App Founding Look Seeder enforces R250 floor and 35% chair-fee cap.
+        expect(
+          () => admin.seedFoundingLook(
+            actorId: 'admin_aqeelah',
+            techId: 'tech_cpt_01',
+            title: 'Too Cheap Set',
+            photoUrl: 'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/demo%2Fcheap.jpg?alt=media',
+            basePriceZar: 200,
+            baseDurationMinutes: 60,
+            venueId: 'venue_cpt_seapoint_01',
+          ),
+          throwsArgumentError,
+        );
+
+        // 5. Offline AdminFirestoreRepository safely no-ops without Firebase.
+        final repo = AdminFirestoreRepository();
+        expect(await repo.loadTechOnboardingApplications(), isEmpty);
+        expect(await repo.loadPayoutBatches(), isEmpty);
+        final writeRes = await repo.saveTechAudition(passedAudition);
+        expect(writeRes.success, isTrue);
+      },
+    );
+
+    testWidgets(
+      'Responsive Admin Studio renders zero overflow at Desktop (1440x900), Tablet (768x1024), and Mobile (390x844)',
+      (tester) async {
+        final uac = UacPermissionMatrix();
+        final wallet = WalletAndLedgerService();
+        wallet.recordCompletedBookingSettlement(
+          bookingId: 'bk_resp_01',
+          techId: 'tech_cpt_01',
+          grossAmountCents: 45000,
+          completionPhotoUrl:
+              'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/completions%2Fbk_resp_01.jpg?alt=media',
+          idempotencyKey: 'resp_01',
+          chairFeeCents: 12000,
+          salonVenueId: 'venue_cpt_claremont_02',
+        );
+        final admin = AdminCommandService(uacMatrix: uac, walletService: wallet);
+
+        // 1. Desktop 1440x900: Left NavigationRail + Top Context Bar + 55/45 Master-Detail Inspector.
+        tester.view.physicalSize = const Size(1440, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AbeTheme.lightTheme,
+            home: MasterAdminCommandCentreScreen(
+              actorId: 'admin_rio',
+              adminService: admin,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('admin_navigation_rail')), findsOneWidget);
+        expect(find.byKey(const Key('admin_top_context_bar')), findsOneWidget);
+        expect(find.byKey(const Key('admin_demo_warning_banner')), findsOneWidget);
+        expect(find.byKey(const Key('admin_ledger_group_bk_resp_01')), findsOneWidget);
+        expect(find.byKey(const Key('admin_payout_batch_batch_2026_12_10')), findsOneWidget);
+        expect(find.textContaining('Saved Cards'), findsNothing);
+        expect(tester.takeException(), isNull);
+
+        // Open 12-pt rubric inspector in Artists & Auditions workspace.
+        await tester.tap(find.byKey(const Key('admin_ws_artists')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('admin_audition_artist_tech_cpt_01')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('rubric_live_score_text')), findsOneWidget);
+        final rubricSubmit = find.byKey(const Key('rubric_submit_button'));
+        await tester.ensureVisible(rubricSubmit);
+        await tester.pumpAndSettle();
+        await tester.tap(rubricSubmit);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        // 2. Tablet 768x1024: Compact NavigationRail + City filter + zero overflow.
+        tester.view.physicalSize = const Size(768, 1024);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AbeTheme.lightTheme,
+            home: MasterAdminCommandCentreScreen(
+              actorId: 'admin_rio',
+              adminService: admin,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('admin_navigation_rail')), findsOneWidget);
+        expect(find.byKey(const Key('admin_mobile_bottom_nav')), findsNothing);
+        expect(tester.takeException(), isNull);
+
+        // 3. Mobile 390x844: 4-item bottom NavigationBar + Queues 3-segment switcher + zero overflow.
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AbeTheme.lightTheme,
+            home: MasterAdminCommandCentreScreen(
+              actorId: 'admin_rio',
+              adminService: admin,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('admin_mobile_bottom_nav')), findsOneWidget);
+        expect(find.byKey(const Key('admin_navigation_rail')), findsNothing);
+
+        await tester.tap(find.byKey(const Key('admin_mobile_nav_queues')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('admin_mobile_queue_artists')), findsOneWidget);
+        expect(find.byKey(const Key('admin_mobile_queue_salons')), findsOneWidget);
+        expect(find.byKey(const Key('admin_mobile_queue_looks')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('admin_mobile_queue_salons')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('admin_chair_rate_simulator')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('admin_mobile_nav_disputes')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('dispute_card_disp_01')), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('admin_mobile_nav_more')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('admin_profile_card')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    test(
+      'AdminFirestoreRepository calls triggerWeeklyPayoutBatch and sends resolutionNotes',
+      () async {
+        final calls = <(String, Map<String, dynamic>)>[];
+        final repo = AdminFirestoreRepository(
+          callFunction: (fnName, payload) async {
+            calls.add((fnName, payload));
+            return <String, dynamic>{'ok': true};
+          },
+        );
+
+        await repo.runWeeklyPayoutBatchViaFunction();
+        await repo.resolveDisputeViaFunction(
+          ticketId: 'disp_01',
+          resolution: 'resolved_payout_tech',
+          notes: 'Live photo verified.',
+        );
+
+        expect(calls.length, 2);
+        expect(calls[0].$1, 'triggerWeeklyPayoutBatch');
+        expect(calls[1].$1, 'resolveDispute');
+        expect(calls[1].$2['resolutionNotes'], 'Live photo verified.');
+        expect(calls[1].$2.containsKey('notes'), isFalse);
+      },
+    );
+
+    testWidgets(
+      'Admin console keeps inspector open and surfaces error banner when persistence returns FirebaseWriteResult(success: false)',
+      (tester) async {
+        tester.view.physicalSize = const Size(1440, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final uac = UacPermissionMatrix();
+        final wallet = WalletAndLedgerService();
+        final admin = AdminCommandService(uacMatrix: uac, walletService: wallet);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AbeTheme.lightTheme,
+            home: MasterAdminCommandCentreScreen(
+              actorId: 'admin_aqeelah',
+              actorUacGroup: AbeUacGroupId.opsAdmin.code,
+              adminService: admin,
+              onSaveVenue: (_) async => const FirebaseWriteResult(
+                success: false,
+                errorMessage: 'Simulated Firestore venue permission error.',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('admin_ws_salons')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('admin_add_venue_button')));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byKey(const Key('admin_venue_id_input')),
+          'venue_cpt_fail_01',
+        );
+        await tester.enterText(
+          find.byKey(const Key('admin_venue_name_input')),
+          'Sea Point Nail Lounge',
+        );
+        await tester.enterText(
+          find.byKey(const Key('admin_venue_suburb_input')),
+          'Sea Point',
+        );
+        await tester.enterText(
+          find.byKey(const Key('admin_venue_address_input')),
+          '88 Main Road, Sea Point, Cape Town',
+        );
+
+        final saveVenueBtn = find.byKey(const Key('admin_venue_save_button'));
+        await tester.ensureVisible(saveVenueBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(saveVenueBtn);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Simulated Firestore venue permission error.'),
+          findsOneWidget,
+        );
+        // Inspector remains open so user does not lose edits.
+        expect(find.byKey(const Key('admin_venue_save_button')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'VisualContractDetailScreen enforces 35% partner chair-fee cap via BookingCalculatorService',
+      (tester) async {
+        final lowFloorLook = VisualContractItem(
+          id: 'vc_partner_cap_01',
+          techId: 'tech_cpt_01',
+          techDisplayName: 'Nadia Jacobs',
+          techTierBadge: TechTierBadge.rising,
+          photoUrl: 'https://assets.abe.co.za/cpt/nadia.jpg',
+          title: 'Classic BIAB Overlay',
+          basePriceZar: 250,
+          baseDurationMinutes: 90,
+          city: 'CPT',
+          venueId: 'venue_cpt_seapoint_02',
+          venueName: 'Alabaster Nail Bar',
+          venueType: CommercialVenueType.partnerSalon,
+        );
+        final expensiveSlot = PartnerSalonChairSlot(
+          slotId: 'chair_cpt_cap',
+          venueId: 'venue_cpt_seapoint_02',
+          venueName: 'Alabaster Nail Bar',
+          city: 'CPT',
+          suburb: 'Sea Point',
+          address: '118 Regent Road, Sea Point',
+          hourlyChairRateCents: 9500, // 90 mins => R142.50 > 35% of R250
+          windowLabel: 'Tue 09:30 - 14:30',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AbeTheme.lightTheme,
+            home: VisualContractDetailScreen(
+              contract: lowFloorLook,
+              partnerChairSlot: expensiveSlot,
+              artistCompletedBookingsCount: 1,
+            ),
+          ),
+        );
+
+        expect(tester.takeException(), isArgumentError);
       },
     );
   });

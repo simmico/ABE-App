@@ -86,15 +86,27 @@ class BookingModifier {
 
     String defaultSubtitle =
         'Optional studio add-on configured by your nail technician.';
-    if (lowerId.contains('soak') || lowerName.contains('soak')) {
+    if (lowerId.contains('foreign') || lowerName.contains('foreign')) {
+      defaultSubtitle =
+          'Safe removal of gel, acrylic, or hard extensions applied at another studio.';
+    } else if (lowerId.contains('soak') || lowerName.contains('soak')) {
       defaultSubtitle =
           'Gentle studio soak-off and safe removal before applying your new set.';
     } else if (lowerId.contains('length') || lowerName.contains('length')) {
       defaultSubtitle =
-          'Extended sculpting or tip length beyond the standard photo length.';
+          'Extended sculpting or XL tip length beyond the standard photo length.';
     } else if (isPerNail) {
       defaultSubtitle =
-          'Targeted silk, builder gel, or tip repair for a damaged natural nail.';
+          'Targeted builder gel or tip repair for a damaged natural nail.';
+    } else if (lowerId.contains('accent') || lowerName.contains('accent')) {
+      defaultSubtitle =
+          'Hand-painted detail, foil, or bespoke art on 1 to 2 feature nails.';
+    } else if (lowerId.contains('chrome') ||
+        lowerId.contains('french') ||
+        lowerName.contains('chrome') ||
+        lowerName.contains('french')) {
+      defaultSubtitle =
+          'Crisp French tips or mirror chrome glaze sealed across all ten nails.';
     }
 
     return BookingModifier(
@@ -148,25 +160,34 @@ class BookingModifier {
     };
   }
 
-  /// Standard modifier presets finalised from Aqeelah's CPT and JHB market research.
+  /// NotebookLM-verified standard modifier presets for CPT and JHB studios.
   static List<BookingModifier> standardPresets() {
     return <BookingModifier>[
       BookingModifier(
         id: 'mod_soak_off',
-        name: 'Soak-Off / Removal',
+        name: 'Own Soak-Off / Removal',
         subtitle:
             'Gentle studio soak-off and safe removal before applying your new set.',
         priceZar: 80,
-        durationMinutes: 30,
+        durationMinutes: 25,
+        type: BookingModifierType.toggle,
+      ),
+      BookingModifier(
+        id: 'mod_foreign_soak_off',
+        name: 'Foreign Soak-Off',
+        subtitle:
+            'Safe removal of gel, acrylic, or hard extensions applied at another studio.',
+        priceZar: 140,
+        durationMinutes: 40,
         type: BookingModifierType.toggle,
       ),
       BookingModifier(
         id: 'mod_extra_length',
-        name: 'Extra Length',
+        name: 'Extra Length (Long / XL)',
         subtitle:
-            'Extended sculpting or tip length beyond the standard photo length.',
-        priceZar: 60,
-        durationMinutes: 15,
+            'Extended sculpting or XL tip length beyond the standard photo length.',
+        priceZar: 120,
+        durationMinutes: 40,
         type: BookingModifierType.toggle,
       ),
       BookingModifier(
@@ -180,12 +201,21 @@ class BookingModifier {
         maxQuantity: 10,
       ),
       BookingModifier(
-        id: 'mod_chrome_glaze',
-        name: 'Chrome / Pearl Glaze Finish',
+        id: 'mod_accent_art',
+        name: 'Accent Art (1 to 2 Nails)',
         subtitle:
-            'Mirror chrome or glazed pearl powder sealed over all ten nails.',
-        priceZar: 50,
-        durationMinutes: 10,
+            'Hand-painted detail, foil, or bespoke art on 1 to 2 feature nails.',
+        priceZar: 40,
+        durationMinutes: 15,
+        type: BookingModifierType.toggle,
+      ),
+      BookingModifier(
+        id: 'mod_chrome_french',
+        name: 'Full-Set French / Chrome',
+        subtitle:
+            'Crisp French tips or mirror chrome glaze sealed across all ten nails.',
+        priceZar: 100,
+        durationMinutes: 30,
         type: BookingModifierType.toggle,
       ),
     ];
@@ -209,6 +239,9 @@ class BookingPriceQuote {
     this.appliedVoucherCode,
     this.voucherMessage,
     this.isVoucherValid = false,
+    this.chairFeeCents = 0,
+    this.isChairFeeCompliant = true,
+    this.isFoundingZeroFee = false,
   });
 
   final int basePriceZar;
@@ -225,6 +258,11 @@ class BookingPriceQuote {
   final String? appliedVoucherCode;
   final String? voucherMessage;
   final bool isVoucherValid;
+  final int chairFeeCents;
+  final bool isChairFeeCompliant;
+  final bool isFoundingZeroFee;
+
+  int get chairFeeZar => (chairFeeCents / 100).round();
 
   /// Compact Rand label, for example `'R450'` or `'R1250'`.
   String get formattedTotalPayable => 'R$totalPayableZar';

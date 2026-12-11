@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../features/admin/domain/services/admin_command_service.dart';
 import '../../features/auth/domain/models/tech_profile.dart';
@@ -150,7 +151,7 @@ class FirebaseBackendService {
       final user = cred.user;
       if (user != null) {
         await user.updateDisplayName(fullName.trim());
-        await saveUserProfile(
+        await createUserProfile(
           uid: user.uid,
           fullName: fullName.trim(),
           email: email.trim(),
@@ -266,8 +267,76 @@ class FirebaseBackendService {
     }
   }
 
-  /// Creates or updates `users/{uid}` in Cloud Firestore matching `firestore.rules`.
-  Future<void> saveUserProfile({
+  /// Builds the initial `users/{uid}` registration payload matching `firestore.rules`.
+  static Map<String, dynamic> buildCreateUserProfilePayload({
+    required String uid,
+    required String fullName,
+    required String email,
+    required String roleCode,
+    required String city,
+    String? phone,
+    String? bio,
+  }) {
+    final cleanUid = InputSanitiser.sanitiseText(uid, maxLength: 128);
+    final cleanName = InputSanitiser.sanitiseText(fullName, maxLength: 120);
+    final cleanEmail = InputSanitiser.sanitiseText(email, maxLength: 160);
+    final cleanPhone = phone != null
+        ? InputSanitiser.sanitiseText(phone, maxLength: 32)
+        : null;
+    final cleanBio = bio != null
+        ? InputSanitiser.sanitiseText(bio, maxLength: 500)
+        : null;
+    final normalizedGroup = switch (roleCode.trim()) {
+      'tech' => 'tech',
+      'salonPartner' || 'salon_partner' => 'salon_partner',
+      _ => 'client',
+    };
+    return <String, dynamic>{
+      'id': cleanUid,
+      'name': cleanName,
+      'email': cleanEmail,
+      'uacGroupId': normalizedGroup,
+      'city': city.trim().toUpperCase() == 'JHB' ? 'JHB' : 'CPT',
+      'permissions': const <String>[],
+      'isActive': true,
+      'walletBalanceZar': 0,
+      if (cleanPhone != null && cleanPhone.isNotEmpty) 'phone': cleanPhone,
+      if (cleanBio != null && cleanBio.isNotEmpty) 'bio': cleanBio,
+    };
+  }
+
+  /// Builds an owner-mutable update map for `users/{uid}` without touching
+  /// `uacGroupId`, `permissions`, `isActive`, `walletBalanceZar`, or strike fields.
+  static Map<String, dynamic> buildUpdateUserProfilePayload({
+    String? fullName,
+    String? email,
+    String? city,
+    String? phone,
+    String? bio,
+  }) {
+    final payload = <String, dynamic>{};
+    if (fullName != null) {
+      final cleanName = InputSanitiser.sanitiseText(fullName, maxLength: 120);
+      if (cleanName.isNotEmpty) payload['name'] = cleanName;
+    }
+    if (email != null) {
+      final cleanEmail = InputSanitiser.sanitiseText(email, maxLength: 160);
+      if (cleanEmail.isNotEmpty) payload['email'] = cleanEmail;
+    }
+    if (city != null) {
+      payload['city'] = city.trim().toUpperCase() == 'JHB' ? 'JHB' : 'CPT';
+    }
+    if (phone != null) {
+      payload['phone'] = InputSanitiser.sanitiseText(phone, maxLength: 32);
+    }
+    if (bio != null) {
+      payload['bio'] = InputSanitiser.sanitiseText(bio, maxLength: 500);
+    }
+    return payload;
+  }
+
+  /// Creates the initial `users/{uid}` document during registration/onboarding.
+  Future<FirebaseWriteResult> createUserProfile({
     required String uid,
     required String fullName,
     required String email,
@@ -276,30 +345,122 @@ class FirebaseBackendService {
     String? phone,
     String? bio,
   }) async {
+    final cleanUid = uid.trim();
+    if (cleanUid.isEmpty) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'User ID cannot be empty.',
+      );
+    }
     final db = _db;
-    if (db == null) return;
-    final normalizedGroup = switch (roleCode) {
-      'tech' => 'tech',
-      'salonPartner' || 'salon_partner' => 'salon_partner',
-      _ => 'client',
-    };
+    if (db == null) return const FirebaseWriteResult(success: true);
+    final payload = buildCreateUserProfilePayload(
+      uid: cleanUid,
+      fullName: fullName,
+      email: email,
+      roleCode: roleCode,
+      city: city,
+      phone: phone,
+      bio: bio,
+    );
+    return runFirestoreWrite(
+      () => db.collection('users').doc(cleanUid).set(payload),
+      fallbackErrorMessage: 'Could not create user profile in Firestore.',
+    );
+  }
+
+  /// Updates owner-mutable profile fields (`name`, `email`, `city`, `phone`, `bio`)
+  /// on an existing `users/{uid}` document.
+  Future<FirebaseWriteResult> updateUserProfile({
+    required String uid,
+    String? fullName,
+    String? email,
+    String? city,
+    String? phone,
+    String? bio,
+  }) async {
+    final cleanUid = uid.trim();
+    if (cleanUid.isEmpty) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'User ID cannot be empty.',
+      );
+    }
+    final payload = buildUpdateUserProfilePayload(
+      fullName: fullName,
+      email: email,
+      city: city,
+      phone: phone,
+      bio: bio,
+    );
+    if (payload.isEmpty) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'No profile fields provided to update.',
+      );
+    }
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    return runFirestoreWrite(
+      () => db.collection('users').doc(cleanUid).update(payload),
+      fallbackErrorMessage: 'Could not update user profile in Firestore.',
+    );
+  }
+
+  /// Backwards-compatible wrapper that creates `users/{uid}` when absent or
+  /// updates only mutable fields when it already exists.
+  Future<FirebaseWriteResult> saveUserProfile({
+    required String uid,
+    required String fullName,
+    required String email,
+    required String roleCode,
+    required String city,
+    String? phone,
+    String? bio,
+  }) async {
+    final cleanUid = uid.trim();
+    if (cleanUid.isEmpty) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'User ID cannot be empty.',
+      );
+    }
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    final bool exists;
     try {
-      await db.collection('users').doc(uid).set(
-        <String, dynamic>{
-          'id': uid,
-          'name': fullName,
-          'email': email,
-          'uacGroupId': normalizedGroup,
-          'city': city == 'JHB' ? 'JHB' : 'CPT',
-          'permissions': const <String>[],
-          'isActive': true,
-          'walletBalanceZar': 0,
-        },
-        SetOptions(merge: true),
+      final snap = await db.collection('users').doc(cleanUid).get();
+      exists = snap.exists;
+    } on FirebaseException catch (e) {
+      return FirebaseWriteResult(
+        success: false,
+        errorMessage: _friendlyFirestoreError(e),
       );
     } catch (_) {
-      // Non-fatal while offline or if restricted fields already exist.
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Could not save user profile to Firestore.',
+      );
     }
+    if (!exists) {
+      return createUserProfile(
+        uid: cleanUid,
+        fullName: fullName,
+        email: email,
+        roleCode: roleCode,
+        city: city,
+        phone: phone,
+        bio: bio,
+      );
+    }
+    return updateUserProfile(
+      uid: cleanUid,
+      fullName: fullName,
+      email: email,
+      city: city,
+      phone: phone,
+      bio: bio,
+    );
   }
 
   /// Builds the `firestore.rules`-compliant update map for FCM token sync.
@@ -317,37 +478,42 @@ class FirebaseBackendService {
   }
 
   /// Updates `fcmToken` and `bookingRemindersEnabled` on `users/{uid}`.
-  Future<void> saveFcmToken({
+  Future<FirebaseWriteResult> saveFcmToken({
     required String uid,
     required String fcmToken,
     bool? bookingRemindersEnabled,
   }) async {
+    final cleanUid = uid.trim();
+    if (cleanUid.isEmpty) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'User ID cannot be empty.',
+      );
+    }
     final db = _db;
-    if (db == null || uid.trim().isEmpty) return;
-    try {
-      await db.collection('users').doc(uid).update(
+    if (db == null) return const FirebaseWriteResult(success: true);
+    return runFirestoreWrite(
+      () => db.collection('users').doc(cleanUid).update(
             buildFcmTokenUpdatePayload(
               fcmToken: fcmToken,
               bookingRemindersEnabled: bookingRemindersEnabled,
             ),
-          );
-    } catch (_) {
-      // Non-fatal while offline or before user profile exists.
-    }
+          ),
+      fallbackErrorMessage: 'Could not update notification token in Firestore.',
+    );
   }
 
   /// Persists a published nail look to `visual_contract_items/{id}` in Cloud Firestore.
-  Future<void> savePublishedLook(VisualContractItem look) async {
+  Future<FirebaseWriteResult> savePublishedLook(VisualContractItem look) async {
     final db = _db;
-    if (db == null) return;
-    try {
-      await db.collection('visual_contract_items').doc(look.id).set(
-        look.toJson(),
-        SetOptions(merge: true),
-      );
-    } catch (_) {
-      // Non-fatal while offline.
-    }
+    if (db == null) return const FirebaseWriteResult(success: true);
+    return runFirestoreWrite(
+      () => db.collection('visual_contract_items').doc(look.id).set(
+            look.toJson(),
+            SetOptions(merge: true),
+          ),
+      fallbackErrorMessage: 'Could not save nail look to Firestore.',
+    );
   }
 
   /// Loads published nail looks from `visual_contract_items` in Cloud Firestore.
@@ -386,10 +552,10 @@ class FirebaseBackendService {
       final results = <CommercialVenue>[];
       for (final doc in snap.docs) {
         try {
-          final data = Map<String, dynamic>.of(doc.data());
-          data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
-              ? data['id']
-              : doc.id;
+          final data = normaliseCommercialVenueData(
+            doc.data(),
+            docId: doc.id,
+          );
           results.add(CommercialVenue.fromJson(data));
         } catch (_) {
           // Skip malformed venue documents.
@@ -514,6 +680,11 @@ class FirebaseBackendService {
     final scheduledIso = (data['scheduledAtIso'] ?? '').toString().trim();
     final scheduledLabel = _formatScheduledIso(scheduledIso);
 
+    final chairFeeCents = (data['chairFeeCents'] as num?)?.round();
+    final chairFeeZar = chairFeeCents != null
+        ? (chairFeeCents / 100).round()
+        : (matchedVenue?.emptyChairFeeZar ?? 0);
+
     return ActiveBookingSummary(
       bookingId: bookingId,
       lookTitle: matchedLook?.title ?? 'Booked Nail Set',
@@ -533,7 +704,7 @@ class FirebaseBackendService {
           ? 'Dispute submitted for review.'
           : null,
       isPartnerChair: isPartner,
-      chairFeeZar: matchedVenue?.emptyChairFeeZar ?? 0,
+      chairFeeZar: chairFeeZar,
     );
   }
 
@@ -549,41 +720,106 @@ class FirebaseBackendService {
   }
 
   /// Persists a `firestore.rules`-compliant booking record to `bookings/{id}`.
-  Future<void> saveBookingPayload(
+  Future<FirebaseWriteResult> saveBookingPayload(
     ValidatedBookingPayload payload, {
     String? venueName,
     String? venueAddress,
   }) async {
     final db = _db;
-    if (db == null) return;
-    try {
-      await db.collection('bookings').doc(payload.id).set(
-        buildBookingFirestorePayload(
-          payload,
-          venueName: venueName,
-          venueAddress: venueAddress,
-        ),
-      );
-    } catch (_) {
-      // Non-fatal while offline or if venue doc is not yet seeded in Firestore.
-    }
+    if (db == null) return const FirebaseWriteResult(success: true);
+    return runFirestoreWrite(
+      () => db.collection('bookings').doc(payload.id).set(
+            buildBookingFirestorePayload(
+              payload,
+              venueName: venueName,
+              venueAddress: venueAddress,
+            ),
+          ),
+      fallbackErrorMessage: 'Could not save booking to Firestore.',
+    );
   }
 
   /// Updates an existing booking's lifecycle status (for example, cancellation).
-  Future<void> updateBookingStatus({
+  Future<FirebaseWriteResult> updateBookingStatus({
     required String bookingId,
     required String status,
   }) async {
-    final db = _db;
-    if (db == null || bookingId.trim().isEmpty) return;
-    try {
-      await db
-          .collection('bookings')
-          .doc(bookingId)
-          .update(<String, dynamic>{'status': status});
-    } catch (_) {
-      // Non-fatal while offline.
+    final cleanId = bookingId.trim();
+    if (cleanId.isEmpty) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Booking ID cannot be empty.',
+      );
     }
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    return runFirestoreWrite(
+      () => db
+          .collection('bookings')
+          .doc(cleanId)
+          .update(<String, dynamic>{'status': status.trim()}),
+      fallbackErrorMessage: 'Could not update booking status in Firestore.',
+    );
+  }
+
+  /// Builds a `firestore.rules`-compliant update map for artist settings on
+  /// `tech_profiles/{userId}` (`preferredVenueIds`, `defaultExtras`, `bio`).
+  static Map<String, dynamic> buildTechProfileSettingsPayload({
+    List<String>? preferredVenueIds,
+    List<TechExtraOption>? defaultExtras,
+    String? bio,
+  }) {
+    final payload = <String, dynamic>{};
+    if (preferredVenueIds != null) {
+      final cleanVenues = preferredVenueIds
+          .map((v) => InputSanitiser.sanitiseText(v, maxLength: 128))
+          .where((v) => v.isNotEmpty)
+          .take(TechProfile.maxPreferredVenues)
+          .toList();
+      payload['preferredVenueIds'] = cleanVenues;
+    }
+    if (defaultExtras != null) {
+      payload['defaultExtras'] =
+          defaultExtras.take(15).map((e) => e.toJson()).toList();
+    }
+    if (bio != null) {
+      payload['bio'] = InputSanitiser.sanitiseText(bio, maxLength: 500);
+    }
+    return payload;
+  }
+
+  /// Persists artist studio preferences, global optional extras, and bio on
+  /// `tech_profiles/{userId}` without overwriting protected tier/rating fields.
+  Future<FirebaseWriteResult> saveTechProfileSettings({
+    required String userId,
+    List<String>? preferredVenueIds,
+    List<TechExtraOption>? defaultExtras,
+    String? bio,
+  }) async {
+    final cleanUid = userId.trim();
+    if (cleanUid.isEmpty) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Artist ID cannot be empty.',
+      );
+    }
+    final payload = buildTechProfileSettingsPayload(
+      preferredVenueIds: preferredVenueIds,
+      defaultExtras: defaultExtras,
+      bio: bio,
+    );
+    if (payload.isEmpty) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'No artist settings provided to update.',
+      );
+    }
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    return runFirestoreWrite(
+      () => db.collection('tech_profiles').doc(cleanUid).update(payload),
+      fallbackErrorMessage: 'Could not save artist settings to Firestore.',
+    );
   }
 
   /// Builds a strict `firestore.rules`-compliant payload for `tech_profiles/{userId}`.
@@ -682,27 +918,18 @@ class FirebaseBackendService {
     }
   }
 
-  /// Saves a nail artist profile to `tech_profiles/{userId}`.
+  /// Saves a nail artist profile to `tech_profiles/{userId}`, merging so
+  /// separately persisted `defaultExtras` are preserved.
   Future<FirebaseWriteResult> saveTechProfile(TechProfile profile) async {
     final db = _db;
     if (db == null) return const FirebaseWriteResult(success: true);
-    try {
-      await db
-          .collection('tech_profiles')
-          .doc(profile.userId)
-          .set(buildTechProfileFirestorePayload(profile));
-      return const FirebaseWriteResult(success: true);
-    } on FirebaseException catch (e) {
-      return FirebaseWriteResult(
-        success: false,
-        errorMessage: _friendlyFirestoreError(e),
-      );
-    } catch (_) {
-      return const FirebaseWriteResult(
-        success: false,
-        errorMessage: 'Could not save artist profile to Firestore.',
-      );
-    }
+    return runFirestoreWrite(
+      () => db.collection('tech_profiles').doc(profile.userId).set(
+            buildTechProfileFirestorePayload(profile),
+            SetOptions(merge: true),
+          ),
+      fallbackErrorMessage: 'Could not save artist profile to Firestore.',
+    );
   }
 
   /// Updates `tech_profiles/{userId}.isSuspended` and optionally `users/{userId}.isActive`.
@@ -846,6 +1073,29 @@ class FirebaseBackendService {
     }
   }
 
+  /// Normalises Firestore `commercial_venues/{id}` maps so both legacy
+  /// `emptyChairFeeZar` and `hourlyChairRateCents` parse cleanly.
+  static Map<String, dynamic> normaliseCommercialVenueData(
+    Map<String, dynamic> raw, {
+    String? docId,
+  }) {
+    final data = Map<String, dynamic>.of(raw);
+    if ((data['id'] as String?)?.trim().isNotEmpty != true &&
+        docId != null &&
+        docId.trim().isNotEmpty) {
+      data['id'] = docId.trim();
+    }
+    final rawHourlyCents = data['hourlyChairRateCents'] as num?;
+    final rawEmptyZar = data['emptyChairFeeZar'] as num?;
+    if (rawHourlyCents != null) {
+      data['hourlyChairRateCents'] = rawHourlyCents.round();
+      data['emptyChairFeeZar'] ??= (rawHourlyCents / 100).round();
+    } else if (rawEmptyZar != null) {
+      data['hourlyChairRateCents'] = (rawEmptyZar * 100).round();
+    }
+    return data;
+  }
+
   /// Loads all commercial venues (verified and pending) for the Founder Admin Console.
   Future<List<CommercialVenue>> loadAllCommercialVenues() async {
     final db = _db;
@@ -855,10 +1105,10 @@ class FirebaseBackendService {
       final results = <CommercialVenue>[];
       for (final doc in snap.docs) {
         try {
-          final data = Map<String, dynamic>.of(doc.data());
-          data['id'] = (data['id'] as String?)?.trim().isNotEmpty == true
-              ? data['id']
-              : doc.id;
+          final data = normaliseCommercialVenueData(
+            doc.data(),
+            docId: doc.id,
+          );
           results.add(CommercialVenue.fromJson(data));
         } catch (_) {
           // Skip malformed venue documents.
@@ -874,27 +1124,19 @@ class FirebaseBackendService {
   Future<FirebaseWriteResult> saveCommercialVenue(CommercialVenue venue) async {
     final db = _db;
     if (db == null) return const FirebaseWriteResult(success: true);
-    try {
-      final docRef = db.collection('commercial_venues').doc(venue.id);
-      final payload = venue.toJson();
-      final existing = await docRef.get();
-      final existingOwnerId = existing.data()?['ownerId']?.toString().trim();
-      if (existingOwnerId != null && existingOwnerId.isNotEmpty) {
-        payload['ownerId'] = existingOwnerId;
-      }
-      await docRef.set(payload);
-      return const FirebaseWriteResult(success: true);
-    } on FirebaseException catch (e) {
-      return FirebaseWriteResult(
-        success: false,
-        errorMessage: _friendlyFirestoreError(e),
-      );
-    } catch (_) {
-      return const FirebaseWriteResult(
-        success: false,
-        errorMessage: 'Could not save commercial venue to Firestore.',
-      );
-    }
+    return runFirestoreWrite(
+      () async {
+        final docRef = db.collection('commercial_venues').doc(venue.id);
+        final payload = normaliseCommercialVenueData(venue.toJson());
+        final existing = await docRef.get();
+        final existingOwnerId = existing.data()?['ownerId']?.toString().trim();
+        if (existingOwnerId != null && existingOwnerId.isNotEmpty) {
+          payload['ownerId'] = existingOwnerId;
+        }
+        await docRef.set(payload);
+      },
+      fallbackErrorMessage: 'Could not save commercial venue to Firestore.',
+    );
   }
 
   /// Loads promo vouchers from `vouchers` (for staff with `vouchers.manage`).
@@ -1059,6 +1301,29 @@ class FirebaseBackendService {
       return const FirebaseWriteResult(
         success: false,
         errorMessage: 'Could not write staff audit log to Firestore.',
+      );
+    }
+  }
+
+  /// Executes a Firestore write and propagates [FirebaseWriteResult] errors
+  /// cleanly without swallowing exceptions.
+  @visibleForTesting
+  Future<FirebaseWriteResult> runFirestoreWrite(
+    Future<void> Function() action, {
+    required String fallbackErrorMessage,
+  }) async {
+    try {
+      await action();
+      return const FirebaseWriteResult(success: true);
+    } on FirebaseException catch (e) {
+      return FirebaseWriteResult(
+        success: false,
+        errorMessage: _friendlyFirestoreError(e),
+      );
+    } catch (_) {
+      return FirebaseWriteResult(
+        success: false,
+        errorMessage: fallbackErrorMessage,
       );
     }
   }

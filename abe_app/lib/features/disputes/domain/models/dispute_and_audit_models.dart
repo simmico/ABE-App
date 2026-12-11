@@ -3,7 +3,7 @@ import '../../../../core/utils/input_sanitiser.dart';
 /// Foundation schema for the 3-Photo Dispute Resolution Ticket.
 ///
 /// Compares side-by-side:
-/// 1. [portfolioPhotoUrl] (The booked Visual Contract look),
+/// 1. [portfolioPhotoUrl] (The booked nail look),
 /// 2. [techLiveCompletionPhotoUrl] (The tech's in-app live camera completion photo),
 /// 3. [clientComplaintPhotoUrl] (The client's submitted dispute photo).
 class DisputeTicket {
@@ -12,16 +12,23 @@ class DisputeTicket {
     required String bookingId,
     required String clientId,
     required String techId,
+    required int bookingAmountCents,
     required String portfolioPhotoUrl,
     required String techLiveCompletionPhotoUrl,
     required String clientComplaintPhotoUrl,
     required String clientReason,
     String status = 'open',
     String? resolutionNotes,
+    String? createdAtIso,
+    int? refundSplitClientPct,
   })  : id = InputSanitiser.sanitiseText(id, maxLength: 128),
         bookingId = InputSanitiser.sanitiseText(bookingId, maxLength: 128),
         clientId = InputSanitiser.sanitiseText(clientId, maxLength: 128),
         techId = InputSanitiser.sanitiseText(techId, maxLength: 128),
+        bookingAmountCents = InputSanitiser.requireNonNegativeInt(
+          bookingAmountCents,
+          fieldName: 'bookingAmountCents',
+        ),
         portfolioPhotoUrl =
             InputSanitiser.sanitiseText(portfolioPhotoUrl, maxLength: 500),
         techLiveCompletionPhotoUrl = InputSanitiser.sanitiseText(
@@ -36,29 +43,86 @@ class DisputeTicket {
         status = InputSanitiser.sanitiseText(status, maxLength: 40),
         resolutionNotes = resolutionNotes != null
             ? InputSanitiser.sanitiseText(resolutionNotes, maxLength: 800)
+            : null,
+        createdAtIso = createdAtIso != null && createdAtIso.trim().isNotEmpty
+            ? InputSanitiser.sanitiseText(createdAtIso, maxLength: 64)
+            : null,
+        refundSplitClientPct = refundSplitClientPct != null
+            ? _validateSplitPct(refundSplitClientPct)
             : null {
     if (this.id.isEmpty || this.bookingId.isEmpty) {
       throw ArgumentError('DisputeTicket id and bookingId cannot be empty.');
     }
   }
 
+  static int _validateSplitPct(int pct) {
+    final valid = InputSanitiser.requireNonNegativeInt(
+      pct,
+      fieldName: 'refundSplitClientPct',
+    );
+    if (valid > 100) {
+      throw ArgumentError.value(
+        pct,
+        'refundSplitClientPct',
+        'refundSplitClientPct must be between 0 and 100.',
+      );
+    }
+    return valid;
+  }
+
   final String id;
   final String bookingId;
   final String clientId;
   final String techId;
+  final int bookingAmountCents;
   final String portfolioPhotoUrl;
   final String techLiveCompletionPhotoUrl;
   final String clientComplaintPhotoUrl;
   final String clientReason;
   final String status;
   final String? resolutionNotes;
+  final String? createdAtIso;
+  final int? refundSplitClientPct;
+
+  bool get isResolved => status.startsWith('resolved_');
+  double get bookingAmountZar => bookingAmountCents / 100.0;
+
+  DisputeTicket copyWith({
+    int? bookingAmountCents,
+    String? status,
+    String? resolutionNotes,
+    String? createdAtIso,
+    int? refundSplitClientPct,
+  }) {
+    return DisputeTicket(
+      id: id,
+      bookingId: bookingId,
+      clientId: clientId,
+      techId: techId,
+      bookingAmountCents: bookingAmountCents ?? this.bookingAmountCents,
+      portfolioPhotoUrl: portfolioPhotoUrl,
+      techLiveCompletionPhotoUrl: techLiveCompletionPhotoUrl,
+      clientComplaintPhotoUrl: clientComplaintPhotoUrl,
+      clientReason: clientReason,
+      status: status ?? this.status,
+      resolutionNotes: resolutionNotes ?? this.resolutionNotes,
+      createdAtIso: createdAtIso ?? this.createdAtIso,
+      refundSplitClientPct: refundSplitClientPct ?? this.refundSplitClientPct,
+    );
+  }
 
   factory DisputeTicket.fromJson(Map<String, dynamic> json) {
+    final rawAmountCents = (json['bookingAmountCents'] as num?)?.toInt();
+    final rawTotalZar = json['totalPriceZar'] as num?;
+    final resolvedAmountCents = rawAmountCents ??
+        (rawTotalZar != null ? (rawTotalZar * 100).round() : 0);
+
     return DisputeTicket(
       id: (json['id'] ?? '').toString(),
       bookingId: (json['bookingId'] ?? '').toString(),
       clientId: (json['clientId'] ?? '').toString(),
       techId: (json['techId'] ?? '').toString(),
+      bookingAmountCents: resolvedAmountCents < 0 ? 0 : resolvedAmountCents,
       portfolioPhotoUrl: (json['portfolioPhotoUrl'] ?? '').toString(),
       techLiveCompletionPhotoUrl:
           (json['techLiveCompletionPhotoUrl'] ?? '').toString(),
@@ -67,6 +131,8 @@ class DisputeTicket {
       clientReason: (json['clientReason'] ?? '').toString(),
       status: (json['status'] ?? 'open').toString(),
       resolutionNotes: json['resolutionNotes']?.toString(),
+      createdAtIso: json['createdAtIso']?.toString(),
+      refundSplitClientPct: (json['refundSplitClientPct'] as num?)?.toInt(),
     );
   }
 
@@ -76,12 +142,16 @@ class DisputeTicket {
       'bookingId': bookingId,
       'clientId': clientId,
       'techId': techId,
+      'bookingAmountCents': bookingAmountCents,
       'portfolioPhotoUrl': portfolioPhotoUrl,
       'techLiveCompletionPhotoUrl': techLiveCompletionPhotoUrl,
       'clientComplaintPhotoUrl': clientComplaintPhotoUrl,
       'clientReason': clientReason,
       'status': status,
       if (resolutionNotes != null) 'resolutionNotes': resolutionNotes,
+      if (createdAtIso != null) 'createdAtIso': createdAtIso,
+      if (refundSplitClientPct != null)
+        'refundSplitClientPct': refundSplitClientPct,
     };
   }
 }

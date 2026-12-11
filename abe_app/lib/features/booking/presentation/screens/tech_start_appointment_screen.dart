@@ -22,6 +22,7 @@ class TechStartAppointmentScreen extends StatefulWidget {
     required this.durationMinutes,
     required this.lockService,
     this.requireBiometric = true,
+    this.onSelfieFallback,
     this.onAppointmentStarted,
     this.onBack,
   });
@@ -35,6 +36,10 @@ class TechStartAppointmentScreen extends StatefulWidget {
   final int durationMinutes;
   final AppointmentStartLockService lockService;
   final bool requireBiometric;
+  final Future<bool> Function({
+    required String techId,
+    required String reason,
+  })? onSelfieFallback;
   final void Function(AppointmentStartOutcome outcome)? onAppointmentStarted;
   final VoidCallback? onBack;
 
@@ -47,6 +52,7 @@ class _TechStartAppointmentScreenState
     extends State<TechStartAppointmentScreen> {
   String _enteredPin = '';
   bool _isVerifyingBiometric = false;
+  bool _isSubmittingPin = false;
   late TechBookingLockStatus _status;
   AppointmentStartOutcome? _lastOutcome;
   String? _biometricError;
@@ -99,9 +105,47 @@ class _TechStartAppointmentScreenState
     }
   }
 
+  Future<void> _handleSelfieFallback() async {
+    setState(() {
+      _isVerifyingBiometric = true;
+      _biometricError = null;
+    });
+
+    try {
+      final passed = await widget.lockService.verifyTechSelfieFallback(
+        bookingId: widget.bookingId,
+        techId: widget.techId,
+        selfieRunner: widget.onSelfieFallback,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _refreshStatus();
+        if (!passed) {
+          _biometricError =
+              'Live selfie verification was cancelled or did not complete. Please try again.';
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _biometricError = 'Selfie verification failed: ${e.toString()}';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isVerifyingBiometric = false;
+        });
+      }
+    }
+  }
+
   void _appendDigit(String digit) {
     final bool biometricReady = !widget.requireBiometric || _status.biometricVerified;
-    if (_status.isLocked || !biometricReady || _status.pinVerified) {
+    if (_status.isLocked ||
+        !biometricReady ||
+        _status.pinVerified ||
+        _isSubmittingPin) {
       return;
     }
     if (_enteredPin.length >= 4) return;
@@ -111,37 +155,69 @@ class _TechStartAppointmentScreenState
   }
 
   void _backspaceDigit() {
-    if (_enteredPin.isEmpty || _status.isLocked || _status.pinVerified) return;
+    if (_enteredPin.isEmpty ||
+        _status.isLocked ||
+        _status.pinVerified ||
+        _isSubmittingPin) {
+      return;
+    }
     setState(() {
       _enteredPin = _enteredPin.substring(0, _enteredPin.length - 1);
     });
   }
 
   void _clearPin() {
-    if (_status.isLocked || _status.pinVerified) return;
+    if (_status.isLocked || _status.pinVerified || _isSubmittingPin) return;
     setState(() {
       _enteredPin = '';
     });
   }
 
-  void _submitPin() {
-    final outcome = widget.lockService.submitPinAndStartAppointment(
-      bookingId: widget.bookingId,
-      techId: widget.techId,
-      enteredPin: _enteredPin,
-      requireBiometric: widget.requireBiometric,
-    );
-
+  Future<void> _submitPin() async {
+    if (_isSubmittingPin) return;
     setState(() {
-      _lastOutcome = outcome;
-      _refreshStatus();
-      if (!outcome.success) {
-        _enteredPin = '';
-      }
+      _isSubmittingPin = true;
     });
 
-    if (outcome.success) {
-      widget.onAppointmentStarted?.call(outcome);
+    try {
+      final outcome =
+          await widget.lockService.submitPinAndStartAppointmentAsync(
+        bookingId: widget.bookingId,
+        techId: widget.techId,
+        enteredPin: _enteredPin,
+        requireBiometric: widget.requireBiometric,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _lastOutcome = outcome;
+        _refreshStatus();
+        if (!outcome.success) {
+          _enteredPin = '';
+        }
+      });
+
+      if (outcome.success) {
+        widget.onAppointmentStarted?.call(outcome);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _lastOutcome = AppointmentStartOutcome(
+          success: false,
+          bookingStatus: widget.lockService.statusForBooking(widget.bookingId),
+          message: 'Could not verify PIN: ${e.toString()}',
+          remainingAttempts: _status.remainingAttempts,
+          isLocked: _status.isLocked,
+        );
+        _enteredPin = '';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmittingPin = false;
+        });
+      }
     }
   }
 
@@ -320,12 +396,23 @@ class _TechStartAppointmentScreenState
               child: ElevatedButton.icon(
                 key: const Key('start_biometric_button'),
                 onPressed: _isVerifyingBiometric ? null : _handleBiometricCheck,
-                icon: const Icon(Icons.face_retouching_natural_rounded),
+                icon: const Icon(Icons.fingerprint_rounded),
                 label: Text(
                   _isVerifyingBiometric
                       ? 'Verifying Identity...'
                       : 'Verify Biometric / Selfie',
                 ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const Key('start_selfie_fallback_button'),
+                onPressed:
+                    _isVerifyingBiometric ? null : _handleSelfieFallback,
+                icon: const Icon(Icons.face_retouching_natural_rounded),
+                label: const Text('Use Live Selfie (Gloves Mode)'),
               ),
             ),
           ],
@@ -498,13 +585,15 @@ class _TechStartAppointmentScreenState
             width: double.infinity,
             child: ElevatedButton(
               key: const Key('start_appointment_submit_button'),
-              onPressed: canTypePin && _enteredPin.length == 4
+              onPressed: canTypePin && _enteredPin.length == 4 && !_isSubmittingPin
                   ? _submitPin
                   : null,
               child: Text(
                 pinVerified
                     ? 'Appointment In Progress'
-                    : 'Verify PIN & Start Appointment',
+                    : _isSubmittingPin
+                        ? 'Verifying PIN...'
+                        : 'Verify PIN & Start Appointment',
               ),
             ),
           ),

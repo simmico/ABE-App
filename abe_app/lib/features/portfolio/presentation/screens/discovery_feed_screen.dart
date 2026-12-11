@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/config/brand_config.dart';
 import '../../../../core/services/device_location_service.dart';
 import '../../../auth/domain/models/tech_profile.dart';
+import '../../../booking/domain/models/booking_modifier.dart';
 import '../../../venue/domain/models/commercial_venue.dart';
 import '../../domain/models/visual_contract_item.dart';
+import '../widgets/discovery_feed_skeleton.dart';
 
 /// Client Discovery Feed showing nearby nail artists for the client's active city.
 ///
@@ -16,6 +18,7 @@ class DiscoveryFeedScreen extends StatefulWidget {
     this.initialCityFilter = 'CPT',
     this.seedItems,
     this.verifiedVenues,
+    this.isLoading = false,
     this.onOpenAuthOrSwitchRole,
     this.onSelectContract,
     this.onOpenTechPortfolioUpload,
@@ -28,6 +31,7 @@ class DiscoveryFeedScreen extends StatefulWidget {
   final String initialCityFilter;
   final List<VisualContractItem>? seedItems;
   final List<CommercialVenue>? verifiedVenues;
+  final bool isLoading;
   final VoidCallback? onOpenAuthOrSwitchRole;
   final void Function(VisualContractItem item)? onSelectContract;
   final VoidCallback? onOpenTechPortfolioUpload;
@@ -37,26 +41,9 @@ class DiscoveryFeedScreen extends StatefulWidget {
 
   /// Realistic Cape Town (`CPT`) and Johannesburg (`JHB`) nail look seed data.
   static List<VisualContractItem> buildDefaultSeedCatalog() {
-    final standardModifiers = <ContractModifier>[
-      ContractModifier(
-        id: 'mod_soak_off',
-        name: 'Soak-Off / Removal',
-        additionalPriceZar: 80,
-        additionalDurationMinutes: 30,
-      ),
-      ContractModifier(
-        id: 'mod_extra_length',
-        name: 'Extra Length',
-        additionalPriceZar: 60,
-        additionalDurationMinutes: 15,
-      ),
-      ContractModifier(
-        id: 'mod_nail_repair',
-        name: 'Single Nail Repair',
-        additionalPriceZar: 45,
-        additionalDurationMinutes: 15,
-      ),
-    ];
+    final standardModifiers = BookingModifier.standardPresets()
+        .map((m) => m.toContractModifier())
+        .toList();
 
     return <VisualContractItem>[
       VisualContractItem(
@@ -64,7 +51,7 @@ class DiscoveryFeedScreen extends StatefulWidget {
         techId: 'tech_cpt_01',
         techDisplayName: 'Nadia Jacobs',
         techTierBadge: TechTierBadge.certifiedPro,
-        photoUrl: 'https://assets.abe.co.za/cpt/nadia_biab_french.jpg',
+        photoUrl: 'https://assets.glossit.co.za/cpt/nadia_biab_french.jpg',
         title: 'Sculpted Almond BIAB & Micro French',
         basePriceZar: 450,
         baseDurationMinutes: 90,
@@ -80,7 +67,7 @@ class DiscoveryFeedScreen extends StatefulWidget {
         techId: 'tech_jhb_01',
         techDisplayName: 'Lerato Khumalo',
         techTierBadge: TechTierBadge.certifiedPro,
-        photoUrl: 'https://assets.abe.co.za/jhb/lerato_glazed_gelx.jpg',
+        photoUrl: 'https://assets.glossit.co.za/jhb/lerato_glazed_gelx.jpg',
         title: 'Champagne Glazed Gel-X Extensions',
         basePriceZar: 520,
         baseDurationMinutes: 105,
@@ -96,7 +83,7 @@ class DiscoveryFeedScreen extends StatefulWidget {
         techId: 'tech_cpt_02',
         techDisplayName: 'Amina Abrahams',
         techTierBadge: TechTierBadge.verified,
-        photoUrl: 'https://assets.abe.co.za/cpt/amina_blush_ombre.jpg',
+        photoUrl: 'https://assets.glossit.co.za/cpt/amina_blush_ombre.jpg',
         title: 'Soft Blush Baby Boomer Gel Overlay',
         basePriceZar: 390,
         baseDurationMinutes: 75,
@@ -112,7 +99,7 @@ class DiscoveryFeedScreen extends StatefulWidget {
         techId: 'tech_jhb_02',
         techDisplayName: 'Thando Mokoena',
         techTierBadge: TechTierBadge.verified,
-        photoUrl: 'https://assets.abe.co.za/jhb/thando_tortoiseshell.jpg',
+        photoUrl: 'https://assets.glossit.co.za/jhb/thando_tortoiseshell.jpg',
         title: 'Espresso & Gold Foil Tortoiseshell Set',
         basePriceZar: 480,
         baseDurationMinutes: 95,
@@ -128,7 +115,7 @@ class DiscoveryFeedScreen extends StatefulWidget {
         techId: 'tech_cpt_03',
         techDisplayName: 'Chloe van der Merwe',
         techTierBadge: TechTierBadge.rising,
-        photoUrl: 'https://assets.abe.co.za/cpt/chloe_clean_cuticle.jpg',
+        photoUrl: 'https://assets.glossit.co.za/cpt/chloe_clean_cuticle.jpg',
         title: 'Russian Manicure & Sheer Milky BIAB',
         basePriceZar: 340,
         baseDurationMinutes: 60,
@@ -144,7 +131,7 @@ class DiscoveryFeedScreen extends StatefulWidget {
         techId: 'tech_jhb_03',
         techDisplayName: 'Zinhle Dlamini',
         techTierBadge: TechTierBadge.rising,
-        photoUrl: 'https://assets.abe.co.za/jhb/zinhle_velvet_cateye.jpg',
+        photoUrl: 'https://assets.glossit.co.za/jhb/zinhle_velvet_cateye.jpg',
         title: 'Dusty Rose Magnetic Velvet Cat-Eye',
         basePriceZar: 360,
         baseDurationMinutes: 75,
@@ -517,7 +504,11 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
                 ),
               ),
             ),
-            if (artists.isEmpty)
+            if (widget.isLoading)
+              const SliverToBoxAdapter(
+                child: DiscoveryFeedSkeletonGrid(),
+              )
+            else if (artists.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: _buildEmptyState(textTheme),

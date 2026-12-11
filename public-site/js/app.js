@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  const API_BASE = 'https://africa-south1-abe-prod.cloudfunctions.net';
+  const API_BASE = 'https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net';
   const RESIDENTIAL_TERMS = [
     'house call',
     'house_call',
@@ -329,49 +329,10 @@
     });
   }
 
-  function initAdminSeederForm() {
-    const form = document.getElementById('admin-seeder-form');
-    if (!form) return;
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      const data = new FormData(form);
-      const techDisplayName = sanitiseText(data.get('techDisplayName'), 120);
-      const city = sanitiseText(data.get('city'), 10);
-      const tierBadge = sanitiseText(data.get('tierBadge'), 32);
-      const venueType = sanitiseText(data.get('venueType'), 64);
-      const venueId = sanitiseText(data.get('venueId'), 128);
-      const venueName = sanitiseText(data.get('venueName'), 140);
-      const lookTitle = sanitiseText(data.get('lookTitle'), 140);
-      const basePriceZar = Number(data.get('basePriceZar'));
-      const baseDurationMinutes = Number(data.get('baseDurationMinutes'));
-      const photoUrl = sanitiseText(data.get('photoUrl'), 500);
-
-      if (hasResidentialTerm(venueName) || hasResidentialTerm(venueId)) {
-        showStatus('seeder-status', 'Strict Venue-Only Policy: residential venues cannot be seeded.', false);
-        return;
-      }
-      if (!photoUrl.startsWith('https://')) {
-        showStatus('seeder-status', 'Portfolio photoUrl must use HTTPS.', false);
-        return;
-      }
-      if (basePriceZar < 150 || basePriceZar > 5000 || baseDurationMinutes < 30 || baseDurationMinutes > 300) {
-        showStatus('seeder-status', 'Price must be R150 to R5000 and duration 30 to 300 minutes.', false);
-        return;
-      }
-
-      showStatus(
-        'seeder-status',
-        'Validated & staged "' + lookTitle + '" for ' + techDisplayName + ' (' + city + ', R' + basePriceZar + ', ' + baseDurationMinutes + ' mins, ' + tierBadge + ', ' + venueType + '). Ready to call adminSeedFoundingProfile.',
-        true
-      );
-    });
-  }
-
   document.addEventListener('DOMContentLoaded', () => {
     initShowcaseFilters();
     initTechForm();
     initSalonForm();
     initWaitlistForm();
-    initAdminSeederForm();
   });
 })();

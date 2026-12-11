@@ -37,7 +37,7 @@ class FeatureFlagsService extends ChangeNotifier {
     liveCameraCompletionLock: true,
     closedLoopWallet: true,
     emptyChairSalonPartner: true,
-    payJustNowBnpl: true,
+    payJustNowBnpl: false,
     stockUpSupplyStore: false,
     monthlyBeautyBox: false,
     squadAndBridalPackages: false,

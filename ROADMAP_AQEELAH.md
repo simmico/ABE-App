@@ -1,4 +1,4 @@
-# Aqeelah's Beauty Empire (ABE): Master Roadmap (Aqeelah's Edition)
+# Glossit: Master Roadmap (Aqeelah's Edition)
 
 > **How this roadmap works:** Instead of strict daily deadlines that create unnecessary pressure, our journey is organised into **18 focused items across 5 stages**. You only ever need to worry about your **Current Focus** item. When you finish it and tick it off in the Founder Hub (`founder-hub/index.html`), your progress bar moves up automatically and your next item appears. Your tasks are highlighted in the main callouts below, with Rio's tasks right underneath so you and Rio can both see what the other is working on.
 
@@ -15,7 +15,7 @@
 > - *Growth Connection:* **Self-Belief and Authority.** Writing the rules reminds you that you already know the beauty industry from the inside. You are the expert who decides whose work is good enough for our platform.
 
 * **Rio's Focus (JHB):**
-  - [ ] Initialise the Flutter project (iOS, Android, and Web Admin) and connect the backend database environment.
+  - [x] Initialise the Flutter project (iOS, Android, and Web Admin) and connect the backend database environment.
 
 ---
 
@@ -26,7 +26,7 @@
 > - *Growth Connection:* **Independent Thinking and Preparation.** Shyness often comes from worrying someone will ask a question you do not know the answer to. Gathering real facts gives you certainty.
 
 * **Rio's Focus (JHB):**
-  - [ ] Design the database schemas for Users, Tech Profiles, Verified Commercial Venues, and Visual Contract Portfolio items.
+  - [x] Design the database schemas for Users, Tech Profiles, Verified Commercial Venues, and Visual Contract Portfolio items.
 
 ---
 
@@ -37,7 +37,7 @@
 > - *Growth Connection:* **Seeing Business Flaws Clearly.** Looking at other pages critically trains your eye to spot why customers get frustrated and why our app is needed.
 
 * **Rio's Focus (JHB):**
-  - [ ] Research 5 independent nail techs in JHB for the shared sheet, and build the login and role permission screens.
+  - [x] Research 5 independent nail techs in JHB for the shared sheet, and build the login and role permission screens.
 
 ---
 
@@ -48,7 +48,7 @@
 > - *Growth Connection:* **Conviction in Our Idea.** Experiencing the slow WhatsApp back-and-forth firsthand makes you believe 100% in what we are building, so talking about our app later feels like helping people rather than selling.
 
 * **Rio's Focus (JHB):**
-  - [ ] Build the **Visual Contract Card** UI (displaying a real nail photo with its fixed price, exact duration, and tier badge stamped cleanly on the card).
+  - [x] Build the **Visual Contract Card** UI (displaying a real nail photo with its fixed price, exact duration, and tier badge stamped cleanly on the card).
 
 ---
 
@@ -59,7 +59,7 @@
 > - *Growth Connection:* **Spotting Business Opportunities.** You learn to look at a salon like a business owner: empty chairs on a Tuesday afternoon mean lost money for them, which is why they will want our partnership.
 
 * **Rio's Focus (JHB):**
-  - [ ] Build the scrollable **Visual Contract Discovery Feed** (filtering by CPT and JHB) and add 3 quiet JHB salons to the shared sheet.
+  - [x] Build the scrollable **Visual Contract Discovery Feed** (filtering by CPT and JHB) and add 3 quiet JHB salons to the shared sheet.
 
 ---
 
@@ -73,7 +73,7 @@
 > - *Growth Connection:* **Decision-Making and Ownership.** Instead of waiting for instructions, you are making executive decisions that directly shape how the software works.
 
 * **Rio's Focus (JHB):**
-  - [ ] Build the **Visual Contract Booking Screen** with live toggle switches that automatically recalculate the total price and duration based on Aqeelah's rules.
+  - [x] Build the **Visual Contract Booking Screen** with live toggle switches that automatically recalculate the total price and duration based on Aqeelah's rules.
 
 ---
 
@@ -84,7 +84,7 @@
 > - *Growth Connection:* **Taking Pride in Your Brand.** Putting our name out there builds pride and ownership over the empire we are creating.
 
 * **Rio's Focus (JHB):**
-  - [ ] Build the **Tech Portfolio Upload Screen** (allowing nail techs to upload a look, set the base price and duration, and select allowed add-ons).
+  - [x] Build the **Tech Portfolio Upload Screen** (allowing nail techs to upload a look, set the base price and duration, and select allowed add-ons).
 
 ---
 
@@ -95,7 +95,7 @@
 > - *Growth Connection:* **Leadership Feedback.** Practising speaking your mind and shaping the product so it truly fits real beauty clients.
 
 * **Rio's Focus (JHB):**
-  - [ ] Demo the Stage 1 and 2 prototype screens to Aqeelah and refine the layout and wording based on her feedback.
+  - [x] Demo the Stage 1 and 2 prototype screens to Aqeelah and refine the layout and wording based on her feedback.
 
 ---
 
@@ -109,7 +109,7 @@
 > - *Growth Connection:* **Preparation Beats Nervousness.** Having your exact words ready before you reach out removes the fear of not knowing what to say.
 
 * **Rio's Focus (JHB):**
-  - [ ] Build the **Tech Availability Calendar** so techs can set working hours and block out personal time without double-booking.
+  - [x] Build the **Tech Availability Calendar** so techs can set working hours and block out personal time without double-booking.
 
 ---
 
@@ -120,18 +120,18 @@
 > - *Growth Connection:* **Warming Up Social Confidence (Level 1).** Sending a written compliment and a simple question is safe and low-pressure. You will see how friendly people are when you genuinely admire their craft.
 
 * **Rio's Focus (JHB):**
-  - [ ] Build the **Strict Venue-Only Selector** (enforcing that every booking takes place at a Verified Commercial Studio or an Empty Chair Partner Salon, with no house calls allowed) and message 5 JHB techs.
+  - [x] Build the **Strict Venue-Only Selector** (enforcing that every booking takes place at a Verified Commercial Studio or an Empty Chair Partner Salon, with no house calls allowed) and message 5 JHB techs.
 
 ---
 
 ### Item 11: Replying and Inviting Our First Founding Techs
 > [!IMPORTANT]
 > **AQEELAH'S FOCUS (CPT):**
-> - [ ] **Reply to Techs and Message 5 More:** Anyone who replied to Item 10 gets a warm message explaining how our upfront payments and 25% late-cancellation payout solve their headache, plus an invite to be a Founding Tech. Send your first question DM to 5 new techs.
+> - [ ] **Reply to Techs and Message 5 More:** Anyone who replied to Item 10 gets a warm message explaining how our upfront payments, Phase 1 100% wallet rebooking credit, and 15-minute no-show cutoff solve their headache, plus an invite to be a Founding Tech. Send your first question DM to 5 new techs.
 > - *Growth Connection:* **Turning Conversations into Opportunities.** Because they just told you their problem, offering our app feels natural and helpful.
 
 * **Rio's Focus (JHB):**
-  - [ ] Build the **Grading & Badge System** UI (*Rising Tech*, *Verified Tech*, and *Certified Pro* badges on profiles and portfolio cards).
+  - [x] Build the **Grading & Badge System** UI (*Rising Tech*, *Verified Tech*, and *Certified Pro* badges on profiles and portfolio cards).
 
 ---
 
@@ -145,7 +145,7 @@
 > - *Growth Connection:* **Finding Your Voice (Level 2).** Voice notes let people hear your natural warmth without the pressure of a live call, getting you comfortable hearing yourself talk business.
 
 * **Rio's Focus (JHB):**
-  - [ ] Build the **Start-of-Appointment Security Check**: Biometric/Selfie check for the tech plus the **Randomised 4-Digit Client PIN** screen to start the booking timer.
+  - [x] Build the **Start-of-Appointment Security Check**: Biometric/Selfie check for the tech plus the **Randomised 4-Digit Client PIN** screen to start the booking timer.
 
 ---
 
@@ -156,7 +156,7 @@
 > - *Growth Connection:* **Exercising Quality Authority.** Putting your standards into action as our Head of Quality.
 
 * **Rio's Focus (JHB):**
-  - [ ] Build the **End-of-Appointment Live Camera Lock** (requiring the tech to take a live in-app camera photo of the finished nails to close the job and unlock their payout).
+  - [x] Build the **End-of-Appointment Live Camera Lock** (requiring the tech to take a live in-app camera photo of the finished nails to close the job and unlock their payout).
 
 ---
 
@@ -167,7 +167,7 @@
 > - *Growth Connection:* **Overcoming Phone Shyness (Level 3).** You are calling people who already like you and sent you their work. A short 5-minute chat with friendly people builds massive real-world confidence.
 
 * **Rio's Focus (JHB):**
-  - [ ] Build the **Closed-Loop Customer Wallet**, **Tech Earnings Ledger**, and **75/25 Automated Cancellation Split Logic**.
+  - [x] Build the **Closed-Loop Customer Wallet**, **Tech Earnings Ledger**, and **Phase 1 100% Client Wallet Cancellation Logic** (with 15-minute no-show cutoff).
 
 ---
 
@@ -178,7 +178,7 @@
 > - *Growth Connection:* **Real-World Assertiveness (Level 4).** Walking into or calling a quiet salon with a neat 1-page handout proves you can speak to any business owner as an equal partner.
 
 * **Rio's Focus (JHB):**
-  - [ ] Build the **3-Photo Dispute Resolution View** (Portfolio Photo vs. Tech Live Camera Photo vs. Client Complaint Photo) and the **Empty Chair Salon Partner Portal**, and contact 2 JHB salons.
+  - [x] Build the **3-Photo Dispute Resolution View** (Portfolio Photo vs. Tech Live Camera Photo vs. Client Complaint Photo) and the **Empty Chair Salon Partner Portal**, and contact 2 JHB salons.
 
 ---
 
@@ -192,7 +192,7 @@
 > - *Growth Connection:* **Seeing Tangible Results.** Watching real people's profiles go live because of your research and outreach is an unforgettable founder moment.
 
 * **Rio's Focus (JHB):**
-  - [ ] Integrate South African payment gateways (Paystack / Peach Payments for card & Instant EFT + PayJustNow BNPL) and load JHB founding tech profiles.
+  - [x] Integrate South African payment gateway foundation (**Peach Payments Growth Plan** for card, Instant EFT, Apple/Google/Capitec Pay) and load JHB founding tech profiles.
 
 ---
 
@@ -203,7 +203,7 @@
 > - *Growth Connection:* **Protecting Our Reputation.** Making sure the experience is smooth before real clients and techs use it.
 
 * **Rio's Focus (JHB):**
-  - [ ] Run a full security and edge-case audit, fix all bugs from testing, and lock in partner salon stations in CPT and JHB.
+  - [x] Run a full security and edge-case audit, fix all bugs from testing, and lock in partner salon stations in CPT and JHB.
 
 ---
 
@@ -214,4 +214,4 @@
 > - *Growth Connection:* **Stepping Out as Co-Founder.** You have gone from quiet research to launching a real beauty company in South Africa.
 
 * **Rio's Focus (JHB):**
-  - [ ] Deploy the live iOS and Android builds, switch payment keys to live mode, and monitor our first bookings and payouts.
+  - [x] Deploy the live iOS and Android builds, switch payment keys to live mode, and monitor our first bookings and payouts.

@@ -3,19 +3,30 @@ import 'dart:io';
 import 'package:abe_app/core/config/app_check_and_remote_config_service.dart';
 import 'package:abe_app/core/config/app_environment.dart';
 import 'package:abe_app/core/config/feature_flags.dart';
+import 'package:abe_app/firebase_options.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('Production Flavours, App Check & Remote Config (Item 18.1)', () {
-    test('resolves dev, staging, and prod flavours with Play Integrity / App Attest / reCAPTCHA v3', () {
+    test('resolves dev, staging, and prod flavours with unified abe-beauty-sa-6cc5a project ID and App Check', () {
       final devConfig = AbeEnvironmentConfig.fromDartDefines(envOverride: 'dev');
       expect(devConfig.flavor, AbeBuildFlavor.dev);
       expect(devConfig.flavor.applicationId, 'co.za.abe.abe_app.dev');
+      expect(devConfig.flavor.firebaseProjectId, 'abe-beauty-sa-6cc5a');
+      expect(
+        devConfig.functionsBaseUrl,
+        'https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net',
+      );
       expect(devConfig.appCheckEnabled, isFalse);
 
       final stagingConfig =
           AbeEnvironmentConfig.fromDartDefines(envOverride: 'staging');
       expect(stagingConfig.flavor, AbeBuildFlavor.staging);
+      expect(stagingConfig.flavor.firebaseProjectId, 'abe-beauty-sa-6cc5a');
+      expect(
+        stagingConfig.functionsBaseUrl,
+        'https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net',
+      );
       expect(stagingConfig.appCheckEnabled, isTrue);
       expect(
         stagingConfig.appCheckAndroidProvider,
@@ -24,12 +35,15 @@ void main() {
 
       final prodConfig = AbeEnvironmentConfig.fromDartDefines(
         envOverride: 'prod',
-        paystackPublicKeyOverride: 'pk_live_abe_prod_public_001',
         peachEntityIdOverride: '8ac9a4ca_abe_prod_entity',
         reCaptchaSiteKeyOverride: '6Lc_abe_prod_site_key',
       );
       expect(prodConfig.isProduction, isTrue);
-      expect(prodConfig.flavor.firebaseProjectId, 'abe-sa-prod');
+      expect(prodConfig.flavor.firebaseProjectId, 'abe-beauty-sa-6cc5a');
+      expect(
+        prodConfig.functionsBaseUrl,
+        'https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net',
+      );
       expect(prodConfig.appCheckEnabled, isTrue);
       expect(
         prodConfig.appCheckAndroidProvider,
@@ -45,11 +59,11 @@ void main() {
       );
     });
 
-    test('blocks Paystack secret keys and missing production attestation keys', () {
+    test('blocks client-side secrets and requires live PEACH_ENTITY_ID and RECAPTCHA_V3_SITE_KEY in prod', () {
       expect(
         () => AbeEnvironmentConfig.fromDartDefines(
           envOverride: 'prod',
-          paystackPublicKeyOverride: 'sk_live_forbidden_secret',
+          peachEntityIdOverride: 'sk_live_forbidden_secret',
           reCaptchaSiteKeyOverride: '6Lc_site_key',
         ),
         throwsArgumentError,
@@ -58,20 +72,44 @@ void main() {
       expect(
         () => AbeEnvironmentConfig.fromDartDefines(
           envOverride: 'prod',
-          paystackPublicKeyOverride: 'pk_live_abe_prod_01',
+          peachEntityIdOverride: '8ac9a4ca_abe_prod_entity',
+          peachWebhookSecretOverride: 'whsec_forbidden_server_secret',
+          reCaptchaSiteKeyOverride: '6Lc_site_key',
+        ),
+        throwsArgumentError,
+      );
+
+      expect(
+        () => AbeEnvironmentConfig.fromDartDefines(
+          envOverride: 'prod',
+          peachEntityIdOverride: '8ac7a4ca_abe_sandbox_entity',
+          reCaptchaSiteKeyOverride: '6Lc_site_key',
+        ),
+        throwsStateError,
+      );
+
+      expect(
+        () => AbeEnvironmentConfig.fromDartDefines(
+          envOverride: 'prod',
+          peachEntityIdOverride: '8ac9a4ca_abe_prod_entity',
           reCaptchaSiteKeyOverride: '',
         ),
         throwsStateError,
       );
     });
 
-    test('AppCheckAndRemoteConfigService syncs Remote Config overrides into FeatureFlagsService', () {
+    test('FeatureFlagsService and AppCheckAndRemoteConfigService default to Peach-only launch flags and sync overrides', () {
       final prodConfig = AbeEnvironmentConfig.fromDartDefines(
         envOverride: 'prod',
-        paystackPublicKeyOverride: 'pk_live_abe_prod_public_001',
+        peachEntityIdOverride: '8ac9a4ca_abe_prod_entity',
         reCaptchaSiteKeyOverride: '6Lc_abe_prod_site_key',
       );
       final flags = FeatureFlagsService();
+      expect(flags.isEnabled(FeatureFlagsService.payJustNowBnpl), isFalse);
+      expect(flags.isEnabled(FeatureFlagsService.stockUpSupplyStore), isFalse);
+      expect(flags.isEnabled(FeatureFlagsService.emptyChairSalonPartner), isTrue);
+      expect(flags.isEnabled(FeatureFlagsService.closedLoopWallet), isTrue);
+
       final bootstrapper = AppCheckAndRemoteConfigService(
         environment: prodConfig,
         featureFlags: flags,
@@ -79,7 +117,6 @@ void main() {
 
       final status = bootstrapper.bootstrap(
         remoteOverrides: const <String, Object?>{
-          AbeRemoteConfigKeys.payJustNowBnpl: false,
           AbeRemoteConfigKeys.softLaunchCities: 'CPT, JHB, DBN',
         },
       );
@@ -87,7 +124,21 @@ void main() {
       expect(status.appCheckActive, isTrue);
       expect(status.tokenAutoRefreshEnabled, isTrue);
       expect(flags.isEnabled(FeatureFlagsService.payJustNowBnpl), isFalse);
+      expect(flags.isEnabled(FeatureFlagsService.stockUpSupplyStore), isFalse);
+      expect(flags.isEnabled(FeatureFlagsService.emptyChairSalonPartner), isTrue);
+      expect(flags.isEnabled(FeatureFlagsService.closedLoopWallet), isTrue);
       expect(status.activeCities, const <String>['CPT', 'JHB']);
+    });
+
+    test('exposes explicit iOS FirebaseOptions targeting abe-beauty-sa-6cc5a', () {
+      expect(DefaultFirebaseOptions.ios.projectId, 'abe-beauty-sa-6cc5a');
+      expect(
+        DefaultFirebaseOptions.ios.storageBucket,
+        'abe-beauty-sa-6cc5a.firebasestorage.app',
+      );
+      expect(DefaultFirebaseOptions.ios.iosBundleId, 'co.za.abe.abe_app');
+      expect(DefaultFirebaseOptions.web.projectId, 'abe-beauty-sa-6cc5a');
+      expect(DefaultFirebaseOptions.android.projectId, 'abe-beauty-sa-6cc5a');
     });
 
     test('verifies release manifests, Gradle flavours, iOS plist, web manifest, and Firebase configs exist without debug placeholders or em-dashes', () {
@@ -104,7 +155,6 @@ void main() {
         '../firebase.json',
         '../firestore.indexes.json',
         '../storage.rules',
-        '../public-site/wrangler.toml',
       ];
 
       for (final relPath in requiredPaths) {

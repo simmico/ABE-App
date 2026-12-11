@@ -156,32 +156,34 @@ void main() {
       expect(quote.techNetPayoutZar, 382);
     });
 
-    test('calculates all 4 standard modifiers enabled simultaneously with maximum 10 nail repairs', () {
+    test('calculates all 6 NotebookLM-verified standard modifiers enabled simultaneously with maximum 10 nail repairs', () {
       const calculator = BookingCalculatorService();
       final quote = calculator.calculateQuote(
         contract: fullContract,
         selectedQuantities: const <String, int>{
-          'mod_soak_off': 1, // +R80, +30 mins
-          'mod_extra_length': 1, // +R60, +15 mins
+          'mod_soak_off': 1, // +R80, +25 mins
+          'mod_foreign_soak_off': 1, // +R140, +40 mins
+          'mod_extra_length': 1, // +R120, +40 mins
           'mod_nail_repair': 10, // 10 * R45 = +R450, 10 * 15 = +150 mins
-          'mod_chrome_glaze': 1, // +R50, +10 mins
+          'mod_accent_art': 1, // +R40, +15 mins
+          'mod_chrome_french': 1, // +R100, +30 mins
         },
       );
 
-      // Modifiers total: 80 + 60 + 450 + 50 = R640
-      // Subtotal: 450 + 640 = R1,090
-      // Duration: 90 + (30 + 15 + 150 + 10) = 295 mins
-      expect(quote.selectedLineItems.length, 4);
-      expect(quote.modifiersPriceZar, 640);
-      expect(quote.subtotalPriceZar, 1090);
-      expect(quote.totalPayableZar, 1090);
-      expect(quote.modifiersDurationMinutes, 205);
-      expect(quote.totalDurationMinutes, 295);
-      expect(quote.formattedTotalPayableWithCommas, 'R1,090');
+      // Modifiers total: 80 + 140 + 120 + 450 + 40 + 100 = R930
+      // Subtotal: 450 + 930 = R1,380
+      // Duration: 90 + (25 + 40 + 40 + 150 + 15 + 30) = 390 mins
+      expect(quote.selectedLineItems.length, 6);
+      expect(quote.modifiersPriceZar, 930);
+      expect(quote.subtotalPriceZar, 1380);
+      expect(quote.totalPayableZar, 1380);
+      expect(quote.modifiersDurationMinutes, 300);
+      expect(quote.totalDurationMinutes, 390);
+      expect(quote.formattedTotalPayableWithCommas, 'R1,380');
 
-      // 15% platform fee on R1,090 = 163.5 -> R164, net tech payout = R926
-      expect(quote.platformFeeZar, 164);
-      expect(quote.techNetPayoutZar, 926);
+      // 15% platform fee on R1,380 = R207, net tech payout = R1,173
+      expect(quote.platformFeeZar, 207);
+      expect(quote.techNetPayoutZar, 1173);
     });
 
     test('clamps toggle modifiers with quantity > 1 to 1 and per-nail repairs > 10 to 10', () {
@@ -189,14 +191,14 @@ void main() {
       final quote = calculator.calculateQuote(
         contract: fullContract,
         selectedQuantities: const <String, int>{
-          'mod_soak_off': 5, // Toggle maxQuantity is 1 -> +R80
-          'mod_nail_repair': 99, // Per-nail maxQuantity is 10 -> +R450
+          'mod_soak_off': 5, // Toggle maxQuantity is 1 -> +R80, +25 mins
+          'mod_nail_repair': 99, // Per-nail maxQuantity is 10 -> +R450, +150 mins
         },
       );
 
       expect(quote.modifiersPriceZar, 530);
       expect(quote.subtotalPriceZar, 980);
-      expect(quote.totalDurationMinutes, 270); // 90 + 30 + 150
+      expect(quote.totalDurationMinutes, 265); // 90 + 25 + 150
     });
   });
 

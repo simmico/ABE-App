@@ -1,12 +1,23 @@
+import '../../../../core/config/brand_config.dart';
 import '../../../../core/uac/uac_permission_matrix.dart';
 import '../../../../core/utils/input_sanitiser.dart';
 import '../../../auth/domain/models/tech_profile.dart';
+import '../../../booking/domain/models/appointment_lock_models.dart';
+import '../../../booking/domain/models/booking_modifier.dart';
+import '../../../booking/domain/services/booking_calculator_service.dart';
 import '../../../disputes/domain/models/dispute_and_audit_models.dart';
 import '../../../disputes/domain/services/dispute_resolution_service.dart';
+import '../../../portfolio/domain/models/visual_contract_item.dart';
 import '../../../venue/domain/models/commercial_venue.dart';
 import '../../../wallet/domain/models/wallet_ledger_models.dart';
 import '../../../wallet/domain/services/coupon_voucher_service.dart';
 import '../../../wallet/domain/services/wallet_and_ledger_service.dart';
+import '../models/admin_telemetry_models.dart';
+import '../models/audition_rubric_model.dart';
+import '../models/cancellation_abuse_model.dart';
+import '../models/salon_addendum_model.dart';
+
+export '../models/admin_telemetry_models.dart';
 
 /// Artist studio/salon move request stored in `location_move_requests/{requestId}`.
 class LocationMoveRequest {
@@ -220,34 +231,41 @@ class UacGroupMetadata {
   final bool isCustom;
 }
 
-/// Executive telemetry snapshot for Rio & Aqeelah's Master Admin Command Centre.
-class AdminTelemetrySnapshot {
-  const AdminTelemetrySnapshot({
-    required this.totalFloatCents,
-    required this.totalGmvCents,
-    required this.platformRevenueCents,
-    required this.cptBookingsCount,
-    required this.jhbBookingsCount,
-    required this.chairTurnoverRate,
+/// Look moderation record pairing a [VisualContractItem] with moderation metadata.
+class LookModerationRecord {
+  const LookModerationRecord({
+    required this.item,
+    this.moderationStatus = 'approved',
+    this.moderationReason,
+    this.seededBy,
   });
 
-  final int totalFloatCents;
-  final int totalGmvCents;
-  final int platformRevenueCents;
-  final int cptBookingsCount;
-  final int jhbBookingsCount;
-  final double chairTurnoverRate;
+  final VisualContractItem item;
+  final String moderationStatus;
+  final String? moderationReason;
+  final String? seededBy;
 
-  double get totalFloatZar => totalFloatCents / 100.0;
-  double get totalGmvZar => totalGmvCents / 100.0;
-  double get platformRevenueZar => platformRevenueCents / 100.0;
+  LookModerationRecord copyWith({
+    VisualContractItem? item,
+    String? moderationStatus,
+    String? moderationReason,
+  }) {
+    return LookModerationRecord(
+      item: item ?? this.item,
+      moderationStatus: moderationStatus ?? this.moderationStatus,
+      moderationReason: moderationReason ?? this.moderationReason,
+      seededBy: seededBy,
+    );
+  }
 }
 
-/// Orchestrates Rio & Aqeelah's Master Admin Command Centre:
-/// - Telemetry & SARS CSV ledger exports
-/// - Dynamic UAC Group creation, permission toggling, staff invites, and 1-click revocation
-/// - Immutable [StaffAuditLog] tracking
-/// - Promo Coupon & Voucher management
+/// Orchestrates Rio & Aqeelah's 6-Workspace Admin Studio:
+/// 1. Overview & Finance (KPIs, 3-line ledger explorer, Thursday EFT payout batches, SARS CSV, Demo Mode)
+/// 2. Artists & Auditions (Onboarding applications, tech directory, 12-point Certified Pro rubric, location moves)
+/// 3. Salons & Chairs (Salon applications, commercial venues, 1-page addendum + reception badges, 35% simulator)
+/// 4. Looks & Moderation (Nail look gallery, policy warnings, Approve/Hide/Edit, In-App Founding Look Seeder)
+/// 5. Disputes, Cancellations & Safety (3-photo evidence, actual booking amount, 15-min no-show & security alerts)
+/// 6. Vouchers, Team & Access (Single-use vouchers, UAC groups, staff directory, immutable audit log)
 class AdminCommandService {
   AdminCommandService({
     required this.uacMatrix,
@@ -270,21 +288,21 @@ class AdminCommandService {
           StaffDirectoryMember(
             userId: 'admin_rio',
             displayName: 'Rio (Co-Founder)',
-            email: 'rio@abe.co.za',
+            email: 'rio@glossit.co.za',
             uacGroupId: AbeUacGroupId.superAdmin.code,
             city: 'JHB',
           ),
           StaffDirectoryMember(
             userId: 'admin_aqeelah',
             displayName: 'Aqeelah (Co-Founder)',
-            email: 'aqeelah@abe.co.za',
+            email: 'aqeelah@glossit.co.za',
             uacGroupId: AbeUacGroupId.opsAdmin.code,
             city: 'CPT',
           ),
           StaffDirectoryMember(
             userId: 'staff_support_01',
             displayName: 'Zanele D.',
-            email: 'zanele.support@abe.co.za',
+            email: 'zanele.support@glossit.co.za',
             uacGroupId: AbeUacGroupId.supportAgent.code,
             city: 'CPT',
           ),
@@ -303,15 +321,7 @@ class AdminCommandService {
       uacMatrix.setUserActiveStatus(member.userId, isActive: member.isActive);
     }
 
-    for (final artist in _buildDefaultDemoArtists()) {
-      _artists[artist.userId] = artist;
-    }
-    for (final venue in _buildDefaultDemoVenues()) {
-      _venues[venue.id] = venue;
-    }
-    for (final req in _buildDefaultDemoMoveRequests()) {
-      _locationMoveRequests[req.id] = req;
-    }
+    _seedDemoCollections();
   }
 
   final UacPermissionMatrix uacMatrix;
@@ -332,32 +342,88 @@ class AdminCommandService {
   final Map<String, CommercialVenue> _venues = <String, CommercialVenue>{};
   final Map<String, LocationMoveRequest> _locationMoveRequests =
       <String, LocationMoveRequest>{};
+  final Map<String, TechOnboardingApplicationRecord> _techApplications =
+      <String, TechOnboardingApplicationRecord>{};
+  final Map<String, SalonPartnerApplicationRecord> _salonApplications =
+      <String, SalonPartnerApplicationRecord>{};
+  final List<CertifiedProAuditionAssessment> _auditions =
+      <CertifiedProAuditionAssessment>[];
+  final Map<String, LookModerationRecord> _looks =
+      <String, LookModerationRecord>{};
+  final List<PayoutBatchSummary> _payoutBatches = <PayoutBatchSummary>[];
+  final Map<String, SupportSecurityAlert> _securityAlerts =
+      <String, SupportSecurityAlert>{};
+  final Map<String, CancellationAbuseRecord> _cancellationAbuseRecords =
+      <String, CancellationAbuseRecord>{};
 
   CouponVoucherService get voucherService => walletService.voucherService;
-
   bool get globalDemoModeEnabled => _globalDemoModeEnabled;
 
   List<UacGroupMetadata> get groups =>
       List<UacGroupMetadata>.unmodifiable(_groupDefinitions.values);
-
   List<StaffDirectoryMember> get staffMembers =>
       List<StaffDirectoryMember>.unmodifiable(_staffDirectory.values);
-
   List<StaffAuditLog> get auditLogs =>
       List<StaffAuditLog>.unmodifiable(_auditLogs);
-
   List<TechProfile> get artists =>
       List<TechProfile>.unmodifiable(_artists.values);
-
   List<CommercialVenue> get venues =>
       List<CommercialVenue>.unmodifiable(_venues.values);
-
   List<LocationMoveRequest> get locationMoveRequests =>
       List<LocationMoveRequest>.unmodifiable(_locationMoveRequests.values);
+  List<TechOnboardingApplicationRecord> get techApplications =>
+      List<TechOnboardingApplicationRecord>.unmodifiable(
+        _techApplications.values,
+      );
+  List<SalonPartnerApplicationRecord> get salonApplications =>
+      List<SalonPartnerApplicationRecord>.unmodifiable(
+        _salonApplications.values,
+      );
+  List<CertifiedProAuditionAssessment> get auditions =>
+      List<CertifiedProAuditionAssessment>.unmodifiable(_auditions);
+  List<LookModerationRecord> get looks =>
+      List<LookModerationRecord>.unmodifiable(_looks.values);
+  List<PayoutBatchSummary> get payoutBatches =>
+      List<PayoutBatchSummary>.unmodifiable(_payoutBatches);
+  List<SupportSecurityAlert> get securityAlerts =>
+      List<SupportSecurityAlert>.unmodifiable(_securityAlerts.values);
+  List<CancellationAbuseRecord> get cancellationAbuseRecords =>
+      List<CancellationAbuseRecord>.unmodifiable(
+        _cancellationAbuseRecords.values,
+      );
 
-  AdminTelemetrySnapshot buildTelemetrySnapshot() {
+  void _seedDemoCollections() {
+    for (final artist in _buildDefaultDemoArtists()) {
+      _artists[artist.userId] = artist;
+    }
+    for (final venue in _buildDefaultDemoVenues()) {
+      _venues[venue.id] = venue;
+    }
+    for (final req in _buildDefaultDemoMoveRequests()) {
+      _locationMoveRequests[req.id] = req;
+    }
+    for (final app in _buildDefaultDemoTechApplications()) {
+      _techApplications[app.id] = app;
+    }
+    for (final app in _buildDefaultDemoSalonApplications()) {
+      _salonApplications[app.id] = app;
+    }
+    for (final look in _buildDefaultDemoLooks()) {
+      _looks[look.item.id] = look;
+    }
+    _payoutBatches.addAll(_buildDefaultDemoPayoutBatches());
+    for (final alert in _buildDefaultDemoSecurityAlerts()) {
+      _securityAlerts[alert.id] = alert;
+    }
+    for (final rec in _buildDefaultDemoAbuseRecords()) {
+      _cancellationAbuseRecords[rec.id] = rec;
+    }
+  }
+
+  AdminTelemetrySnapshot buildTelemetrySnapshot({int openDisputesCount = 0}) {
     final totalFloat = walletService.totalClientWalletFloatCents +
-        walletService.totalPendingTechPayoutsCents;
+        walletService.totalPendingTechPayoutsCents +
+        walletService.totalPendingSalonPayoutsCents;
     return AdminTelemetrySnapshot(
       totalFloatCents: totalFloat,
       totalGmvCents: walletService.totalGmvCents,
@@ -365,7 +431,61 @@ class AdminCommandService {
       cptBookingsCount: cptBookingsCount,
       jhbBookingsCount: jhbBookingsCount,
       chairTurnoverRate: chairTurnoverRate,
+      salonPayoutsPendingCents: walletService.totalPendingSalonPayoutsCents,
+      openDisputesCount: openDisputesCount,
+      openSecurityAlertsCount:
+          _securityAlerts.values.where((a) => !a.isResolved).length,
     );
+  }
+
+  /// Groups ledger entries by `bookingId` into 3-line audit summaries.
+  List<AdminBookingLedgerGroup> buildBookingLedgerGroups() {
+    final byBooking = <String, List<FinancialLedgerEntry>>{};
+    for (final entry in walletService.ledgerEntries) {
+      final bid = entry.bookingId;
+      if (bid == null || bid.isEmpty) continue;
+      if (entry.entryType != LedgerEntryType.platformCommission &&
+          entry.entryType != LedgerEntryType.salonChairFeeCredit &&
+          entry.entryType != LedgerEntryType.techPendingEarning) {
+        continue;
+      }
+      byBooking.putIfAbsent(bid, () => <FinancialLedgerEntry>[]).add(entry);
+    }
+
+    final groups = <AdminBookingLedgerGroup>[];
+    byBooking.forEach((bookingId, entries) {
+      var platformFee = 0;
+      var salonFee = 0;
+      var techNet = 0;
+      var foundingZero = false;
+      for (final e in entries) {
+        switch (e.entryType) {
+          case LedgerEntryType.platformCommission:
+            platformFee += e.amountZarCents;
+            if (e.description.toLowerCase().contains('founding artist')) {
+              foundingZero = true;
+            }
+          case LedgerEntryType.salonChairFeeCredit:
+            salonFee += e.amountZarCents;
+          case LedgerEntryType.techPendingEarning:
+            techNet += e.amountZarCents;
+          default:
+            break;
+        }
+      }
+      groups.add(
+        AdminBookingLedgerGroup(
+          bookingId: bookingId,
+          grossAmountCents: platformFee + salonFee + techNet,
+          platformFeeCents: platformFee,
+          salonChairFeeCents: salonFee,
+          techNetCents: techNet,
+          isFoundingZeroFee: foundingZero,
+          entries: List<FinancialLedgerEntry>.unmodifiable(entries),
+        ),
+      );
+    });
+    return groups;
   }
 
   bool hasActivePermission(String actorId, String permissionKey) =>
@@ -425,7 +545,6 @@ class AdminCommandService {
     );
   }
 
-  /// Creates a custom UAC group dynamically and records an immutable [StaffAuditLog].
   UacGroupMetadata createCustomUacGroup({
     required String actorId,
     required String groupId,
@@ -462,7 +581,6 @@ class AdminCommandService {
     return meta;
   }
 
-  /// Toggles a granular permission on any UAC group and records an immutable [StaffAuditLog].
   void toggleGroupPermission({
     required String actorId,
     required String groupId,
@@ -498,7 +616,6 @@ class AdminCommandService {
     );
   }
 
-  /// Invites a staff or partner member into a UAC group and logs the invite.
   StaffDirectoryMember inviteStaffMember({
     required String actorId,
     required String userId,
@@ -533,7 +650,6 @@ class AdminCommandService {
     return member;
   }
 
-  /// 1-click instant access revocation for a staff/partner member.
   StaffDirectoryMember revokeStaffAccess({
     required String actorId,
     required String targetUserId,
@@ -561,7 +677,6 @@ class AdminCommandService {
     return updated;
   }
 
-  /// Exports the SARS / Accountant ledger CSV when actor holds `ledger.export`.
   String exportSarsLedgerCsv({required String actorId}) {
     _requirePermission(actorId, AbePermissions.ledgerExport);
     recordAuditLog(
@@ -573,7 +688,6 @@ class AdminCommandService {
     return walletService.exportLedgerCsv();
   }
 
-  /// Creates or pauses a promo/voucher code (`vouchers.manage` required).
   PromoCouponRecord createCoupon({
     required String actorId,
     required PromoCouponRecord coupon,
@@ -605,14 +719,13 @@ class AdminCommandService {
     return updated;
   }
 
-  /// Creates a single-use-per-account promo voucher (`perUserLimit: 1`, no stacking).
   PromoCouponRecord createSingleUsePromo({
     required String actorId,
     required String id,
     required String code,
     required VoucherDiscountType discountType,
     required int discountValue,
-    int minSpendZar = 200,
+    int minSpendZar = 250,
     int maxRedemptions = 250,
     DateTime? expiresAtUtc,
     String issuedForReason = 'admin_campaign',
@@ -631,7 +744,6 @@ class AdminCommandService {
     return createCoupon(actorId: actorId, coupon: coupon);
   }
 
-  /// Permanently deactivates a promo voucher (`vouchers.manage` required).
   PromoCouponRecord revokeCoupon({
     required String actorId,
     required String code,
@@ -647,7 +759,6 @@ class AdminCommandService {
     return updated;
   }
 
-  /// Registers or updates an authenticated staff member from Firestore `users/{uid}`.
   void ensureStaffMember({
     required String userId,
     required String displayName,
@@ -669,7 +780,6 @@ class AdminCommandService {
     uacMatrix.setUserActiveStatus(member.userId, isActive: member.isActive);
   }
 
-  /// Hydrates Founder Admin Console collections from Firestore and honours Global Demo Mode.
   void hydrateFounderConsoleData({
     required List<TechProfile> liveArtists,
     required List<CommercialVenue> liveVenues,
@@ -678,6 +788,16 @@ class AdminCommandService {
     required bool fallbackToDemoSeed,
     DisputeResolutionService? disputeService,
     List<DisputeTicket> liveDisputes = const <DisputeTicket>[],
+    List<TechOnboardingApplicationRecord> liveTechApplications =
+        const <TechOnboardingApplicationRecord>[],
+    List<SalonPartnerApplicationRecord> liveSalonApplications =
+        const <SalonPartnerApplicationRecord>[],
+    List<LookModerationRecord> liveLooks = const <LookModerationRecord>[],
+    List<PayoutBatchSummary> livePayoutBatches = const <PayoutBatchSummary>[],
+    List<SupportSecurityAlert> liveSecurityAlerts =
+        const <SupportSecurityAlert>[],
+    List<CancellationAbuseRecord> liveAbuseRecords =
+        const <CancellationAbuseRecord>[],
   }) {
     _globalDemoModeEnabled = fallbackToDemoSeed;
 
@@ -711,6 +831,66 @@ class AdminCommandService {
       _locationMoveRequests[req.id] = req;
     }
 
+    _techApplications.clear();
+    final techAppSource = liveTechApplications.isNotEmpty
+        ? liveTechApplications
+        : (fallbackToDemoSeed
+            ? _buildDefaultDemoTechApplications()
+            : const <TechOnboardingApplicationRecord>[]);
+    for (final app in techAppSource) {
+      _techApplications[app.id] = app;
+    }
+
+    _salonApplications.clear();
+    final salonAppSource = liveSalonApplications.isNotEmpty
+        ? liveSalonApplications
+        : (fallbackToDemoSeed
+            ? _buildDefaultDemoSalonApplications()
+            : const <SalonPartnerApplicationRecord>[]);
+    for (final app in salonAppSource) {
+      _salonApplications[app.id] = app;
+    }
+
+    _looks.clear();
+    final lookSource = liveLooks.isNotEmpty
+        ? liveLooks
+        : (fallbackToDemoSeed
+            ? _buildDefaultDemoLooks()
+            : const <LookModerationRecord>[]);
+    for (final look in lookSource) {
+      _looks[look.item.id] = look;
+    }
+
+    _payoutBatches
+      ..clear()
+      ..addAll(
+        livePayoutBatches.isNotEmpty
+            ? livePayoutBatches
+            : (fallbackToDemoSeed
+                ? _buildDefaultDemoPayoutBatches()
+                : const <PayoutBatchSummary>[]),
+      );
+
+    _securityAlerts.clear();
+    final alertSource = liveSecurityAlerts.isNotEmpty
+        ? liveSecurityAlerts
+        : (fallbackToDemoSeed
+            ? _buildDefaultDemoSecurityAlerts()
+            : const <SupportSecurityAlert>[]);
+    for (final alert in alertSource) {
+      _securityAlerts[alert.id] = alert;
+    }
+
+    _cancellationAbuseRecords.clear();
+    final abuseSource = liveAbuseRecords.isNotEmpty
+        ? liveAbuseRecords
+        : (fallbackToDemoSeed
+            ? _buildDefaultDemoAbuseRecords()
+            : const <CancellationAbuseRecord>[]);
+    for (final rec in abuseSource) {
+      _cancellationAbuseRecords[rec.id] = rec;
+    }
+
     voucherService.hydrateFromBackend(
       liveCoupons,
       fallbackToDemoSeed: fallbackToDemoSeed,
@@ -721,7 +901,6 @@ class AdminCommandService {
     );
   }
 
-  /// Updates the Global Demo Mode fallback flag (`uac.manage_roles` or `techs.approve`).
   bool setGlobalDemoMode({
     required String actorId,
     required bool enabled,
@@ -744,7 +923,6 @@ class AdminCommandService {
     return _globalDemoModeEnabled;
   }
 
-  /// Adds or edits a nail artist profile (`techs.approve` required).
   TechProfile upsertArtist({
     required String actorId,
     required TechProfile artist,
@@ -761,7 +939,6 @@ class AdminCommandService {
     return artist;
   }
 
-  /// Approves or unapproves a nail artist (`techs.approve` required).
   TechProfile setArtistApproved({
     required String actorId,
     required String techId,
@@ -783,7 +960,6 @@ class AdminCommandService {
     return updated;
   }
 
-  /// Suspends or reactivates a nail artist (`techs.approve` required).
   TechProfile setArtistSuspended({
     required String actorId,
     required String techId,
@@ -809,7 +985,6 @@ class AdminCommandService {
     return updated;
   }
 
-  /// Applies a merit tier fast-track override (`techs.award_pro` required).
   TechProfile applyTierOverride({
     required String actorId,
     required String techId,
@@ -840,13 +1015,151 @@ class AdminCommandService {
     return updated;
   }
 
-  /// Records a pending commercial venue move request.
+  /// Records a 6-standard 12-point Certified Pro audition (`techs.award_pro`).
+  CertifiedProAuditionAssessment submitCertifiedProAudition({
+    required String actorId,
+    required String techId,
+    required int cuticleNeatnessScore,
+    required int apexBalanceScore,
+    required int shapingConsistencyScore,
+    required int surfaceFinishScore,
+    required int hygieneVenueScore,
+    required int photoHonestyScore,
+    int evaluatedSetCount = CertifiedProAuditionAssessment.requiredSetCount,
+    String feedback = '',
+  }) {
+    _requirePermission(actorId, AbePermissions.techsAwardPro);
+    final existing = _artists[techId];
+    if (existing == null) {
+      throw StateError('Artist $techId not found.');
+    }
+    final now = _clock().toUtc();
+    final assessment = CertifiedProAuditionAssessment(
+      id: 'aud_${techId}_${now.millisecondsSinceEpoch}',
+      techId: techId,
+      assessorId: actorId,
+      evaluatedSetCount: evaluatedSetCount,
+      cuticleNeatnessScore: cuticleNeatnessScore,
+      apexBalanceScore: apexBalanceScore,
+      shapingConsistencyScore: shapingConsistencyScore,
+      surfaceFinishScore: surfaceFinishScore,
+      hygieneVenueScore: hygieneVenueScore,
+      photoHonestyScore: photoHonestyScore,
+      createdAtIso: now.toIso8601String(),
+      feedback: feedback,
+    );
+    _auditions.add(assessment);
+
+    if (assessment.passed) {
+      _artists[techId] = existing.copyWith(
+        tierBadge: TechTierBadge.certifiedPro,
+        adminTierOverride: TechTierBadge.certifiedPro,
+        adminTierOverrideReason:
+            'Certified Pro audition passed (${assessment.averageScore.toStringAsFixed(0)}/12 across $evaluatedSetCount sets)',
+      );
+    }
+
+    recordAuditLog(
+      actorId: actorId,
+      action: assessment.passed ? 'tech.audition_pass' : 'tech.audition_fail',
+      targetId: techId,
+      notes: assessment.passed
+          ? 'Passed Certified Pro rubric (${assessment.averageScore.toStringAsFixed(0)}/12)'
+          : 'Failed Certified Pro rubric (${assessment.averageScore.toStringAsFixed(0)}/12); retry after 14 days',
+    );
+    return assessment;
+  }
+
+  TechOnboardingApplicationRecord resolveTechApplication({
+    required String actorId,
+    required String applicationId,
+    required bool approved,
+    String? assignedStudioId,
+  }) {
+    _requirePermission(actorId, AbePermissions.techsApprove);
+    final app = _techApplications[applicationId];
+    if (app == null) {
+      throw StateError('Tech onboarding application $applicationId not found.');
+    }
+    final nextStatus = approved ? 'approved' : 'rejected';
+    final updated = app.copyWith(status: nextStatus);
+    _techApplications[applicationId] = updated;
+
+    if (approved) {
+      final fallbackVenue = _venues.values.firstWhere(
+        (v) => v.city == app.city && v.isVerified,
+        orElse: () => _venues.values.first,
+      );
+      final studioId = (assignedStudioId != null && assignedStudioId.isNotEmpty)
+          ? assignedStudioId
+          : fallbackVenue.id;
+      final newUid = 'tech_${app.id}';
+      _artists[newUid] = TechProfile(
+        userId: newUid,
+        displayName: app.fullName,
+        tierBadge: TechTierBadge.rising,
+        verifiedStudioId: studioId,
+        city: app.city,
+        bio: '${app.specialty} (${app.instagramHandle})',
+        isApproved: true,
+      );
+    }
+
+    recordAuditLog(
+      actorId: actorId,
+      action: approved ? 'tech_app.approve' : 'tech_app.reject',
+      targetId: applicationId,
+      notes: '${approved ? 'Approved' : 'Rejected'} ${app.fullName} (${app.city})',
+    );
+    return updated;
+  }
+
+  SalonPartnerApplicationRecord resolveSalonApplication({
+    required String actorId,
+    required String applicationId,
+    required bool approved,
+  }) {
+    _requirePermission(actorId, AbePermissions.techsApprove);
+    final app = _salonApplications[applicationId];
+    if (app == null) {
+      throw StateError('Salon partner application $applicationId not found.');
+    }
+    final updated = app.copyWith(
+      status: approved ? 'approved' : 'rejected',
+    );
+    _salonApplications[applicationId] = updated;
+
+    if (approved) {
+      final venueId = 'venue_${app.id}';
+      _venues[venueId] = CommercialVenue(
+        id: venueId,
+        name: app.salonName,
+        city: app.city,
+        suburb: app.suburb,
+        address: app.streetAddress,
+        type: CommercialVenueType.partnerSalon,
+        isVerified: false, // Blocked until 1-page Addendum + Reception Check-In confirmed
+        hourlyChairRateCents: app.suggestedChairFeeZar * 100,
+        operatingHours: app.quietDaysWindow,
+        chairCount: app.availableChairs,
+        abeChairAllocation: app.availableChairs,
+      );
+    }
+
+    recordAuditLog(
+      actorId: actorId,
+      action: approved ? 'salon_app.approve' : 'salon_app.reject',
+      targetId: applicationId,
+      notes: '${approved ? 'Approved' : 'Rejected'} ${app.salonName} (${app.city})',
+    );
+    return updated;
+  }
+
   LocationMoveRequest submitLocationMoveRequest(LocationMoveRequest request) {
     _locationMoveRequests[request.id] = request;
     return request;
   }
 
-  /// Approves or declines a pending artist location move request (`techs.approve` required).
   LocationMoveRequest resolveLocationMoveRequest({
     required String actorId,
     required String requestId,
@@ -858,7 +1171,9 @@ class AdminCommandService {
       throw StateError('Location move request $requestId not found.');
     }
     if (existing.status != 'pending') {
-      throw StateError('Location move request $requestId is already ${existing.status}.');
+      throw StateError(
+        'Location move request $requestId is already ${existing.status}.',
+      );
     }
     if (approved) {
       final targetVenue = _venues[existing.toVenueId];
@@ -893,12 +1208,18 @@ class AdminCommandService {
     return updated;
   }
 
-  /// Adds or edits a commercial studio or partner salon (`techs.approve` required).
   CommercialVenue upsertVenue({
     required String actorId,
     required CommercialVenue venue,
   }) {
     _requirePermission(actorId, AbePermissions.techsApprove);
+    if (venue.type == CommercialVenueType.partnerSalon &&
+        venue.isVerified &&
+        (!venue.addendumAccepted || !venue.receptionCheckInReady)) {
+      throw StateError(
+        'Partner Salon ${venue.name} cannot be verified until the 1-page Addendum is signed and Reception Check-In is ready.',
+      );
+    }
     final isNew = !_venues.containsKey(venue.id);
     _venues[venue.id] = venue;
     recordAuditLog(
@@ -910,7 +1231,6 @@ class AdminCommandService {
     return venue;
   }
 
-  /// Verifies or unverifies a commercial venue (`techs.approve` required).
   CommercialVenue setVenueVerified({
     required String actorId,
     required String venueId,
@@ -921,6 +1241,13 @@ class AdminCommandService {
     if (existing == null) {
       throw StateError('Commercial venue $venueId not found.');
     }
+    if (isVerified &&
+        existing.type == CommercialVenueType.partnerSalon &&
+        (!existing.addendumAccepted || !existing.receptionCheckInReady)) {
+      throw StateError(
+        'Partner Salon ${existing.name} requires signed 1-page Addendum and Reception Check-In before verification.',
+      );
+    }
     final updated = CommercialVenue(
       id: existing.id,
       name: existing.name,
@@ -929,7 +1256,12 @@ class AdminCommandService {
       address: existing.address,
       type: existing.type,
       isVerified: isVerified,
-      emptyChairFeeZar: existing.emptyChairFeeZar,
+      hourlyChairRateCents: existing.hourlyChairRateCents,
+      addendumAccepted: existing.addendumAccepted,
+      addendumAcceptedAtIso: existing.addendumAcceptedAtIso,
+      addendumVersion: existing.addendumVersion,
+      receptionCheckInReady: existing.receptionCheckInReady,
+      bankDetailsVerified: existing.bankDetailsVerified,
       latitude: existing.latitude,
       longitude: existing.longitude,
       operatingHours: existing.operatingHours,
@@ -942,6 +1274,321 @@ class AdminCommandService {
       action: isVerified ? 'venue.verify' : 'venue.unverify',
       targetId: venueId,
       notes: '${isVerified ? 'Verified' : 'Unverified'} ${existing.name}',
+    );
+    return updated;
+  }
+
+  CommercialVenue updatePartnerSalonCompliance({
+    required String actorId,
+    required String venueId,
+    bool? addendumAccepted,
+    String? addendumVersion,
+    bool? receptionCheckInReady,
+    bool? bankDetailsVerified,
+    int? hourlyChairRateCents,
+  }) {
+    _requirePermission(actorId, AbePermissions.techsApprove);
+    final existing = _venues[venueId];
+    if (existing == null) {
+      throw StateError('Commercial venue $venueId not found.');
+    }
+    final nextAddendum = addendumAccepted ?? existing.addendumAccepted;
+    final nextReception = receptionCheckInReady ?? existing.receptionCheckInReady;
+    final updated = CommercialVenue(
+      id: existing.id,
+      name: existing.name,
+      city: existing.city,
+      suburb: existing.suburb,
+      address: existing.address,
+      type: existing.type,
+      isVerified: existing.type == CommercialVenueType.partnerSalon &&
+              (!nextAddendum || !nextReception)
+          ? false
+          : existing.isVerified,
+      hourlyChairRateCents:
+          hourlyChairRateCents ?? existing.hourlyChairRateCents,
+      addendumAccepted: nextAddendum,
+      addendumAcceptedAtIso: nextAddendum
+          ? (existing.addendumAcceptedAtIso ?? _clock().toUtc().toIso8601String())
+          : null,
+      addendumVersion: nextAddendum
+          ? (addendumVersion ?? existing.addendumVersion ?? 'v1.0')
+          : null,
+      receptionCheckInReady: nextReception,
+      bankDetailsVerified: bankDetailsVerified ?? existing.bankDetailsVerified,
+      latitude: existing.latitude,
+      longitude: existing.longitude,
+      operatingHours: existing.operatingHours,
+      chairCount: existing.chairCount,
+      abeChairAllocation: existing.abeChairAllocation,
+    );
+    _venues[venueId] = updated;
+    recordAuditLog(
+      actorId: actorId,
+      action: 'venue.compliance_update',
+      targetId: venueId,
+      notes:
+          'Updated ${existing.name}: addendum=${updated.addendumAccepted}, reception=${updated.receptionCheckInReady}, rate=${updated.hourlyChairRateCents}c/hr',
+    );
+    return updated;
+  }
+
+  LookModerationRecord moderateLook({
+    required String actorId,
+    required String lookId,
+    required String moderationStatus,
+    String? moderationReason,
+    int? updatedBasePriceZar,
+    int? updatedBaseDurationMinutes,
+  }) {
+    if (!_actorHasPermission(actorId, AbePermissions.techsApprove) &&
+        !_actorHasPermission(actorId, AbePermissions.techsAwardPro)) {
+      throw StateError(
+        'Access denied: requires techs.approve or techs.award_pro to moderate looks.',
+      );
+    }
+    final existing = _looks[lookId];
+    if (existing == null) {
+      throw StateError('Look $lookId not found.');
+    }
+    final nextPrice = updatedBasePriceZar ?? existing.item.basePriceZar;
+    final nextDuration =
+        updatedBaseDurationMinutes ?? existing.item.baseDurationMinutes;
+    if (nextPrice < BrandConfig.minBasePriceZar) {
+      throw ArgumentError.value(
+        nextPrice,
+        'updatedBasePriceZar',
+        'Catalogue floor is R${BrandConfig.minBasePriceZar}.',
+      );
+    }
+
+    final updatedItem = VisualContractItem(
+      id: existing.item.id,
+      techId: existing.item.techId,
+      techDisplayName: existing.item.techDisplayName,
+      techTierBadge: existing.item.techTierBadge,
+      photoUrl: existing.item.photoUrl,
+      title: existing.item.title,
+      basePriceZar: nextPrice,
+      baseDurationMinutes: nextDuration,
+      city: existing.item.city,
+      venueId: existing.item.venueId,
+      venueName: existing.item.venueName,
+      venueType: existing.item.venueType,
+      styleCategory: existing.item.styleCategory,
+      allowedModifiers: existing.item.allowedModifiers,
+    );
+
+    final updated = existing.copyWith(
+      item: updatedItem,
+      moderationStatus: moderationStatus,
+      moderationReason: moderationReason,
+    );
+    _looks[lookId] = updated;
+    recordAuditLog(
+      actorId: actorId,
+      action: 'look.moderate_$moderationStatus',
+      targetId: lookId,
+      notes: moderationReason ?? 'Set look $lookId status to $moderationStatus',
+    );
+    return updated;
+  }
+
+  /// In-App Founding Look Seeder (replaces deleted `public-site/admin-seeder.html`).
+  LookModerationRecord seedFoundingLook({
+    required String actorId,
+    required String techId,
+    required String title,
+    required String photoUrl,
+    required int basePriceZar,
+    required int baseDurationMinutes,
+    required String venueId,
+    String styleCategory = 'BIAB & Structured Gel',
+  }) {
+    _requirePermission(actorId, AbePermissions.techsApprove);
+    if (basePriceZar < BrandConfig.minBasePriceZar) {
+      throw ArgumentError.value(
+        basePriceZar,
+        'basePriceZar',
+        'Base price must meet the R${BrandConfig.minBasePriceZar} catalogue floor.',
+      );
+    }
+    final venue = _venues[venueId];
+    if (venue == null || !venue.isVerified) {
+      throw StateError('Venue $venueId must exist and be verified.');
+    }
+    final artist = _artists[techId];
+    if (artist == null) {
+      throw StateError('Artist $techId not found.');
+    }
+
+    if (venue.type == CommercialVenueType.partnerSalon) {
+      final blocks = (baseDurationMinutes + 29) ~/ 30;
+      final chairFeeCents = ((blocks * venue.hourlyChairRateCents) / 2).round();
+      if (!BookingCalculatorService.isChairFeeCompliant(
+        basePriceZar * 100,
+        chairFeeCents,
+      )) {
+        final minPriceZar =
+            (BookingCalculatorService.minimumCompliantLookPriceCents(
+                      chairFeeCents,
+                    ) /
+                    100)
+                .ceil();
+        throw ArgumentError.value(
+          basePriceZar,
+          'basePriceZar',
+          'Chair fee exceeds 35% of R$basePriceZar. Minimum compliant price at ${venue.name} is R$minPriceZar.',
+        );
+      }
+    }
+
+    final cleanTitle = InputSanitiser.sanitiseText(title, maxLength: 140);
+    final lowerTitle = cleanTitle.toLowerCase();
+    if (lowerTitle.contains('house call') ||
+        lowerTitle.contains('home visit') ||
+        lowerTitle.contains('mobile tech')) {
+      throw ArgumentError('House calls are prohibited under Strict Venue-Only Policy.');
+    }
+
+    final now = _clock().toUtc();
+    final look = VisualContractItem(
+      id: 'look_${venue.city.toLowerCase()}_${now.millisecondsSinceEpoch}',
+      techId: artist.userId,
+      techDisplayName: artist.displayName,
+      techTierBadge: artist.tierBadge,
+      photoUrl: photoUrl,
+      title: cleanTitle,
+      basePriceZar: basePriceZar,
+      baseDurationMinutes: baseDurationMinutes,
+      city: venue.city,
+      venueId: venue.id,
+      venueName: venue.name,
+      venueType: venue.type,
+      styleCategory: styleCategory,
+      allowedModifiers: BookingModifier.standardPresets()
+          .map(
+            (m) => ContractModifier(
+              id: m.id,
+              name: m.name,
+              additionalPriceZar: m.priceZar,
+              additionalDurationMinutes: m.durationMinutes,
+            ),
+          )
+          .toList(),
+    );
+    final record = LookModerationRecord(
+      item: look,
+      moderationStatus: 'approved',
+      seededBy: actorId,
+    );
+    _looks[look.id] = record;
+    recordAuditLog(
+      actorId: actorId,
+      action: 'look.seed_founding',
+      targetId: look.id,
+      notes: 'Seeded ${look.title} (R$basePriceZar) for ${artist.displayName}',
+    );
+    return record;
+  }
+
+  /// Computes policy warnings on a look listing (`< R250 Floor`, `> 35% Chair Fee`, `Unverified Venue`).
+  List<String> evaluateLookPolicyWarnings(LookModerationRecord record) {
+    final warnings = <String>[];
+    final item = record.item;
+    if (item.basePriceZar < BrandConfig.minBasePriceZar) {
+      warnings.add('< R250 Floor');
+    }
+    final venue = _venues[item.venueId];
+    if (venue == null || !venue.isVerified) {
+      warnings.add('Unverified Venue');
+    } else if (venue.type == CommercialVenueType.partnerSalon &&
+        venue.hourlyChairRateCents > 0) {
+      final blocks = (item.baseDurationMinutes + 29) ~/ 30;
+      final chairFeeCents = ((blocks * venue.hourlyChairRateCents) / 2).round();
+      if (!BookingCalculatorService.isChairFeeCompliant(
+        item.basePriceZar * 100,
+        chairFeeCents,
+      )) {
+        warnings.add('> 35% Chair Fee');
+      }
+    }
+    return warnings;
+  }
+
+  SupportSecurityAlert resolveSecurityAlert({
+    required String actorId,
+    required String alertId,
+  }) {
+    _requirePermission(actorId, AbePermissions.disputesResolve);
+    final alert = _securityAlerts[alertId];
+    if (alert == null) {
+      throw StateError('Security alert $alertId not found.');
+    }
+    final updated = SupportSecurityAlert(
+      id: alert.id,
+      bookingId: alert.bookingId,
+      clientId: alert.clientId,
+      techId: alert.techId,
+      alertType: alert.alertType,
+      message: alert.message,
+      createdAtUtc: alert.createdAtUtc,
+      isResolved: true,
+    );
+    _securityAlerts[alertId] = updated;
+    recordAuditLog(
+      actorId: actorId,
+      action: 'security_alert.resolve',
+      targetId: alertId,
+      notes: 'Resolved ${alert.alertType} for booking ${alert.bookingId}',
+    );
+    return updated;
+  }
+
+  CancellationAbuseRecord toggleUserPromoRestriction({
+    required String actorId,
+    required String recordId,
+    required bool promoRestricted,
+  }) {
+    if (!_actorHasPermission(actorId, AbePermissions.disputesResolve) &&
+        !_actorHasPermission(actorId, AbePermissions.uacManageRoles)) {
+      throw StateError('Access denied: disputes.resolve or uac.manage_roles required.');
+    }
+    final rec = _cancellationAbuseRecords[recordId];
+    if (rec == null) {
+      throw StateError('Cancellation abuse record $recordId not found.');
+    }
+    final updated = rec.copyWith(promoRestricted: promoRestricted);
+    _cancellationAbuseRecords[recordId] = updated;
+    recordAuditLog(
+      actorId: actorId,
+      action: promoRestricted ? 'abuse.restrict_promo' : 'abuse.unrestrict_promo',
+      targetId: rec.userId,
+      notes: '${promoRestricted ? 'Restricted' : 'Restored'} promo access for ${rec.displayName}',
+    );
+    return updated;
+  }
+
+  CancellationAbuseRecord resolveNoShowReview({
+    required String actorId,
+    required String recordId,
+    required String outcomeStatus,
+  }) {
+    _requirePermission(actorId, AbePermissions.disputesResolve);
+    final rec = _cancellationAbuseRecords[recordId];
+    if (rec == null) {
+      throw StateError('No-show record $recordId not found.');
+    }
+    final updated = rec.copyWith(
+      bookingStatus: outcomeStatus,
+      notes: 'Admin no-show review resolved as $outcomeStatus',
+    );
+    _cancellationAbuseRecords[recordId] = updated;
+    recordAuditLog(
+      actorId: actorId,
+      action: 'booking.resolve_no_show',
+      targetId: rec.latestBookingId ?? rec.id,
+      notes: 'Resolved 15-min no-show cutoff for ${rec.displayName} as $outcomeStatus',
     );
     return updated;
   }
@@ -1030,7 +1677,12 @@ class AdminCommandService {
         address: '18 Dreyer Street, Claremont, Cape Town',
         type: CommercialVenueType.partnerSalon,
         isVerified: true,
-        emptyChairFeeZar: 65,
+        hourlyChairRateCents: 6500,
+        addendumAccepted: true,
+        addendumAcceptedAtIso: '2026-12-01T09:00:00.000Z',
+        addendumVersion: 'v1.0',
+        receptionCheckInReady: true,
+        bankDetailsVerified: true,
         latitude: -33.9806,
         longitude: 18.4650,
         operatingHours: 'Mon - Sat 08:30 - 17:30',
@@ -1065,6 +1717,22 @@ class AdminCommandService {
         chairCount: 5,
         abeChairAllocation: 3,
       ),
+      CommercialVenue(
+        id: 'venue_jhb_melville_03',
+        name: '7th Street Beauty Collective, Melville',
+        city: 'JHB',
+        suburb: 'Melville',
+        address: '31 7th Street, Melville, Johannesburg',
+        type: CommercialVenueType.partnerSalon,
+        isVerified: false,
+        hourlyChairRateCents: 8500,
+        addendumAccepted: false,
+        receptionCheckInReady: false,
+        bankDetailsVerified: false,
+        operatingHours: 'Tue - Thu 09:00 - 16:00',
+        chairCount: 6,
+        abeChairAllocation: 2,
+      ),
     ];
   }
 
@@ -1081,6 +1749,143 @@ class AdminCommandService {
         reason: 'Moving closer to existing Rosebank clientele.',
         status: 'pending',
         createdAtIso: '2026-12-08T10:00:00.000Z',
+      ),
+    ];
+  }
+
+  static List<TechOnboardingApplicationRecord> _buildDefaultDemoTechApplications() {
+    return <TechOnboardingApplicationRecord>[
+      TechOnboardingApplicationRecord(
+        id: 'app_tech_cpt_01',
+        fullName: 'Mikayla Petersen',
+        instagramHandle: '@mikaylanails.cpt',
+        email: 'mikayla@glossit.co.za',
+        phone: '+27 82 555 0144',
+        city: 'CPT',
+        venueType: 'verified_studio',
+        venueName: 'Atelier Rose Studio, Sea Point',
+        venueAddress: '142 Regent Road, Sea Point, Cape Town',
+        specialty: 'Structured BIAB & Micro French',
+        basePriceRangeZar: 'R350 - R520',
+        createdAtIso: '2026-12-09T09:30:00.000Z',
+      ),
+    ];
+  }
+
+  static List<SalonPartnerApplicationRecord>
+      _buildDefaultDemoSalonApplications() {
+    return <SalonPartnerApplicationRecord>[
+      SalonPartnerApplicationRecord(
+        id: 'app_salon_cpt_01',
+        salonName: 'Kloof Botanica Nail Bar',
+        ownerName: 'Candice Louw',
+        email: 'candice@kloofbotanica.co.za',
+        phone: '+27 21 555 0198',
+        city: 'CPT',
+        suburb: 'Gardens',
+        streetAddress: '74 Kloof Street, Gardens, Cape Town',
+        availableChairs: 3,
+        quietDaysWindow: 'Mon - Wed 09:00 - 15:00',
+        suggestedChairFeeZar: 80,
+        createdAtIso: '2026-12-09T11:00:00.000Z',
+      ),
+    ];
+  }
+
+  static List<LookModerationRecord> _buildDefaultDemoLooks() {
+    return <LookModerationRecord>[
+      LookModerationRecord(
+        item: VisualContractItem(
+          id: 'vc_cpt_biab_french',
+          techId: 'tech_cpt_01',
+          techDisplayName: 'Nadia Jacobs',
+          techTierBadge: TechTierBadge.certifiedPro,
+          photoUrl:
+              'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/demo%2Fnadia_biab_french.jpg?alt=media',
+          title: 'Almond Sheer BIAB & Micro French',
+          basePriceZar: 450,
+          baseDurationMinutes: 90,
+          city: 'CPT',
+          venueId: 'venue_cpt_seapoint_01',
+          venueName: 'Atelier Rose Studio, Sea Point',
+          venueType: CommercialVenueType.verifiedStudio,
+          styleCategory: 'BIAB & Structured Gel',
+        ),
+        moderationStatus: 'approved',
+      ),
+      LookModerationRecord(
+        item: VisualContractItem(
+          id: 'vc_jhb_glazed_gelx',
+          techId: 'tech_jhb_01',
+          techDisplayName: 'Lerato Khumalo',
+          techTierBadge: TechTierBadge.certifiedPro,
+          photoUrl:
+              'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/demo%2Flerato_glazed_gelx.jpg?alt=media',
+          title: 'Rose Quartz Glazed Gel-X',
+          basePriceZar: 520,
+          baseDurationMinutes: 105,
+          city: 'JHB',
+          venueId: 'venue_jhb_rosebank_01',
+          venueName: 'House of Alabaster, Rosebank',
+          venueType: CommercialVenueType.verifiedStudio,
+          styleCategory: 'Gel-X & Extensions',
+        ),
+        moderationStatus: 'approved',
+      ),
+    ];
+  }
+
+  static List<PayoutBatchSummary> _buildDefaultDemoPayoutBatches() {
+    return <PayoutBatchSummary>[
+      PayoutBatchSummary(
+        id: 'batch_2026_12_10',
+        scheduledDateIso: '2026-12-10T08:00:00+02:00',
+        status: 'partial_failure',
+        peachBatchReference: 'PEACH-EFT-20261210-01',
+        techCount: 8,
+        salonCount: 2,
+        totalAmountCents: 685000,
+        failedBeneficiaries: <PayoutBatchFailedBeneficiary>[
+          PayoutBatchFailedBeneficiary(
+            beneficiaryId: 'tech_cpt_03',
+            name: 'Chloe van der Merwe',
+            reason:
+                'BANV mismatch: Capitec Live Better / GoTyme SME account (53*) requires personal transactional EFT account.',
+          ),
+        ],
+      ),
+    ];
+  }
+
+  static List<SupportSecurityAlert> _buildDefaultDemoSecurityAlerts() {
+    return <SupportSecurityAlert>[
+      SupportSecurityAlert(
+        id: 'alert_pin_01',
+        bookingId: 'bk_demo_lock_88',
+        clientId: 'client_thabo',
+        techId: 'tech_cpt_02',
+        alertType: 'pin_lockout',
+        message:
+            '5 consecutive failed 4-digit PIN attempts triggered a 15-minute start lock.',
+        createdAtUtc: DateTime.utc(2026, 12, 10, 13, 45),
+      ),
+    ];
+  }
+
+  static List<CancellationAbuseRecord> _buildDefaultDemoAbuseRecords() {
+    return <CancellationAbuseRecord>[
+      CancellationAbuseRecord(
+        id: 'abuse_noshow_01',
+        userId: 'client_sipho',
+        displayName: 'Sipho N.',
+        role: 'client',
+        city: 'JHB',
+        cancellationStrikesLast90Days: 2,
+        noShowStrikesLast90Days: 1,
+        latestBookingId: 'bk_noshow_404',
+        bookingStatus: 'no_show_review',
+        scheduledAtIso: '2026-12-10T10:00:00.000Z',
+        notes: 'Self-service refund blocked past 15-minute no-show cutoff.',
       ),
     ];
   }

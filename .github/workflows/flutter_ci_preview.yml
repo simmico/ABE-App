@@ -1,4 +1,4 @@
-name: ABE Flutter CI & Web Preview
+name: Glossit CI & Verification
 
 on:
   push:
@@ -13,16 +13,14 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: "abe-web-preview-${{ github.ref }}"
+  group: "glossit-ci-${{ github.ref }}"
   cancel-in-progress: true
 
 jobs:
-  analyse_and_test:
-    name: Analyse, Test & Build Web Preview
+  flutter_analyse_and_test:
+    name: Flutter Analyse, Test & Web Build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -47,31 +45,55 @@ jobs:
       - name: Run Flutter test suite
         run: flutter test
 
-      - name: Build Flutter Web preview
-        run: flutter build web --release --base-href "/ABE-App/"
+      - name: Build Flutter Web bundle
+        run: flutter build web --release
 
-      - name: Upload Web Preview Artifact
+      - name: Upload Web Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: abe-web-preview
+          name: glossit-web-build
           path: abe_app/build/web
           retention-days: 14
 
-      - name: Upload Pages Artifact (on main/dev)
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: abe_app/build/web
-
-  deploy_preview:
-    name: Deploy GitHub Pages Preview
-    needs: analyse_and_test
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+  functions_test:
+    name: Cloud Functions Unit & Contract Tests
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    defaults:
+      run:
+        working-directory: functions
+
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: functions/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Cloud Functions tests
+        run: npm test
+
+  public_site_test:
+    name: Public Site HTML, CSP & Copy Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: public-site
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Run Public Site tests
+        run: node --test test/public_site.test.mjs

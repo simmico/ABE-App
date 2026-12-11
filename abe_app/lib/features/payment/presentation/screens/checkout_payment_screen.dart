@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
-import '../../../../core/config/feature_flags.dart';
 import '../../../booking/domain/models/booking_modifier.dart';
 import '../../../booking/domain/models/booking_venue_models.dart';
 import '../../../portfolio/domain/models/visual_contract_item.dart';
@@ -11,8 +10,8 @@ import '../../domain/services/checkout_payment_service.dart';
 /// South African ZAR Checkout & Payment Screen.
 ///
 /// Automatically applies promo/apology vouchers and the client's closed-loop
-/// ABE Wallet balance before charging the remainder via Paystack / Peach Payments
-/// (Card tokenisation or Instant EFT) or PayJustNow BNPL (gated by feature flag).
+/// Glossit Wallet balance before charging the remainder via Peach Payments
+/// Growth Plan (Card tokenisation, Apple/Google Pay, or Instant EFT / Pay by Bank / Capitec Pay).
 class CheckoutPaymentScreen extends StatefulWidget {
   const CheckoutPaymentScreen({
     super.key,
@@ -23,6 +22,7 @@ class CheckoutPaymentScreen extends StatefulWidget {
     required this.quote,
     required this.venueSelection,
     required this.paymentService,
+    this.scheduledAt,
     this.onBack,
     this.onCheckoutConfirmed,
   });
@@ -34,6 +34,7 @@ class CheckoutPaymentScreen extends StatefulWidget {
   final BookingPriceQuote quote;
   final BookingVenueSelection venueSelection;
   final CheckoutPaymentService paymentService;
+  final DateTime? scheduledAt;
   final VoidCallback? onBack;
   final void Function(PaymentCheckoutReceipt receipt)? onCheckoutConfirmed;
 
@@ -46,7 +47,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
   late String? _appliedVoucherCode;
   PaymentMethodType _selectedMethod = PaymentMethodType.card;
   final PaymentGatewayProvider _selectedCardEftProvider =
-      PaymentGatewayProvider.paystack;
+      PaymentGatewayProvider.peachPayments;
   bool _useWalletBalance = true;
   int? _selectedWalletAmountZar;
   bool _saveCardToken = true;
@@ -159,7 +160,12 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
         idempotencyKey: _checkoutIdempotencyKey,
       );
 
-      var receipt = await widget.paymentService.initiateCheckout(request);
+      var receipt = await widget.paymentService.initiateCheckout(
+        request,
+        lookId: widget.contract.id,
+        scheduledAt: widget.scheduledAt ??
+            DateTime.now().toUtc().add(const Duration(days: 1)),
+      );
       if (!receipt.isConfirmed) {
         receipt = await widget.paymentService.confirmGatewayPayment(
           idempotencyKey: _checkoutIdempotencyKey,
@@ -185,9 +191,6 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final preview = _preview;
-    final payJustNowEnabled = widget.paymentService.featureFlags.isEnabled(
-      FeatureFlagsService.payJustNowBnpl,
-    );
 
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
@@ -210,7 +213,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
       body: SafeArea(
         child: _confirmedReceipt != null
             ? _buildConfirmationView(textTheme, _confirmedReceipt!)
-            : _buildCheckoutForm(textTheme, preview, payJustNowEnabled),
+            : _buildCheckoutForm(textTheme, preview),
       ),
     );
   }
@@ -218,7 +221,6 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
   Widget _buildCheckoutForm(
     TextTheme textTheme,
     CheckoutBreakdownPreview preview,
-    bool payJustNowEnabled,
   ) {
     final dueZar = preview.remainingGatewayDueZar;
 
@@ -232,11 +234,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
           _buildVoucherAndWalletCard(textTheme, preview),
           const SizedBox(height: 16),
           if (preview.remainingGatewayDueZarCents > 0) ...<Widget>[
-            _buildGatewaySelectionCard(
-              textTheme,
-              preview,
-              payJustNowEnabled,
-            ),
+            _buildGatewaySelectionCard(textTheme),
             const SizedBox(height: 16),
           ],
           if (_errorBanner != null) ...<Widget>[
@@ -387,7 +385,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                   onSubmitted: (_) => _applyVoucher(),
                   decoration: InputDecoration(
                     labelText: 'Promo or apology voucher code',
-                    hintText: 'e.g. ABE_CARE_50',
+                    hintText: 'e.g. GLOSSIT_CARE_50 or GLOSSITWELCOME50',
                     filled: true,
                     fillColor: BrandConfig.bgCream,
                     border: OutlineInputBorder(
@@ -541,13 +539,7 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
     );
   }
 
-  Widget _buildGatewaySelectionCard(
-    TextTheme textTheme,
-    CheckoutBreakdownPreview preview,
-    bool payJustNowEnabled,
-  ) {
-    final plan = preview.payJustNowPlan;
-
+  Widget _buildGatewaySelectionCard(TextTheme textTheme) {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -561,35 +553,24 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
         children: <Widget>[
           Semantics(
             header: true,
-            child: Text('South African Payment Method', style: textTheme.titleMedium),
+            child: Text('Peach Payments ZAR Checkout', style: textTheme.titleMedium),
           ),
           const SizedBox(height: 12),
           _methodOption(
             key: const Key('payment_method_card'),
             method: PaymentMethodType.card,
             title: 'Debit or Credit Card',
-            subtitle: 'Visa & Mastercard in ZAR',
+            subtitle: 'Peach Payments: Visa, Mastercard, Apple Pay & Google Pay',
             icon: Icons.credit_card_rounded,
           ),
           const SizedBox(height: 10),
           _methodOption(
             key: const Key('payment_method_eft'),
             method: PaymentMethodType.instantEft,
-            title: 'Instant EFT (SA Banks)',
-            subtitle: 'FNB, Capitec, Standard Bank, Absa, Nedbank & TymeBank',
+            title: 'Instant EFT / Pay by Bank',
+            subtitle: 'Capitec Pay, FNB, Standard Bank, Absa, Nedbank & TymeBank',
             icon: Icons.account_balance_outlined,
           ),
-          if (payJustNowEnabled && plan != null) ...<Widget>[
-            const SizedBox(height: 10),
-            _methodOption(
-              key: const Key('payment_method_payjustnow'),
-              method: PaymentMethodType.bnplPayJustNow,
-              title: 'PayJustNow BNPL (0% Interest)',
-              subtitle:
-                  '3 monthly instalments of R${plan.firstInstalmentZar.toStringAsFixed(2)}',
-              icon: Icons.calendar_view_week_rounded,
-            ),
-          ],
           if (_selectedMethod == PaymentMethodType.card) ...<Widget>[
             const SizedBox(height: 8),
             Material(
@@ -600,13 +581,18 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                 activeTrackColor: BrandConfig.roseDark,
                 title: const Text('Save card securely for faster rebooking'),
                 subtitle: const Text(
-                  'Your card details are encrypted and kept safe by our payment partner.',
+                  'Your card details are tokenised and encrypted by Peach Payments.',
                 ),
                 value: _saveCardToken,
                 onChanged: (value) => setState(() => _saveCardToken = value),
               ),
             ),
           ],
+          const SizedBox(height: 8),
+          Text(
+            'Phase 1 policy: cancel before the 15-minute start cutoff for an automatic 100% Glossit Wallet refund.',
+            style: textTheme.bodySmall?.copyWith(color: BrandConfig.textMuted),
+          ),
         ],
       ),
     );

@@ -1,3 +1,4 @@
+import '../../../../core/config/brand_config.dart';
 import '../../../../core/utils/input_sanitiser.dart';
 import '../../../venue/domain/models/commercial_venue.dart';
 
@@ -41,7 +42,8 @@ class PartnerSalonChairSlot {
     required String city,
     required String suburb,
     required String address,
-    required num chairFeeZar,
+    num? chairFeeZar,
+    int? hourlyChairRateCents,
     required String windowLabel,
     this.isAvailable = true,
   })  : slotId = InputSanitiser.sanitiseText(slotId, maxLength: 128),
@@ -50,9 +52,9 @@ class PartnerSalonChairSlot {
         city = InputSanitiser.validateCityCode(city),
         suburb = InputSanitiser.sanitiseText(suburb, maxLength: 100),
         address = InputSanitiser.sanitiseText(address, maxLength: 240),
-        chairFeeZar = InputSanitiser.requireNonNegativeInt(
-          chairFeeZar,
-          fieldName: 'chairFeeZar',
+        hourlyChairRateCents = _resolveHourlyChairRateCents(
+          hourlyChairRateCents: hourlyChairRateCents,
+          chairFeeZar: chairFeeZar,
         ),
         windowLabel = InputSanitiser.sanitiseText(windowLabel, maxLength: 100) {
     if (this.slotId.isEmpty) {
@@ -63,15 +65,63 @@ class PartnerSalonChairSlot {
     }
   }
 
+  static int _resolveHourlyChairRateCents({
+    required int? hourlyChairRateCents,
+    required num? chairFeeZar,
+  }) {
+    final int resolved;
+    if (hourlyChairRateCents != null) {
+      resolved = InputSanitiser.requireNonNegativeInt(
+        hourlyChairRateCents,
+        fieldName: 'hourlyChairRateCents',
+      );
+    } else if (chairFeeZar != null) {
+      resolved = InputSanitiser.requireNonNegativeInt(
+        chairFeeZar,
+        fieldName: 'chairFeeZar',
+      ) *
+          100;
+    } else {
+      resolved = 0;
+    }
+    if (resolved > BrandConfig.maxHourlyChairRateCents) {
+      throw ArgumentError.value(
+        resolved,
+        'hourlyChairRateCents',
+        'hourlyChairRateCents must be between 0 and ${BrandConfig.maxHourlyChairRateCents}.',
+      );
+    }
+    return resolved;
+  }
+
   final String slotId;
   final String venueId;
   final String venueName;
   final String city;
   final String suburb;
   final String address;
-  final int chairFeeZar;
+
+  /// Hourly chair-use rate in ZAR cents (pro-rated in 30-minute blocks).
+  final int hourlyChairRateCents;
+
+  /// Backwards-compatible hourly chair fee in whole ZAR rounded from [hourlyChairRateCents].
+  int get chairFeeZar => (hourlyChairRateCents / 100).round();
+
   final String windowLabel;
   final bool isAvailable;
+
+  /// Calculates chair-use fee in ZAR cents pro-rated in 30-minute blocks (rounded up).
+  int calculateChairFeeCents(int durationMinutes) {
+    if (durationMinutes <= 0) {
+      throw ArgumentError.value(
+        durationMinutes,
+        'durationMinutes',
+        'durationMinutes must be positive.',
+      );
+    }
+    final billedHalfHourBlocks = (durationMinutes + 29) ~/ 30;
+    return ((billedHalfHourBlocks * hourlyChairRateCents) / 2).round();
+  }
 }
 
 /// Verified commercial venue selection attached to a booking.

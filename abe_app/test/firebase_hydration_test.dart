@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -181,7 +182,7 @@ void main() {
     });
 
     testWidgets('Dev switcher toggles Demo Seed Fallback cleanly', (tester) async {
-      await tester.pumpWidget(const AbeApp());
+      await tester.pumpWidget(const AbeApp(allowDevSwitcher: true));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('dev_switch_view_button')));
@@ -213,6 +214,286 @@ void main() {
       expect(
         find.text('Live Firestore only (hides demo seed data).'),
         findsOneWidget,
+      );
+
+      // Dismiss switcher and verify demo bookings are also cleared when fallback is off.
+      Navigator.of(tester.element(find.byType(DevRoleSwitcherScreen))).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bookings'));
+      await tester.pumpAndSettle();
+      expect(find.text('No Appointments Yet'), findsOneWidget);
+    });
+
+    test('createUserProfile vs updateUserProfile payloads enforce rules-safe field isolation', () {
+      final createPayload = FirebaseBackendService.buildCreateUserProfilePayload(
+        uid: 'uid_tech_01',
+        fullName: 'Nadia <script>xss()</script> Jacobs \u2014 CPT',
+        email: 'nadia@glossit.co.za',
+        roleCode: 'tech',
+        city: 'JHB',
+        phone: '+27 82 555 0101',
+        bio: 'Structured BIAB specialist.',
+      );
+
+      expect(createPayload['id'], 'uid_tech_01');
+      expect(createPayload['uacGroupId'], 'tech');
+      expect(createPayload['city'], 'JHB');
+      expect(createPayload['permissions'], const <String>[]);
+      expect(createPayload['isActive'], isTrue);
+      expect(createPayload['walletBalanceZar'], 0);
+      expect(createPayload['phone'], '+27 82 555 0101');
+      expect(createPayload['bio'], 'Structured BIAB specialist.');
+      expect((createPayload['name'] as String).contains('<script'), isFalse);
+      expect((createPayload['name'] as String).contains('\u2014'), isFalse);
+
+      final salonCreate = FirebaseBackendService.buildCreateUserProfilePayload(
+        uid: 'uid_salon_01',
+        fullName: 'Atelier Rose',
+        email: 'owner@glossit.co.za',
+        roleCode: 'salonPartner',
+        city: 'CPT',
+      );
+      expect(salonCreate['uacGroupId'], 'salon_partner');
+      expect(salonCreate.containsKey('phone'), isFalse);
+      expect(salonCreate.containsKey('bio'), isFalse);
+
+      final updatePayload = FirebaseBackendService.buildUpdateUserProfilePayload(
+        fullName: 'Nadia Jacobs',
+        email: 'nadia.new@glossit.co.za',
+        city: 'CPT',
+        phone: '+27 82 555 0199',
+        bio: 'Updated bio \u2014 Sea Point.',
+      );
+
+      expect(
+        updatePayload.keys.toSet(),
+        equals(<String>{'name', 'email', 'city', 'phone', 'bio'}),
+      );
+      expect(updatePayload.containsKey('uacGroupId'), isFalse);
+      expect(updatePayload.containsKey('permissions'), isFalse);
+      expect(updatePayload.containsKey('isActive'), isFalse);
+      expect(updatePayload.containsKey('walletBalanceZar'), isFalse);
+      expect(updatePayload.containsKey('cancellationStrikesLast90Days'), isFalse);
+      expect(updatePayload.containsKey('noShowStrikesLast90Days'), isFalse);
+      expect(updatePayload.containsKey('promoRestricted'), isFalse);
+      expect((updatePayload['bio'] as String).contains('\u2014'), isFalse);
+    });
+
+    test('saveTechProfileSettings payload persists preferredVenueIds, defaultExtras and bio without clobbering protected fields', () {
+      final settingsPayload =
+          FirebaseBackendService.buildTechProfileSettingsPayload(
+        preferredVenueIds: <String>[
+          'venue_1',
+          'venue_2',
+          '   ',
+          'venue_3',
+          'venue_4',
+          'venue_5',
+          'venue_6_ignored',
+        ],
+        defaultExtras: <TechExtraOption>[
+          TechExtraOption(
+            id: 'mod_chrome',
+            name: 'Full-Set French / Chrome',
+            additionalPriceZar: 100,
+            additionalDurationMinutes: 30,
+          ),
+        ],
+        bio: 'Clean cuticle prep and structured builder gel.',
+      );
+
+      expect(
+        settingsPayload['preferredVenueIds'],
+        equals(<String>['venue_1', 'venue_2', 'venue_3', 'venue_4', 'venue_5']),
+      );
+      expect(settingsPayload['defaultExtras'], hasLength(1));
+      expect(
+        (settingsPayload['defaultExtras'] as List<dynamic>).first,
+        equals(<String, dynamic>{
+          'id': 'mod_chrome',
+          'name': 'Full-Set French / Chrome',
+          'additionalPriceZar': 100,
+          'additionalDurationMinutes': 30,
+        }),
+      );
+      expect(
+        settingsPayload['bio'],
+        'Clean cuticle prep and structured builder gel.',
+      );
+      expect(settingsPayload.containsKey('tierBadge'), isFalse);
+      expect(settingsPayload.containsKey('isApproved'), isFalse);
+      expect(settingsPayload.containsKey('isSuspended'), isFalse);
+
+      final profile = TechProfile(
+        userId: 'tech_cpt_01',
+        displayName: 'Nadia Jacobs',
+        tierBadge: TechTierBadge.certifiedPro,
+        verifiedStudioId: 'venue_1',
+        city: 'CPT',
+        defaultExtras: <TechExtraOption>[
+          TechExtraOption(
+            id: 'mod_chrome',
+            name: 'Full-Set French / Chrome',
+            additionalPriceZar: 100,
+            additionalDurationMinutes: 30,
+          ),
+        ],
+      );
+      final legacyPayload =
+          FirebaseBackendService.buildTechProfileFirestorePayload(profile);
+      expect(legacyPayload.containsKey('defaultExtras'), isFalse);
+    });
+
+    test('normaliseCommercialVenueData maps hourlyChairRateCents and emptyChairFeeZar bidirectionally', () {
+      final fromHourly = FirebaseBackendService.normaliseCommercialVenueData(
+        <String, dynamic>{
+          'name': 'Cavendish Salon',
+          'hourlyChairRateCents': 8500,
+        },
+        docId: 'venue_cpt_03',
+      );
+      expect(fromHourly['id'], 'venue_cpt_03');
+      expect(fromHourly['hourlyChairRateCents'], 8500);
+      expect(fromHourly['emptyChairFeeZar'], 85);
+
+      final fromLegacyZar = FirebaseBackendService.normaliseCommercialVenueData(
+        <String, dynamic>{
+          'id': 'venue_jhb_01',
+          'emptyChairFeeZar': 70,
+        },
+      );
+      expect(fromLegacyZar['hourlyChairRateCents'], 7000);
+      expect(fromLegacyZar['emptyChairFeeZar'], 70);
+
+      final parsedVenue = CommercialVenue.fromJson(<String, dynamic>{
+        ...fromHourly,
+        'city': 'CPT',
+        'suburb': 'Claremont',
+        'address': '18 Dreyer Street, Claremont',
+        'type': 'partner_salon',
+        'isVerified': true,
+      });
+      expect(parsedVenue.emptyChairFeeZar, 85);
+    });
+
+    test('FirebaseWriteResult propagates Firestore errors and validates inputs instead of swallowing failures', () async {
+      final service = FirebaseBackendService.instance;
+
+      final okResult = await service.runFirestoreWrite(
+        () async {},
+        fallbackErrorMessage: 'fallback',
+      );
+      expect(okResult.success, isTrue);
+      expect(okResult.errorMessage, isNull);
+
+      final deniedResult = await service.runFirestoreWrite(
+        () async => throw FirebaseException(
+          plugin: 'cloud_firestore',
+          code: 'permission-denied',
+        ),
+        fallbackErrorMessage: 'fallback',
+      );
+      expect(deniedResult.success, isFalse);
+      expect(deniedResult.errorMessage, contains('Permission denied'));
+
+      final unavailableResult = await service.runFirestoreWrite(
+        () async => throw FirebaseException(
+          plugin: 'cloud_firestore',
+          code: 'unavailable',
+        ),
+        fallbackErrorMessage: 'fallback',
+      );
+      expect(unavailableResult.success, isFalse);
+      expect(unavailableResult.errorMessage, contains('temporarily unavailable'));
+
+      final genericResult = await service.runFirestoreWrite(
+        () async => throw StateError('boom'),
+        fallbackErrorMessage: 'Could not complete Firestore write.',
+      );
+      expect(genericResult.success, isFalse);
+      expect(
+        genericResult.errorMessage,
+        'Could not complete Firestore write.',
+      );
+
+      expect(
+        (await service.createUserProfile(
+          uid: '  ',
+          fullName: 'Test',
+          email: 'test@glossit.co.za',
+          roleCode: 'client',
+          city: 'CPT',
+        )).success,
+        isFalse,
+      );
+      expect(
+        (await service.updateUserProfile(uid: 'uid_1')).success,
+        isFalse,
+      );
+      expect(
+        (await service.saveTechProfileSettings(userId: 'tech_1')).success,
+        isFalse,
+      );
+      expect(
+        (await service.saveFcmToken(uid: ' ', fcmToken: 'tok')).success,
+        isFalse,
+      );
+      expect(
+        (await service.updateBookingStatus(bookingId: '', status: 'confirmed'))
+            .success,
+        isFalse,
+      );
+
+      // Offline/uninitialised test runs return FirebaseWriteResult(success: true)
+      // for valid payloads across all write methods.
+      expect(
+        (await service.createUserProfile(
+          uid: 'uid_1',
+          fullName: 'Aqeelah',
+          email: 'aqeelah@glossit.co.za',
+          roleCode: 'client',
+          city: 'CPT',
+        )).success,
+        isTrue,
+      );
+      expect(
+        (await service.updateUserProfile(
+          uid: 'uid_1',
+          fullName: 'Aqeelah Updated',
+        )).success,
+        isTrue,
+      );
+      expect(
+        (await service.saveUserProfile(
+          uid: 'uid_1',
+          fullName: 'Aqeelah',
+          email: 'aqeelah@glossit.co.za',
+          roleCode: 'client',
+          city: 'CPT',
+        )).success,
+        isTrue,
+      );
+      expect(
+        (await service.saveTechProfileSettings(
+          userId: 'tech_1',
+          bio: 'BIAB artist',
+        )).success,
+        isTrue,
+      );
+      expect(
+        (await service.saveFcmToken(
+          uid: 'uid_1',
+          fcmToken: 'tok_1',
+          bookingRemindersEnabled: true,
+        )).success,
+        isTrue,
+      );
+      expect(
+        (await service.updateBookingStatus(
+          bookingId: 'bk_1',
+          status: 'confirmed',
+        )).success,
+        isTrue,
       );
     });
   });

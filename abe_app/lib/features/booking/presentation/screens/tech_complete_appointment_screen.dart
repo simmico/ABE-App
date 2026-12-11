@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
@@ -301,13 +304,35 @@ class _TechCompleteAppointmentScreenState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(
-            'Take a photo of the finished nails',
-            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  'Take a photo of the finished nails',
+                  style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+              ),
+              Container(
+                key: const Key('camera_only_badge'),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: BrandConfig.blushSoft,
+                  borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
+                ),
+                child: Text(
+                  'Camera Only',
+                  style: textTheme.labelSmall?.copyWith(
+                    color: BrandConfig.roseDark,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 6),
           Text(
-            'Capture a live photo of the finished set to complete this booking.',
+            'Capture a live photo of the finished set to complete this booking. Gallery uploads are disabled.',
             style: textTheme.bodyMedium,
           ),
           const SizedBox(height: 14),
@@ -325,40 +350,7 @@ class _TechCompleteAppointmentScreenState
                 width: 1.4,
               ),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Icon(
-                  hasPhoto
-                      ? Icons.check_circle_outline_rounded
-                      : Icons.photo_camera_outlined,
-                  size: 42,
-                  color: hasPhoto
-                      ? BrandConfig.sageSuccess
-                      : BrandConfig.roseDark,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  hasPhoto
-                      ? 'Photo Ready'
-                      : 'In-App Camera',
-                  style: textTheme.titleMedium?.copyWith(
-                    color: BrandConfig.espresso,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  hasPhoto
-                      ? 'Captured with camera'
-                      : 'Take a quick live photo of the finished set',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: BrandConfig.textMuted,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
+            child: _buildCameraPreviewContent(textTheme, hasPhoto),
           ),
           const SizedBox(height: 14),
           SizedBox(
@@ -396,6 +388,61 @@ class _TechCompleteAppointmentScreenState
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildCameraPreviewContent(TextTheme textTheme, bool hasPhoto) {
+    final fallback = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: <Widget>[
+        Icon(
+          hasPhoto
+              ? Icons.check_circle_outline_rounded
+              : Icons.photo_camera_outlined,
+          size: 42,
+          color: hasPhoto ? BrandConfig.sageSuccess : BrandConfig.roseDark,
+        ),
+        const SizedBox(height: 10),
+        Text(
+          hasPhoto ? 'Photo Ready' : 'In-App Camera',
+          style: textTheme.titleMedium?.copyWith(
+            color: BrandConfig.espresso,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          hasPhoto
+              ? 'Captured with camera'
+              : 'Take a quick live photo of the finished set',
+          style: textTheme.bodySmall?.copyWith(
+            color: BrandConfig.textMuted,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+
+    if (!hasPhoto) {
+      return fallback;
+    }
+
+    Uint8List? imageBytes;
+    try {
+      imageBytes = base64Decode(_capturedPhoto!.rawImageBytesBase64);
+    } catch (_) {
+      return fallback;
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Image.memory(
+        imageBytes,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, _, _) => fallback,
       ),
     );
   }

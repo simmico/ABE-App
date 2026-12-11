@@ -4,7 +4,7 @@ import '../../../../core/config/brand_config.dart';
 import '../../domain/models/wallet_ledger_models.dart';
 import '../../domain/services/wallet_and_ledger_service.dart';
 
-/// Client Closed-Loop ABE Wallet screen.
+/// Client Closed-Loop Glossit Wallet screen.
 ///
 /// Displays non-withdrawable wallet credits (automatically applied at checkout),
 /// active apology/promo vouchers, and immutable wallet ledger activity.

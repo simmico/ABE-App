@@ -1,8 +1,9 @@
+import '../../../../core/config/brand_config.dart';
 import '../../../../core/utils/input_sanitiser.dart';
 
 /// Allowed commercial venue classifications under the Strict Venue-Only Policy.
 ///
-/// Residential home visits and house calls are strictly prohibited across ABE.
+/// Residential home visits and house calls are strictly prohibited across Glossit.
 enum CommercialVenueType {
   /// A verified commercial nail studio or salon where the tech works permanently.
   verifiedStudio('verified_studio', 'Verified Studio'),
@@ -40,7 +41,13 @@ class CommercialVenue {
     required String address,
     required this.type,
     required this.isVerified,
-    num emptyChairFeeZar = 0,
+    num? emptyChairFeeZar,
+    int? hourlyChairRateCents,
+    this.addendumAccepted = false,
+    String? addendumAcceptedAtIso,
+    String? addendumVersion,
+    this.receptionCheckInReady = false,
+    this.bankDetailsVerified = false,
     double? latitude,
     double? longitude,
     String? operatingHours,
@@ -51,9 +58,17 @@ class CommercialVenue {
         city = InputSanitiser.validateCityCode(city),
         suburb = InputSanitiser.sanitiseText(suburb, maxLength: 100),
         address = InputSanitiser.sanitiseText(address, maxLength: 240),
-        emptyChairFeeZar = InputSanitiser.requireNonNegativeInt(
-          emptyChairFeeZar,
-          fieldName: 'emptyChairFeeZar',
+        hourlyChairRateCents = _resolveHourlyChairRateCents(
+          hourlyChairRateCents: hourlyChairRateCents,
+          emptyChairFeeZar: emptyChairFeeZar,
+        ),
+        addendumAcceptedAtIso = _normaliseOptionalText(
+          addendumAcceptedAtIso,
+          maxLength: 64,
+        ),
+        addendumVersion = _normaliseOptionalText(
+          addendumVersion,
+          maxLength: 32,
         ),
         latitude = _validateCoordinate(latitude, min: -90, max: 90, fieldName: 'latitude'),
         longitude = _validateCoordinate(longitude, min: -180, max: 180, fieldName: 'longitude'),
@@ -109,6 +124,41 @@ class CommercialVenue {
     }
   }
 
+  static int _resolveHourlyChairRateCents({
+    required int? hourlyChairRateCents,
+    required num? emptyChairFeeZar,
+  }) {
+    final int resolved;
+    if (hourlyChairRateCents != null) {
+      resolved = InputSanitiser.requireNonNegativeInt(
+        hourlyChairRateCents,
+        fieldName: 'hourlyChairRateCents',
+      );
+    } else if (emptyChairFeeZar != null) {
+      final zar = InputSanitiser.requireNonNegativeInt(
+        emptyChairFeeZar,
+        fieldName: 'emptyChairFeeZar',
+      );
+      resolved = zar * 100;
+    } else {
+      resolved = 0;
+    }
+    if (resolved > BrandConfig.maxHourlyChairRateCents) {
+      throw ArgumentError.value(
+        resolved,
+        'hourlyChairRateCents',
+        'hourlyChairRateCents must be between 0 and ${BrandConfig.maxHourlyChairRateCents}.',
+      );
+    }
+    return resolved;
+  }
+
+  static String? _normaliseOptionalText(String? raw, {required int maxLength}) {
+    if (raw == null) return null;
+    final clean = InputSanitiser.sanitiseText(raw, maxLength: maxLength);
+    return clean.isEmpty ? null : clean;
+  }
+
   static double? _validateCoordinate(
     double? value, {
     required double min,
@@ -143,8 +193,17 @@ class CommercialVenue {
   final CommercialVenueType type;
   final bool isVerified;
 
-  /// Optional chair fee in ZAR when booked as an Empty Chair partner salon.
-  final int emptyChairFeeZar;
+  /// Hourly chair-use rate in ZAR cents (0 for verified studios, 0..100000 for partner salons).
+  final int hourlyChairRateCents;
+
+  /// Backwards-compatible hourly chair fee in whole ZAR rounded from [hourlyChairRateCents].
+  int get emptyChairFeeZar => (hourlyChairRateCents / 100).round();
+
+  final bool addendumAccepted;
+  final String? addendumAcceptedAtIso;
+  final String? addendumVersion;
+  final bool receptionCheckInReady;
+  final bool bankDetailsVerified;
 
   final double? latitude;
   final double? longitude;
@@ -153,6 +212,8 @@ class CommercialVenue {
   final int? abeChairAllocation;
 
   factory CommercialVenue.fromJson(Map<String, dynamic> json) {
+    final rawHourlyCents = (json['hourlyChairRateCents'] as num?)?.toInt();
+    final rawLegacyFeeZar = json['emptyChairFeeZar'] as num?;
     return CommercialVenue(
       id: (json['id'] ?? '').toString(),
       name: (json['name'] ?? '').toString(),
@@ -161,7 +222,13 @@ class CommercialVenue {
       address: (json['address'] ?? '').toString(),
       type: CommercialVenueType.fromCode((json['type'] ?? '').toString()),
       isVerified: json['isVerified'] as bool? ?? false,
-      emptyChairFeeZar: (json['emptyChairFeeZar'] as num?) ?? 0,
+      hourlyChairRateCents: rawHourlyCents,
+      emptyChairFeeZar: rawHourlyCents == null ? (rawLegacyFeeZar ?? 0) : null,
+      addendumAccepted: json['addendumAccepted'] as bool? ?? false,
+      addendumAcceptedAtIso: json['addendumAcceptedAtIso']?.toString(),
+      addendumVersion: json['addendumVersion']?.toString(),
+      receptionCheckInReady: json['receptionCheckInReady'] as bool? ?? false,
+      bankDetailsVerified: json['bankDetailsVerified'] as bool? ?? false,
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
       operatingHours: json['operatingHours']?.toString(),
@@ -179,7 +246,14 @@ class CommercialVenue {
       'address': address,
       'type': type.code,
       'isVerified': isVerified,
+      'hourlyChairRateCents': hourlyChairRateCents,
       'emptyChairFeeZar': emptyChairFeeZar,
+      'addendumAccepted': addendumAccepted,
+      if (addendumAcceptedAtIso != null)
+        'addendumAcceptedAtIso': addendumAcceptedAtIso,
+      if (addendumVersion != null) 'addendumVersion': addendumVersion,
+      'receptionCheckInReady': receptionCheckInReady,
+      'bankDetailsVerified': bankDetailsVerified,
       if (latitude != null && longitude != null) ...<String, dynamic>{
         'latitude': latitude,
         'longitude': longitude,

@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
 
-/// Lifecycle status for an active appointment in the ABE app shell.
+/// Lifecycle status for an active appointment in the Glossit app shell.
 enum BookingLifecycleStage {
   confirmed('Confirmed'),
   inProgress('In Progress'),
@@ -82,7 +82,8 @@ class ActiveBookingSummary {
 }
 
 /// Client Bookings tab showing confirmed appointments, verified studio venues,
-/// the randomised 4-digit start PIN, and the 75/25 late cancellation action.
+/// the randomised 4-digit start PIN, and the Phase 1 100% Glossit Wallet
+/// cancellation action (before the 15-minute no-show cutoff).
 class ClientBookingsScreen extends StatelessWidget {
   const ClientBookingsScreen({
     super.key,
@@ -468,7 +469,7 @@ class _BookingCard extends StatelessWidget {
           ),
           title: const Text('Would you like to cancel?'),
           content: Text(
-            '100% (R${booking.totalPriceZar}) will be credited straight to your Glossit Wallet to use on your next booking.',
+            '100% (R${booking.totalPriceZar}) will be credited straight to your Glossit Wallet to use on your next booking. Self-service cancellations close 15 minutes after your scheduled start time.',
           ),
           actions: <Widget>[
             TextButton(

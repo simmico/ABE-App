@@ -1,6 +1,12 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:abe_app/features/booking/data/hardware_security_adapters.dart';
 import 'package:abe_app/features/booking/domain/services/appointment_completion_lock_service.dart';
 import 'package:abe_app/features/booking/presentation/screens/tech_complete_appointment_screen.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -36,7 +42,7 @@ void main() {
       expect(
         () => service.completeBookingDirectlyWithVerifiedUrl(
           bookingId: 'bk_200',
-          completionPhotoUrl: 'https://storage.abe.co.za/completions/bk_200.jpg',
+          completionPhotoUrl: 'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/completions%2Fbk_200.jpg?alt=media',
           photoSource: 'camera',
         ),
         throwsStateError,
@@ -54,7 +60,7 @@ void main() {
       expect(
         () => service.completeBookingDirectlyWithVerifiedUrl(
           bookingId: 'bk_200',
-          completionPhotoUrl: 'https://storage.abe.co.za/completions/bk_200.jpg',
+          completionPhotoUrl: 'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/completions%2Fbk_200.jpg?alt=media',
           photoSource: 'gallery',
         ),
         throwsArgumentError,
@@ -135,7 +141,7 @@ void main() {
       expect(
         () => service.completeBookingDirectlyWithVerifiedUrl(
           bookingId: 'bk_203',
-          completionPhotoUrl: 'http://insecure.abe.co.za/photo.jpg',
+          completionPhotoUrl: 'http://insecure.glossit.co.za/photo.jpg',
           photoSource: 'camera',
         ),
         throwsArgumentError,
@@ -228,6 +234,180 @@ void main() {
       expect(completedOutcome?.completed, isTrue);
       expect(completedOutcome?.bookingStatus, equals('completed'));
       expect(find.text('Booking Completed'), findsOneWidget);
+      expect(find.byKey(const Key('camera_only_badge')), findsOneWidget);
+    });
+  });
+
+  group('Hardware Camera, Firebase Storage & Cloud Functions Completion Adapters (PB-M2)', () {
+    test('ImagePickerCameraAdapter enforces ImageSource.camera and rejects gallery source', () async {
+      expect(
+        () => ImagePickerCameraAdapter.assertCameraSource(ImageSource.gallery),
+        throwsArgumentError,
+      );
+
+      ImageSource? capturedSource;
+      final sampleBytes = Uint8List.fromList(<int>[0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3]);
+      final adapter = ImagePickerCameraAdapter(
+        clock: () => DateTime.utc(2026, 12, 11, 10, 15),
+        captureImageOverride: (source) async {
+          capturedSource = source;
+          return XFile.fromData(
+            sampleBytes,
+            name: 'finished_nails.jpg',
+            mimeType: 'image/jpeg',
+          );
+        },
+      );
+
+      final photo = await adapter.captureFromLiveCamera(
+        bookingId: 'bk_cam_1',
+        techId: 'tech_cam_1',
+      );
+
+      expect(capturedSource, equals(ImageSource.camera));
+      expect(photo, isNotNull);
+      expect(photo!.source, equals(LiveCaptureSource.camera));
+      expect(base64Decode(photo.rawImageBytesBase64), equals(sampleBytes));
+
+      final cancelledAdapter = ImagePickerCameraAdapter(
+        captureImageOverride: (_) async => null,
+      );
+      expect(
+        await cancelledAdapter.captureFromLiveCamera(
+          bookingId: 'bk_cam_1',
+          techId: 'tech_cam_1',
+        ),
+        isNull,
+      );
+    });
+
+    test('FirebaseStorageCompletionPhotoUploadGateway uploads to completions/{bookingId}/{captureId}.jpg with captureSource metadata', () async {
+      String? uploadedPath;
+      Uint8List? uploadedBytes;
+      SettableMetadata? uploadedMeta;
+
+      final gateway = FirebaseStorageCompletionPhotoUploadGateway(
+        uploadTransport: ({
+          required String storagePath,
+          required Uint8List bytes,
+          required SettableMetadata metadata,
+        }) async {
+          uploadedPath = storagePath;
+          uploadedBytes = bytes;
+          uploadedMeta = metadata;
+          return 'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/$storagePath?alt=media';
+        },
+      );
+
+      final sampleBytes = Uint8List.fromList(<int>[10, 20, 30, 40]);
+      final photo = LiveCapturedNailPhoto(
+        localCaptureId: 'cam_bk_up_1_170000',
+        rawImageBytesBase64: base64Encode(sampleBytes),
+        capturedAtUtc: DateTime.utc(2026, 12, 11, 11, 0),
+        source: 'camera',
+      );
+
+      final url = await gateway.uploadLivePhoto(
+        bookingId: 'bk_up_1',
+        techId: 'tech_up_1',
+        photo: photo,
+      );
+
+      expect(uploadedPath, equals('completions/bk_up_1/cam_bk_up_1_170000.jpg'));
+      expect(uploadedBytes, equals(sampleBytes));
+      expect(uploadedMeta?.contentType, equals('image/jpeg'));
+      expect(uploadedMeta?.customMetadata?['captureSource'], equals('camera'));
+      expect(uploadedMeta?.customMetadata?['bookingId'], equals('bk_up_1'));
+      expect(uploadedMeta?.customMetadata?['techId'], equals('tech_up_1'));
+      expect(url, startsWith('https://firebasestorage.googleapis.com/'));
+    });
+
+    test('CloudFunctionsService.completeAppointmentAndSettle integrates with AppointmentCompletionLockService', () async {
+      final calls = <String>[];
+      Map<String, dynamic>? settlePayload;
+
+      final functionsService = CloudFunctionsService(
+        callableTransport: (functionName, payload) async {
+          calls.add(functionName);
+          if (functionName == 'completeAppointmentAndSettle') {
+            settlePayload = payload;
+            return <String, dynamic>{
+              'completed': true,
+              'bookingStatus': 'completed',
+              'liveCompletionPhotoUrl': payload['liveCompletionPhotoUrl'],
+            };
+          }
+          return <String, dynamic>{'bookingId': 'bk_fn_1', 'status': 'pending_payment'};
+        },
+      );
+
+      expect(
+        () => functionsService.completeAppointmentAndSettle(
+          bookingId: 'bk_fn_1',
+          liveCompletionPhotoUrl: 'https://firebasestorage.googleapis.com/photo.jpg',
+          photoSource: 'gallery',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => functionsService.completeAppointmentAndSettle(
+          bookingId: 'bk_fn_1',
+          liveCompletionPhotoUrl: 'http://insecure.glossit.co.za/photo.jpg',
+          photoSource: 'camera',
+        ),
+        throwsArgumentError,
+      );
+
+      final cameraAdapter = ImagePickerCameraAdapter(
+        clock: () => DateTime.utc(2026, 12, 11, 12, 0),
+        captureImageOverride: (_) async => XFile.fromData(
+          Uint8List.fromList(<int>[1, 2, 3, 4]),
+          name: 'nails.jpg',
+        ),
+      );
+      final uploadGateway = FirebaseStorageCompletionPhotoUploadGateway(
+        uploadTransport: ({
+          required String storagePath,
+          required Uint8List bytes,
+          required SettableMetadata metadata,
+        }) async {
+          return 'https://firebasestorage.googleapis.com/v0/b/abe-beauty-sa-6cc5a.firebasestorage.app/o/completions%2Fbk_fn_1.jpg?alt=media';
+        },
+      );
+
+      final service = AppointmentCompletionLockService(
+        cameraAdapter: cameraAdapter,
+        uploadGateway: uploadGateway,
+        remoteSettleHandler: functionsService.completeAppointmentAndSettle,
+      );
+      service.setBookingStatus('bk_fn_1', 'in_progress', techId: 'tech_fn_1');
+
+      final captured = await service.captureLiveCompletionPhoto(
+        bookingId: 'bk_fn_1',
+        techId: 'tech_fn_1',
+      );
+      expect(captured, isNotNull);
+
+      String? unlockedUrl;
+      final outcome = await service.submitLiveCompletionPhoto(
+        bookingId: 'bk_fn_1',
+        techId: 'tech_fn_1',
+        photo: captured!,
+        onPayoutUnlocked: (_, url) => unlockedUrl = url,
+      );
+
+      expect(calls, equals(<String>['completeAppointmentAndSettle']));
+      expect(settlePayload?['photoSource'], equals('camera'));
+      expect(outcome.completed, isTrue);
+      expect(outcome.bookingStatus, equals('completed'));
+      expect(outcome.payoutMovedToPendingLedger, isTrue);
+      expect(unlockedUrl, startsWith('https://firebasestorage.googleapis.com/'));
+
+      final checkoutResp = await functionsService.createCheckoutSession(<String, dynamic>{
+        'lookId': 'look_1',
+      });
+      expect(checkoutResp['bookingId'], equals('bk_fn_1'));
+      expect(calls, contains('createCheckoutSession'));
     });
   });
 }

@@ -1,8 +1,8 @@
 # PHASE_3_LAUNCH_PLAN.md: Glossit Firebase Backend, Admin Console & Soft Launch Roadmap
 
-> **Active Working Document (Single Source of Truth for Next Chat):**
-> All Phase 1 foundation items (`Item 1` to `Item 18`) and Phase 2 UI Polish (`Page 1` to `Page 15`) are **completed and merged into `dev`**.
-> Current working branch: **`feat/firebase-backend`** (`0` analyser issues, `169/169` Flutter tests passing).
+> **Active Working Document (Single Source of Truth for Soft Launch):**
+> All Phase 1 foundation items (`Item 1` to `Item 18`), Phase 2 UI Polish (`Page 1` to `Page 15`), **Wave 0 (Hygiene, Docs & Auto-Invocation)**, **Phase A (Architecture Lock, Peach Payments Growth Plan, 3-Line Ledger, Cloud Functions & Rules Hardening)**, and **Phase B (6-Workspace Admin Overhaul, Hardware Security Locks & Live `uid` Hydration)** are **completed on `dev`** (software, rules audit, and unit/widget/contract suites).
+> Current working branch: **`dev`** (`0` analyser issues, `194/194` Flutter tests, `11/11` Cloud Functions tests, `2/2` Public Site tests). Target soft launch: **late February to March 2027**.
 
 ---
 
@@ -20,8 +20,9 @@
   - UK / South African English only, **zero em-dashes**, zero AI cliches, zero `"Visual Contract"` in user-facing UI strings.
   - **Ponytail Mode (`full`):** Smallest complete change, reuse existing code, zero unneeded abstractions/dependencies.
   - **Firestore Rules:** Always delegate any edits to `firestore.rules` to the `firestore-rules-author` subagent.
-  - **Phase 1 Cancellation Policy:** 100% credited to Client Wallet (0% client fee; quiet background serial-cancellation monitor). Nail artists get 3 free cancellations per 90 days before review.
-  - **Temporary Dev Switch:** Top-right `Switch` icon (`Key('dev_switch_view_button')`) is for testing only and **must be removed before production release**.
+  - **Phase 1 Cancellation & Anti-Gaming (EGM-07):** 100% credited to Client Wallet before the 15-minute no-show cutoff (0% client fee; serial cancellations and repeat client-artist loops tracked quietly for Admin). Past 15 minutes, self-service refund is blocked and routed to Admin review. Nail artists get 3 free cancellations per 90 days before review. Enforce unique verified client cards/devices on first-booking promos and Founding 0% bookings.
+  - **Pricing & Chair-Fee Guards:** R250 global catalogue floor; Partner Salon hourly chair-use rate pro-rated in 30-minute blocks with `Chair Fee <= 35% of Look Price`; Founding Artist 0% fee on first 3 bookings (15% thereafter); 3-line Firestore ledger + Thursday `realtime-eft` batch payouts via **Peach Payments (Growth Plan)**.
+  - **Temporary Dev Switch:** Top-right `Switch` icon (`Key('dev_switch_view_button')`) must be gated behind `--dart-define=ALLOW_DEV_SWITCHER=true` (disabled in production release builds).
 
 ---
 
@@ -66,24 +67,35 @@
   - Wired custom Firestore `commercial_venues` `latitude` and `longitude` into `DiscoveryFeedScreen` `_venueCoords` (via `verifiedVenues` and `didUpdateWidget`) for live Haversine distance sorting.
   - Updated `firestore.rules` (following `firestore_rules_creation` and `firebase_security_rules_auditor` governance) for `commercial_venues`, `tech_profiles`, `location_move_requests`, and `app_config/runtime_flags`.
 
-### Milestone D: Cloud Storage, Automation & Live Payments (Blaze Plan + Merchant Keys)
-- [ ] **D1. Firebase Storage (Real Nail Photography):**
-  - Upgrade to Firebase Blaze (pay-as-you-go with free tier) and upload portfolio looks, live completion camera photos, and dispute photos to Cloud Storage instead of placeholder URLs.
-- [ ] **D2. Cloud Functions (`functions/`):**
-  - Deploy server-side payment webhooks, closed-loop wallet ledger writes, automated cancellation credits, and scheduled reminder push notifications.
-- [ ] **D3. South African Payment Gateway & Artist Payouts:**
-  - Plug in live **Paystack** or **Peach Payments** API keys once merchant approval is ready.
-  - Handle Nail Artist SA bank details / KYC and weekly ZAR payout splits directly via the payment gateway API (subaccounts / transfer recipients).
+### Wave 0 & Phase A-D Soft-Launch Execution (Dec 2026 to Feb/March 2027)
+*(Audit findings `EGM-15` to `EGM-27` in `ops/EGM_FINDINGS_LOG.md` sequenced into the final soft-launch phases below.)*
 
-### Milestone E: Final Branding, SSO & App Store Launch
+- [x] **Wave 0 (Hygiene, Docs Consolidation & Auto-Invocation):**
+  - Executed Wave 1 Safe Deletions #1 to #15 (`abe_app/firestore.rules`, Cloudflare `wrangler`/`_headers`/`_worker` files, `public-site/admin-seeder.html`, dead Dart widgets/routes/constants, `cupertino_icons`, duplicate brand image) and updated coupled tests.
+  - Archived historical docs (`PHASE_2_UI_POLISH_PLAN.md`, `ROADMAP_TECH.md`, `chats/`, legacy PDF) into `docs/archive/`, moved `RIO_PAYMENTS_AND_LAUNCH_GUIDE.md` into `ops/`, created `docs/WORKSPACE_INDEX.md` + `.agents/skills/glossit-egm-gate/SKILL.md`, and synced active `.md` docs, `founder-hub/`, and `ops/` git tracking.
+
+### Milestone D / Phase A-B: Architecture Lock, Peach Payments, 6-Workspace Admin & Hardware Locks
+- [x] **D1 / Phase B2. Hardware Security Locks & Firebase Storage (Real Nail Photography):**
+  - Added `local_auth`, `image_picker` (`ImageSource.camera` only on completion), `firebase_storage`, `cloud_functions`, and `firebase_app_check` to `abe_app/pubspec.yaml` (`MainActivity.kt` updated to `FlutterFragmentActivity`); removed `requireBiometric: false` in `main.dart` (default `true`) and wired `LocalAuthBiometricAdapter`, `ImagePickerCameraAdapter`, `FirebaseStorageCompletionPhotoUploadGateway`, and `AppCheckAndRemoteConfigService`.
+  - Wired Cloud Storage uploads for portfolio looks, live completion camera photos, and dispute photos; updated `storage.rules` to use Firestore cross-service staff UAC lookup (`users/{uid}.uacGroupId`) instead of custom token claims. *(Physical Android/iOS camera and biometric QA remains in Section 3).*
+- [x] **D2 / Phase A. Architecture Lock, 3-Line Ledger, Cloud Functions & Rules Hardening:**
+  - Unified Firebase project ID (`abe-beauty-sa-6cc5a`) across `.firebaserc`, `firebase.json`, `app_environment.dart`, `public-site/js/app.js`, `abe_app/web/index.html`, and iOS `firebase_options.dart` (using documented `GoogleService-Info.plist` placeholders until macOS download).
+  - Implemented hourly chair-use rate (30-min pro-rated blocks), `Chair Fee <= 35% of Look Price` guard, R250 catalogue floor, Founding Artist 0% fee (first 3 bookings), NotebookLM-verified add-on defaults (`booking_modifier.dart`), and 3-line ledger + `payout_batches`.
+  - Implemented server-authoritative Cloud Functions (`createCheckoutSession`, `verifyAppointmentStartLock`, `completeAppointmentAndSettle`, `cancelBooking`, `resolveDispute`, `runWeeklyPayoutBatch`, scheduled FCM reminder dispatcher, EGM-07 anti-collusion device/card checks, 15-min no-show cutoff) verified by `11/11` unit/contract tests, fixed `saveUserProfile` create-vs-update merge and `firestore.indexes.json`, and hardened `firestore.rules` + `storage.rules` via `firestore-rules-author` and `firebase-security-rules-auditor`. *(Live Blaze deploy and Java-backed Firebase Emulator run remain for Blaze upgrade / local JDK).*
+- [x] **D3 / Phase A2. Peach Payments (Growth Plan) & Weekly Thursday EFT Payouts:**
+  - Refactored client and server payment pipeline strictly to **Peach Payments (Growth Plan)** (Card, Instant EFT, Apple/Google/Capitec Pay) + closed-loop Glossit Wallet (`payJustNowBnpl: false`, `stockUpSupplyStore: false`; removed Paystack/PayJustNow active defaults and webhooks) and implemented Thursday `realtime-eft` batch payout service (skipping `53*` Capitec Live Better / GoTyme SME BANV accounts into Admin retry queue). *(Live Peach merchant credentials `PEACH_ENTITY_ID`/`PEACH_ACCESS_TOKEN`/`PEACH_WEBHOOK_SECRET`/`PEACH_PAYOUT_API_KEY` and written per-payout ZAR fee remain for Phase C/D).*
+- [x] **B1 (Admin Overhaul). 6-Workspace Responsive Admin Portal & Live `uid` Hydration:**
+  - Rebuilt `MasterAdminCommandCentreScreen` into the 6-workspace shell (`Overview & Finance`, `Artists & Auditions`, `Salons & Chairs`, `Looks & Moderation`, `Disputes, Cancellations & Safety`, `Vouchers, Team & Access`), retired duplicate `DisputeSupportQueueScreen` (Wave 1 #16), wired `DiscoveryFeedSkeletonGrid`, 12-point Certified Pro rubric, 1-page addendum & reception check-in badges, 3-photo lightbox, live `uid` hydration (replacing hardcoded demo IDs and `TechDashboardSnapshot.demo()`), `AccountProfileScreen` tech profile/extras persistence, and scrubbed `@abe.co.za`, mojibake, and `"Visual Contract"` UI copy.
+
+### Milestone E / Phase C-D: Final Branding, SSO, Founding Supply & Soft Launch
 - [ ] **E1. Custom Domain & Branded Auth Emails:**
-  - Connect the production **Glossit** custom domain and configure Firebase Auth email templates with the locked Glossit branding (`brand/BRAND_GUIDELINES.md`).
+  - Connect the production **Glossit** custom domain (`glossit.co.za`) and configure Firebase Auth email templates with the locked Glossit branding (`brand/BRAND_GUIDELINES.md`).
 - [ ] **E2. Google & Apple SSO:**
-  - Enable **Google Sign-In** and **Sign in with Apple** once the Apple Developer account is active (satisfies App Store requirement to offer Apple SSO alongside Google SSO).
-- [ ] **E3. Pre-Launch Cleanup & Device QA:**
-  - Remove temporary top-right **`Switch`** button (`Key('dev_switch_view_button')`).
-  - Replace POPIA legal placeholders with lawyer-approved Privacy Policy and Terms of Service.
-  - End-to-end physical device QA on Android and iOS (live camera completion lock, GPS, push notifications, real R1 test booking) -> Google Play & Apple App Store submission.
+  - Enable **Google Sign-In** and **Sign in with Apple** once the Apple Developer account is active (mandatory App Store parity alongside Google SSO).
+- [ ] **E3. Pre-Launch Cleanup, Founding Supply & Physical Device QA:**
+  - Gate `Key('dev_switch_view_button')` behind `--dart-define=ALLOW_DEV_SWITCHER=true` (off in prod).
+  - Replace POPIA legal placeholders with lawyer-reviewed Privacy Policy, Terms of Service, and Partner Salon 1-page Addendum.
+  - Onboard Founding CPT and JHB artists & Partner Salons via Admin Console, then run end-to-end physical device QA on Android and iOS (live camera completion lock, GPS, push delivery, real R250 Peach test booking, biometric/selfie + 4-digit PIN, 3-line ledger + Thursday batch dry run) -> Google Play & Apple App Store submission -> Phase D hyper-care launch.
 
 ---
 
@@ -107,4 +119,4 @@
 ---
 
 ## 4. Recommended Opening Prompt for Your New Chat
-> Read `AGENTS.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `feat/firebase-backend` (`0` analyzer issues, `166/166` tests passing, project `abe-beauty-sa-6cc5a`). Milestones A (A1-A4), B (B1-B4), and C1 (Founder Admin Console + live web preview at `https://abe-beauty-sa-6cc5a.web.app`) are complete. Let's begin **Milestone D1** (Firebase Storage for real nail photography) or support live artist/studio onboarding tests on `https://abe-beauty-sa-6cc5a.web.app`.
+> Read `AGENTS.md`, `docs/WORKSPACE_INDEX.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `dev` (`0` analyser issues, `194/194` Flutter tests, `11/11` Cloud Functions tests, `2/2` Public Site tests, project `abe-beauty-sa-6cc5a`). Wave 0, Phase A, and Phase B software/rules/Admin Overhaul are complete. Let's execute **Milestone E / Phase C-D (`E1` to `E3`)** in `PHASE_3_LAUNCH_PLAN.md` (custom domain & branded Auth emails, Apple & Google SSO, Blaze Functions deploy + Peach credentials, lawyer POPIA copy, founding supply onboarding, and physical device QA).

@@ -5,6 +5,24 @@ service firebase.storage {
       return request.auth != null && request.auth.uid != null;
     }
 
+    function isActiveUser() {
+      return isSignedIn()
+        && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.isActive == true;
+    }
+
+    function isActiveStaff() {
+      return isActiveUser()
+        && (
+          firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.uacGroupId in ['super_admin', 'ops_admin', 'support_agent']
+          || (
+            'permissions' in firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data
+            && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.permissions is list
+            && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.permissions.hasAny(['disputes.view', 'techs.approve', 'uac.manage_roles'])
+          )
+        );
+    }
+
     function isValidImageUpload(maxMb) {
       return request.resource != null
         && request.resource.size > 0
@@ -13,40 +31,69 @@ service firebase.storage {
         && request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
     }
 
-    // Visual Contract portfolio photos: tech uploads under own techId, public read.
-    match /visual_contracts/{techId}/{fileName} {
-      allow read: if true;
-      allow create, update: if isSignedIn()
-        && request.auth.uid == techId
-        && isValidImageUpload(10);
-      allow delete: if isSignedIn() && request.auth.uid == techId;
+    function isValidKycUpload(maxMb) {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= maxMb * 1024 * 1024
+        && request.resource.contentType != null
+        && request.resource.contentType.matches('image/(jpeg|jpg|png|webp)|application/pdf');
     }
 
-    // Appointment Completion Lock: live camera photo only, write-once, immutable.
+    // Glossit Nail Look portfolio photos: active tech uploads under own techId, public read.
+    match /visual_contracts/{techId}/{fileName} {
+      allow read: if true;
+      allow create, update: if isActiveUser()
+        && request.auth.uid == techId
+        && isValidImageUpload(10);
+      allow delete: if isActiveUser() && request.auth.uid == techId;
+    }
+
+    // Appointment Completion Lock: live camera photo only when booking is in_progress, write-once, immutable.
     match /completions/{bookingId}/{fileName} {
-      allow read: if isSignedIn()
-        && (
-          firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.clientId == request.auth.uid
-          || firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.techId == request.auth.uid
-          || request.auth.token.admin == true
-        );
-      allow create: if isSignedIn()
+      allow read: if (
+          isActiveUser()
+          && firestore.exists(/databases/(default)/documents/bookings/$(bookingId))
+          && (
+            firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.clientId == request.auth.uid
+            || firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.techId == request.auth.uid
+          )
+        )
+        || isActiveStaff();
+      allow create: if isActiveUser()
+        && firestore.exists(/databases/(default)/documents/bookings/$(bookingId))
         && firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.techId == request.auth.uid
+        && firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.status == 'in_progress'
         && request.resource.metadata != null
         && request.resource.metadata.captureSource == 'camera'
         && isValidImageUpload(10);
       allow update, delete: if false;
     }
 
-    // Tech verification / KYC documents: private to tech & admins.
+    // Client Dispute Evidence photos: uploaded by active booking's owning client, read by client, tech, or active staff.
+    match /disputes/{bookingId}/{fileName} {
+      allow read: if (
+          isActiveUser()
+          && firestore.exists(/databases/(default)/documents/bookings/$(bookingId))
+          && (
+            firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.clientId == request.auth.uid
+            || firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.techId == request.auth.uid
+          )
+        )
+        || isActiveStaff();
+      allow create: if isActiveUser()
+        && firestore.exists(/databases/(default)/documents/bookings/$(bookingId))
+        && firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.clientId == request.auth.uid
+        && firestore.get(/databases/(default)/documents/bookings/$(bookingId)).data.status in ['confirmed', 'completed', 'disputed']
+        && isValidImageUpload(10);
+      allow update, delete: if false;
+    }
+
+    // Tech verification / KYC documents: private to active tech & active staff.
     match /kyc_documents/{techId}/{fileName} {
-      allow read: if isSignedIn()
-        && (request.auth.uid == techId || request.auth.token.admin == true);
-      allow create: if isSignedIn()
+      allow read: if (isActiveUser() && request.auth.uid == techId) || isActiveStaff();
+      allow create: if isActiveUser()
         && request.auth.uid == techId
-        && request.resource != null
-        && request.resource.size > 0
-        && request.resource.size <= 15 * 1024 * 1024;
+        && isValidKycUpload(10);
       allow update, delete: if false;
     }
 

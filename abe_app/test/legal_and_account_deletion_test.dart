@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:abe_app/core/theme/abe_theme.dart';
+import 'package:abe_app/features/auth/domain/models/tech_profile.dart';
 import 'package:abe_app/features/auth/presentation/screens/welcome_auth_screen.dart';
 import 'package:abe_app/features/legal/presentation/screens/legal_document_screen.dart';
 import 'package:abe_app/features/profile/presentation/screens/account_profile_screen.dart';
@@ -72,7 +73,7 @@ void main() {
           theme: AbeTheme.lightTheme,
           home: AccountProfileScreen(
             userFullName: 'Aqeelah',
-            userEmail: 'aqeelah@abe.co.za',
+            userEmail: 'aqeelah@glossit.co.za',
             activeCityFilter: 'CPT',
             activeRole: AbeAppRole.client,
             previewMode: false,
@@ -111,6 +112,141 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(accountDeleted, isTrue);
+    });
+
+    testWidgets(
+        'AccountProfileScreen hides Saved Cards for admin and persists tech settings and profile details',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AbeTheme.lightTheme,
+          home: AccountProfileScreen(
+            userFullName: 'Rio',
+            userEmail: 'rio@glossit.co.za',
+            activeCityFilter: 'JHB',
+            activeRole: AbeAppRole.admin,
+            previewMode: false,
+            onCityChanged: (_) {},
+            onRoleSelected: (_) {},
+            onOpenAuth: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('profile_menu_cards')), findsNothing);
+      expect(find.text('Saved Cards'), findsNothing);
+
+      String? updatedName;
+      String? updatedEmail;
+      String? updatedPhone;
+      String? updatedBio;
+      List<String>? savedVenueIds;
+      List<TechExtraOption>? savedExtras;
+      String? savedTechBio;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AbeTheme.lightTheme,
+          home: AccountProfileScreen(
+            userFullName: 'Nadia Jacobs',
+            userEmail: 'nadia@glossit.co.za',
+            activeCityFilter: 'CPT',
+            activeRole: AbeAppRole.tech,
+            previewMode: false,
+            onCityChanged: (_) {},
+            onRoleSelected: (_) {},
+            onOpenAuth: () {},
+            onUpdateProfile: (name, email) {
+              updatedName = name;
+              updatedEmail = email;
+            },
+            onUpdateProfileDetails: ({
+              required fullName,
+              required email,
+              required phone,
+              required bio,
+            }) {
+              updatedName = fullName;
+              updatedEmail = email;
+              updatedPhone = phone;
+              updatedBio = bio;
+            },
+            onUpdateTechSettings: ({
+              required preferredVenueIds,
+              required defaultExtras,
+              required bio,
+            }) {
+              savedVenueIds = preferredVenueIds;
+              savedExtras = defaultExtras;
+              savedTechBio = bio;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('â€¢'), findsNothing);
+      expect(find.textContaining('Location move'), findsOneWidget);
+
+      // Edit Personal Details (phone & bio)
+      await tester.tap(find.byKey(const Key('profile_menu_details')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('profile_edit_phone_input')),
+        '+27 83 111 2222',
+      );
+      await tester.enterText(
+        find.byKey(const Key('profile_edit_bio_input')),
+        'Structured BIAB specialist in Sea Point.',
+      );
+      await tester.tap(find.byKey(const Key('profile_save_details_button')));
+      await tester.pumpAndSettle();
+
+      expect(updatedName, 'Nadia Jacobs');
+      expect(updatedEmail, 'nadia@glossit.co.za');
+      expect(updatedPhone, '+27 83 111 2222');
+      expect(updatedBio, 'Structured BIAB specialist in Sea Point.');
+      expect(savedTechBio, 'Structured BIAB specialist in Sea Point.');
+
+      // Toggle an additional preferred salon
+      await tester.tap(find.byKey(const Key('profile_menu_preferred_salons')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('preferred_salon_checkbox_venue_cpt_claremont_02')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        savedVenueIds,
+        containsAll(<String>[
+          'venue_cpt_seapoint_01',
+          'venue_cpt_claremont_02',
+        ]),
+      );
+
+      // Dismiss Preferred Salons sheet, open My Optional Extras, verify presets & toggle one off
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('profile_menu_global_extras')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Own Soak-Off / Removal'), findsOneWidget);
+      expect(find.text('Foreign Soak-Off'), findsOneWidget);
+      expect(find.text('Full-Set French / Chrome'), findsOneWidget);
+      expect(find.textContaining('â€¢'), findsNothing);
+
+      await tester.tap(find.byKey(const Key('extra_switch_mod_foreign_soak_off')));
+      await tester.pumpAndSettle();
+
+      expect(savedExtras, isNotNull);
+      expect(
+        savedExtras!.any((e) => e.id == 'mod_foreign_soak_off'),
+        isFalse,
+      );
+      expect(savedExtras!.any((e) => e.id == 'mod_soak_off'), isTrue);
     });
   });
 }

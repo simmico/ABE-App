@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
 
-/// Warm Luxury shimmer loading skeleton card for the Visual Contract Discovery Feed.
+/// Warm Luxury shimmer loading skeleton card for the Glossit Discovery Feed.
 ///
-/// Mirrors the 4:5 aspect ratio and layout of `VisualContractCard` using the
+/// Mirrors the 4:5 aspect ratio and layout of a booked nail look card using the
 /// Dusty Rose and Alabaster Studio palette (`BrandConfig.bgCream`,
 /// `BrandConfig.surfaceCard`, `BrandConfig.blushSoft`, `BrandConfig.rosePrimary`,
 /// and `BrandConfig.borderWarm`).
@@ -112,11 +112,11 @@ class _DiscoveryFeedSkeletonCardState extends State<DiscoveryFeedSkeletonCard>
                       children: <Widget>[
                         // Top-left Tier Badge placeholder pill
                         Positioned(
-                          top: 12,
-                          left: 12,
+                          top: 10,
+                          left: 10,
                           child: _SkeletonPill(
-                            width: 108,
-                            height: 26,
+                            width: 76,
+                            height: 24,
                             color: BrandConfig.surfaceCard.withValues(
                               alpha: 0.85,
                             ),
@@ -125,26 +125,26 @@ class _DiscoveryFeedSkeletonCardState extends State<DiscoveryFeedSkeletonCard>
                         ),
                         // Top-right Style Category placeholder pill
                         Positioned(
-                          top: 12,
-                          right: 12,
+                          top: 10,
+                          right: 10,
                           child: _SkeletonPill(
-                            width: 68,
-                            height: 24,
+                            width: 48,
+                            height: 22,
                             color: BrandConfig.surfaceCard.withValues(
                               alpha: 0.85,
                             ),
                             borderColor: BrandConfig.borderWarm,
                           ),
                         ),
-                        // Bottom stamped Visual Contract bar placeholder
+                        // Bottom stamped look price & duration bar placeholder
                         Positioned(
                           left: 10,
                           right: 10,
                           bottom: 10,
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 11,
+                              horizontal: 12,
+                              vertical: 10,
                             ),
                             decoration: BoxDecoration(
                               color: BrandConfig.bgCream.withValues(
@@ -156,29 +156,35 @@ class _DiscoveryFeedSkeletonCardState extends State<DiscoveryFeedSkeletonCard>
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: <Widget>[
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    _SkeletonPill(
-                                      width: 64,
-                                      height: 18,
-                                      color: shimmerHighlight,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    _SkeletonPill(
-                                      width: 52,
-                                      height: 12,
-                                      color: shimmerBase,
-                                    ),
-                                  ],
+                                Flexible(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      _SkeletonPill(
+                                        width: 52,
+                                        height: 16,
+                                        color: shimmerHighlight,
+                                      ),
+                                      const SizedBox(height: 6),
+                                      _SkeletonPill(
+                                        width: 42,
+                                        height: 11,
+                                        color: shimmerBase,
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                _SkeletonPill(
-                                  width: 78,
-                                  height: 24,
-                                  color: BrandConfig.blushSoft,
-                                  borderColor: BrandConfig.rosePrimary
-                                      .withValues(alpha: 0.35),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: _SkeletonPill(
+                                    width: 56,
+                                    height: 22,
+                                    color: BrandConfig.blushSoft,
+                                    borderColor: BrandConfig.rosePrimary
+                                        .withValues(alpha: 0.35),
+                                  ),
                                 ),
                               ],
                             ),
@@ -191,27 +197,27 @@ class _DiscoveryFeedSkeletonCardState extends State<DiscoveryFeedSkeletonCard>
 
                 // Card Details Body Placeholder
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       _SkeletonPill(
                         width: 190,
-                        height: 16,
+                        height: 15,
                         color: shimmerHighlight,
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 7),
                       _SkeletonPill(
                         width: 140,
-                        height: 13,
+                        height: 12,
                         color: shimmerBase,
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       Row(
                         children: <Widget>[
                           _SkeletonPill(
-                            width: 18,
-                            height: 18,
+                            width: 16,
+                            height: 16,
                             color: BrandConfig.rosePrimary.withValues(
                               alpha: 0.28,
                             ),
@@ -239,7 +245,7 @@ class _DiscoveryFeedSkeletonCardState extends State<DiscoveryFeedSkeletonCard>
 }
 
 /// Responsive grid of [DiscoveryFeedSkeletonCard] widgets shown while the
-/// Visual Contract Discovery Feed is fetching verified looks.
+/// Glossit Discovery Feed is fetching verified looks.
 class DiscoveryFeedSkeletonGrid extends StatelessWidget {
   const DiscoveryFeedSkeletonGrid({
     super.key,
@@ -262,7 +268,7 @@ class DiscoveryFeedSkeletonGrid extends StatelessWidget {
         crossAxisCount: crossAxisCount,
         mainAxisSpacing: 16,
         crossAxisSpacing: 16,
-        childAspectRatio: 0.56,
+        childAspectRatio: 0.50,
       ),
       itemBuilder: (BuildContext context, int index) {
         return DiscoveryFeedSkeletonCard(
@@ -274,7 +280,7 @@ class DiscoveryFeedSkeletonGrid extends StatelessWidget {
 }
 
 /// Editorial Warm Luxury empty-state illustration widget displayed when no
-/// Visual Contract nail looks match the active city, style, or price filter.
+/// Glossit nail looks match the active city, style, or price filter.
 class DiscoveryEmptyStateIllustration extends StatelessWidget {
   const DiscoveryEmptyStateIllustration({
     super.key,

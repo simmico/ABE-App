@@ -6,12 +6,12 @@ import '../../../wallet/domain/services/wallet_and_ledger_service.dart';
 import '../models/payment_models.dart';
 import 'payment_gateway_adapter.dart';
 
-/// Orchestrates ABE upfront booking checkout in South African Rands (ZAR):
+/// Orchestrates Glossit upfront booking checkout in South African Rands (ZAR):
 /// 1. Enforces Strict Venue-Only commercial venue verification.
 /// 2. Applies promo or tech-cancellation apology vouchers via [CouponVoucherService].
-/// 3. Automatically deducts available Closed-Loop ABE Wallet balance via [WalletAndLedgerService].
-/// 4. Routes any remaining ZAR balance to Paystack, Peach Payments (Card tokenisation
-///    or Instant EFT), or PayJustNow BNPL (gated by [FeatureFlagsService.payJustNowBnpl]).
+/// 3. Automatically deducts available Closed-Loop Glossit Wallet balance via [WalletAndLedgerService].
+/// 4. Routes any remaining ZAR balance to Peach Payments Growth Plan
+///    (Card tokenisation or Instant EFT / Pay by Bank / Capitec Pay).
 /// 5. Guarantees idempotency by [idempotencyKey] and generates the client's
 ///    4-digit start PIN via [AppointmentStartLockService] once confirmed.
 class CheckoutPaymentService {
@@ -19,20 +19,14 @@ class CheckoutPaymentService {
     required this.walletService,
     required this.startLockService,
     FeatureFlagsService? featureFlags,
-    PaystackGatewayAdapter? paystackAdapter,
     PeachPaymentsGatewayAdapter? peachAdapter,
-    PayJustNowBnplAdapter? payJustNowAdapter,
   })  : featureFlags = featureFlags ?? FeatureFlagsService(),
-        _paystackAdapter = paystackAdapter ?? PaystackGatewayAdapter(),
-        _peachAdapter = peachAdapter ?? PeachPaymentsGatewayAdapter(),
-        _payJustNowAdapter = payJustNowAdapter ?? PayJustNowBnplAdapter();
+        _peachAdapter = peachAdapter ?? PeachPaymentsGatewayAdapter();
 
   final WalletAndLedgerService walletService;
   final AppointmentStartLockService startLockService;
   final FeatureFlagsService featureFlags;
-  final PaystackGatewayAdapter _paystackAdapter;
   final PeachPaymentsGatewayAdapter _peachAdapter;
-  final PayJustNowBnplAdapter _payJustNowAdapter;
 
   final Map<String, PaymentCheckoutReceipt> _receiptsByKey =
       <String, PaymentCheckoutReceipt>{};
@@ -104,20 +98,18 @@ class CheckoutPaymentService {
       remainingGatewayDueZarCents: remainingGatewayDueCents,
       appliedVoucherCode: validatedVoucherCode,
       voucherMessage: voucherMessage,
-      payJustNowPlan: remainingGatewayDueCents > 0
-          ? PayJustNowInstalmentPlan.fromTotalCents(remainingGatewayDueCents)
-          : null,
     );
   }
 
   /// Initiates checkout idempotently:
-  /// - Deducts valid voucher + closed-loop ABE wallet balance first.
+  /// - Deducts valid voucher + closed-loop Glossit wallet balance first.
   /// - If remaining due is R0, confirms immediately and generates the 4-digit PIN.
-  /// - Otherwise creates a pending South African gateway session (Paystack,
-  ///   Peach Payments, or PayJustNow BNPL).
+  /// - Otherwise creates a pending Peach Payments Growth Plan session.
   Future<PaymentCheckoutReceipt> initiateCheckout(
-    PaymentCheckoutRequest request,
-  ) async {
+    PaymentCheckoutRequest request, {
+    String? lookId,
+    DateTime? scheduledAt,
+  }) async {
     final cleanKey = InputSanitiser.sanitiseText(
       request.idempotencyKey,
       maxLength: 160,
@@ -127,16 +119,10 @@ class CheckoutPaymentService {
       return existingReceipt;
     }
 
-    // Enforce Strict Venue-Only Policy and feature flags before mutating vouchers or wallet.
+    // Enforce Strict Venue-Only Policy before mutating vouchers or wallet.
     if (!request.venueSelection.venue.isVerified) {
       throw StateError(
         'Strict Venue-Only Policy: checkout blocked because venue is unverified.',
-      );
-    }
-    if (request.paymentMethod == PaymentMethodType.bnplPayJustNow &&
-        !featureFlags.isEnabled(FeatureFlagsService.payJustNowBnpl)) {
-      throw StateError(
-        'PayJustNow BNPL is currently disabled by feature flag. Choose Card or Instant EFT.',
       );
     }
 
@@ -186,7 +172,7 @@ class CheckoutPaymentService {
       remainingDueCents = walletResult.remainingGatewayDueCents;
     }
 
-    // Step 3: If ABE Wallet + Voucher covers 100%, confirm immediately.
+    // Step 3: If Glossit Wallet + Voucher covers 100%, confirm immediately.
     if (remainingDueCents == 0) {
       final pinView = startLockService.generatePinForConfirmedBooking(
         bookingId: request.bookingId,
@@ -195,7 +181,7 @@ class CheckoutPaymentService {
       );
       final receipt = PaymentCheckoutReceipt(
         bookingId: request.bookingId,
-        reference: 'ABE_WALLET_${request.bookingId.toUpperCase()}',
+        reference: 'GLOSSIT_WALLET_${request.bookingId.toUpperCase()}',
         grossTotalZarCents: grossCents,
         voucherDiscountZarCents: voucherDiscountCents,
         walletAppliedZarCents: walletAppliedCents,
@@ -211,18 +197,7 @@ class CheckoutPaymentService {
       return receipt;
     }
 
-    // Step 4: Enforce PayJustNow feature flag if BNPL was requested.
-    if (request.paymentMethod == PaymentMethodType.bnplPayJustNow &&
-        !featureFlags.isEnabled(FeatureFlagsService.payJustNowBnpl)) {
-      throw StateError(
-        'PayJustNow BNPL is currently disabled by feature flag. Choose Card or Instant EFT.',
-      );
-    }
-
-    final adapter = _resolveAdapter(
-      method: request.paymentMethod,
-      preferredProvider: request.preferredCardOrEftProvider,
-    );
+    final adapter = _peachAdapter;
 
     String? savedAuthCode;
     if (request.savedCardTokenId != null &&
@@ -252,6 +227,23 @@ class CheckoutPaymentService {
         'venueType': request.venueSelection.venueType.code,
         'venueId': request.venueSelection.venue.id,
         'city': request.venueSelection.venue.city,
+        if (request.venueSelection.partnerSalonChairSlotId != null &&
+            request.venueSelection.partnerSalonChairSlotId!.isNotEmpty)
+          'partnerSalonChairSlotId':
+              request.venueSelection.partnerSalonChairSlotId!,
+        if (lookId != null && lookId.isNotEmpty) 'lookId': lookId,
+        if (scheduledAt != null)
+          'scheduledAtIso': scheduledAt.toUtc().toIso8601String(),
+        if (candidateVoucher != null && candidateVoucher.isNotEmpty)
+          'voucherCode': candidateVoucher,
+        if (request.maxWalletToApplyCents != null)
+          'maxWalletToApplyCents': request.maxWalletToApplyCents.toString(),
+        if (request.quote.selectedLineItems.isNotEmpty)
+          'selectedModifierIds': request.quote.selectedLineItems
+              .map((item) => item.modifier.id)
+              .join(','),
+        if (request.deviceId != null && request.deviceId!.isNotEmpty)
+          'deviceId': request.deviceId!,
       },
     );
 
@@ -300,11 +292,7 @@ class CheckoutPaymentService {
       );
     }
 
-    final adapter = _resolveAdapter(
-      method: session.method,
-      preferredProvider: session.provider,
-    );
-    final verification = await adapter.verifyCheckoutTransaction(
+    final verification = await _peachAdapter.verifyCheckoutTransaction(
       reference: session.reference,
       expectedAmountZarCents: snapshot.remainingDueCents,
       clientId: snapshot.request.clientId,
@@ -357,19 +345,6 @@ class CheckoutPaymentService {
     _receiptsByKey[cleanKey] = receipt;
     return receipt;
   }
-
-  SouthAfricanPaymentGatewayAdapter _resolveAdapter({
-    required PaymentMethodType method,
-    required PaymentGatewayProvider preferredProvider,
-  }) {
-    if (method == PaymentMethodType.bnplPayJustNow) {
-      return _payJustNowAdapter;
-    }
-    if (preferredProvider == PaymentGatewayProvider.peachPayments) {
-      return _peachAdapter;
-    }
-    return _paystackAdapter;
-  }
 }
 
 /// Live breakdown returned prior to payment confirmation.
@@ -382,7 +357,6 @@ class CheckoutBreakdownPreview {
     required this.remainingGatewayDueZarCents,
     this.appliedVoucherCode,
     this.voucherMessage,
-    this.payJustNowPlan,
   });
 
   final int grossTotalZarCents;
@@ -392,7 +366,6 @@ class CheckoutBreakdownPreview {
   final int remainingGatewayDueZarCents;
   final String? appliedVoucherCode;
   final String? voucherMessage;
-  final PayJustNowInstalmentPlan? payJustNowPlan;
 
   double get grossTotalZar => grossTotalZarCents / 100.0;
   double get voucherDiscountZar => voucherDiscountZarCents / 100.0;

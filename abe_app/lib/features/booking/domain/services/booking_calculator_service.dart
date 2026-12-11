@@ -1,14 +1,17 @@
 import '../../../../core/config/brand_config.dart';
 import '../../../../core/utils/input_sanitiser.dart';
 import '../../../portfolio/domain/models/visual_contract_item.dart';
-import '../../../store/domain/models/store_models.dart';
+import '../../../wallet/domain/models/voucher_code.dart';
 import '../models/booking_modifier.dart';
+import '../models/booking_venue_models.dart';
 
-/// Pure domain calculator for Visual Contract bookings, dynamic modifiers,
-/// and promo/courtesy voucher previews.
+/// Pure domain calculator for booked nail look quotes, dynamic modifiers,
+/// hourly chair-use fees (30-minute blocks), 35% payout guard, and voucher previews.
 ///
 /// Security invariants enforced:
-/// - Total price in ZAR and appointment duration in minutes can never be negative.
+/// - Pre-voucher gross look subtotal must meet the R250 (`25000` cents) floor.
+/// - Partner salon chair fee must not exceed 35% of the pre-voucher gross subtotal.
+/// - Founding Artists receive a 0% platform fee on their first 3 completed bookings.
 /// - Modifier quantities are clamped to `[0, modifier.maxQuantity]`.
 /// - Voucher codes are sanitised against XSS/injection and validated against
 ///   active status, usage cap, and minimum spend thresholds.
@@ -19,6 +22,31 @@ class BookingCalculatorService {
   });
 
   final List<VoucherCode>? availableVouchers;
+
+  /// Enforces `Chair Fee <= 35% of Look Price` using exact integer cross-multiplication.
+  static bool isChairFeeCompliant(int lookPriceCents, int chairFeeCents) {
+    if (lookPriceCents < 0 || chairFeeCents < 0) return false;
+    return chairFeeCents * 100 <=
+        lookPriceCents * BrandConfig.maxChairFeePercent;
+  }
+
+  /// Returns the minimum pre-voucher look price (in cents) required for a given [chairFeeCents].
+  static int minimumCompliantLookPriceCents(int chairFeeCents) {
+    if (chairFeeCents <= 0) return 0;
+    return ((chairFeeCents * 100) / BrandConfig.maxChairFeePercent).ceil();
+  }
+
+  /// Returns true when [now] is strictly past the 15-minute no-show cutoff.
+  static bool isPastNoShowCutoff({
+    required DateTime scheduledAt,
+    DateTime? now,
+  }) {
+    final current = (now ?? DateTime.now()).toUtc();
+    final cutoff = scheduledAt.toUtc().add(
+          const Duration(minutes: BrandConfig.noShowCutoffMinutes),
+        );
+    return current.isAfter(cutoff);
+  }
 
   /// Default seeded vouchers for previewing promo and tech-cancellation discounts.
   static List<VoucherCode> defaultVoucherCatalog() {
@@ -32,6 +60,16 @@ class BookingCalculatorService {
         currentUses: 42,
         isActive: true,
         issuedForReason: 'First booking welcome voucher',
+      ),
+      VoucherCode(
+        id: 'vch_glossit_welcome_50',
+        code: 'GLOSSITWELCOME50',
+        discountAmountZar: 50,
+        minSpendZar: 350,
+        maxUses: 500,
+        currentUses: 0,
+        isActive: true,
+        issuedForReason: 'First booking Glossit welcome voucher',
       ),
       VoucherCode(
         id: 'vch_founding_100',
@@ -72,13 +110,25 @@ class BookingCalculatorService {
   }
 
   /// Calculates a complete [BookingPriceQuote] from a [VisualContractItem],
-  /// selected modifier quantities, and an optional voucher code string.
+  /// selected modifier quantities, optional voucher code, optional partner chair fee,
+  /// and [artistCompletedBookingsCount] (defaults to `3` -> standard 15% fee).
   BookingPriceQuote calculateQuote({
     required VisualContractItem contract,
     List<BookingModifier>? modifiers,
     Map<String, int> selectedQuantities = const <String, int>{},
     String? rawVoucherCode,
+    int chairFeeCents = 0,
+    PartnerSalonChairSlot? partnerChairSlot,
+    int artistCompletedBookingsCount = 3,
   }) {
+    if (contract.basePriceZar < BrandConfig.minBasePriceZar) {
+      throw ArgumentError.value(
+        contract.basePriceZar,
+        'basePriceZar',
+        'Base look price must be at least R${BrandConfig.minBasePriceZar}.',
+      );
+    }
+
     final resolvedModifiers =
         modifiers ?? resolveModifiersForContract(contract);
 
@@ -109,8 +159,30 @@ class BookingCalculatorService {
     }
 
     final subtotalPriceZar = contract.basePriceZar + modifiersPriceZar;
+    if (subtotalPriceZar < BrandConfig.minBasePriceZar) {
+      throw ArgumentError.value(
+        subtotalPriceZar,
+        'subtotalPriceZar',
+        'Pre-voucher booking subtotal must be at least R${BrandConfig.minBasePriceZar}.',
+      );
+    }
     final totalDurationMinutes =
         contract.baseDurationMinutes + modifiersDurationMinutes;
+
+    final int resolvedChairFeeCents = partnerChairSlot != null
+        ? partnerChairSlot.calculateChairFeeCents(totalDurationMinutes)
+        : InputSanitiser.requireNonNegativeInt(
+            chairFeeCents,
+            fieldName: 'chairFeeCents',
+          );
+    final grossSubtotalCents = subtotalPriceZar * 100;
+    if (!isChairFeeCompliant(grossSubtotalCents, resolvedChairFeeCents)) {
+      throw ArgumentError.value(
+        resolvedChairFeeCents,
+        'chairFeeCents',
+        'Partner salon chair fee exceeds ${BrandConfig.maxChairFeePercent}% of the pre-voucher look price.',
+      );
+    }
 
     var voucherDiscountZar = 0;
     String? appliedVoucherCode;
@@ -158,10 +230,15 @@ class BookingCalculatorService {
 
     final totalPayableZar =
         (subtotalPriceZar - voucherDiscountZar).clamp(0, subtotalPriceZar);
-    final platformFeeZar =
-        (totalPayableZar * BrandConfig.platformFeeRate).round();
+    final isFoundingZeroFee = artistCompletedBookingsCount <
+        BrandConfig.foundingArtistFreeBookingsLimit;
+    final effectiveFeeRate =
+        isFoundingZeroFee ? 0.0 : BrandConfig.platformFeeRate;
+    final platformFeeZar = (totalPayableZar * effectiveFeeRate).round();
+    final chairFeeZar = (resolvedChairFeeCents / 100).round();
     final techNetPayoutZar =
-        (totalPayableZar - platformFeeZar).clamp(0, totalPayableZar);
+        (totalPayableZar - platformFeeZar - chairFeeZar)
+            .clamp(0, totalPayableZar);
 
     return BookingPriceQuote(
       basePriceZar: contract.basePriceZar,
@@ -178,6 +255,9 @@ class BookingCalculatorService {
       appliedVoucherCode: appliedVoucherCode,
       voucherMessage: voucherMessage,
       isVoucherValid: isVoucherValid,
+      chairFeeCents: resolvedChairFeeCents,
+      isChairFeeCompliant: true,
+      isFoundingZeroFee: isFoundingZeroFee,
     );
   }
 }

@@ -1,4 +1,16 @@
+import 'package:abe_app/core/theme/abe_theme.dart';
+import 'package:abe_app/features/admin/presentation/admin_shell_scaffold.dart';
 import 'package:abe_app/features/admin/presentation/screens/master_admin_command_centre_screen.dart';
+import 'package:abe_app/features/auth/domain/models/tech_profile.dart';
+import 'package:abe_app/features/booking/domain/models/booking_venue_models.dart';
+import 'package:abe_app/features/booking/domain/services/appointment_start_lock_service.dart';
+import 'package:abe_app/features/booking/domain/services/booking_calculator_service.dart';
+import 'package:abe_app/features/payment/domain/services/checkout_payment_service.dart';
+import 'package:abe_app/features/payment/domain/services/payment_gateway_adapter.dart';
+import 'package:abe_app/features/payment/presentation/screens/checkout_payment_screen.dart';
+import 'package:abe_app/features/portfolio/domain/models/visual_contract_item.dart';
+import 'package:abe_app/features/venue/domain/models/commercial_venue.dart';
+import 'package:abe_app/features/wallet/domain/services/wallet_and_ledger_service.dart';
 import 'package:abe_app/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,7 +19,9 @@ void main() {
   testWidgets(
     'AbeApp Client shell navigates Nail Artists Near You -> Look Detail -> Profile -> Auth',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const AbeApp(previewMode: false));
+      await tester.pumpWidget(
+        const AbeApp(previewMode: false, allowDevSwitcher: true),
+      );
 
       expect(find.text('Glossit'), findsOneWidget);
       expect(find.text('Nail Artists Near You'), findsOneWidget);
@@ -62,7 +76,9 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
-      await tester.pumpWidget(const AbeApp(previewMode: false));
+      await tester.pumpWidget(
+        const AbeApp(previewMode: false, allowDevSwitcher: true),
+      );
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('client_bottom_nav')), findsOneWidget);
@@ -112,13 +128,19 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(MasterAdminCommandCentreScreen), findsOneWidget);
+      expect(find.byType(AdminShellScaffold), findsOneWidget);
+      expect(find.byKey(const Key('admin_nav_rail')), findsNothing);
+      expect(find.byKey(const Key('admin_bottom_nav')), findsNothing);
+      expect(find.text('Disputes'), findsWidgets);
     },
   );
 
   testWidgets(
     'AbeApp Founder Preview Mode hides Partner Salon and Admin roles',
     (WidgetTester tester) async {
-      await tester.pumpWidget(const AbeApp(previewMode: true));
+      await tester.pumpWidget(
+        const AbeApp(previewMode: true, allowDevSwitcher: true),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('dev_switch_view_button')));
@@ -129,6 +151,101 @@ void main() {
       expect(find.byKey(const Key('role_switch_tech')), findsOneWidget);
       expect(find.byKey(const Key('role_switch_salonPartner')), findsNothing);
       expect(find.byKey(const Key('role_switch_admin')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'AbeApp hides dev role switcher when ALLOW_DEV_SWITCHER is false',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(const AbeApp());
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('dev_switch_view_button')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'CheckoutPaymentScreen forwards lookId and scheduledAt to PeachPaymentsGatewayAdapter',
+    (WidgetTester tester) async {
+      Map<String, dynamic>? capturedPayload;
+      final wallet = WalletAndLedgerService();
+      final startLock = AppointmentStartLockService();
+      final paymentService = CheckoutPaymentService(
+        walletService: wallet,
+        startLockService: startLock,
+        peachAdapter: PeachPaymentsGatewayAdapter(
+          createSessionTransport: (payload) async {
+            capturedPayload = payload;
+            return <String, dynamic>{
+              'checkoutSession': <String, dynamic>{
+                'reference': 'GLOSSIT_PP_TEST_01',
+                'sessionId': 'pp_sess_01',
+                'authorizationUrl':
+                    'https://eu-test.oppwa.com/v1/checkouts/GLOSSIT_PP_TEST_01',
+                'status': 'pending',
+              },
+            };
+          },
+        ),
+      );
+      final venue = CommercialVenue(
+        id: 'venue_cpt_seapoint_01',
+        name: 'Atelier Rose Studio, Sea Point',
+        city: 'CPT',
+        suburb: 'Sea Point',
+        address: '142 Regent Road, Sea Point, Cape Town',
+        type: CommercialVenueType.verifiedStudio,
+        isVerified: true,
+      );
+      final contract = VisualContractItem(
+        id: 'vc_cpt_r4_test',
+        techId: 'tech_cpt_01',
+        techDisplayName: 'Nadia Jacobs',
+        techTierBadge: TechTierBadge.certifiedPro,
+        photoUrl: 'https://assets.glossit.co.za/cpt/nadia_biab_french.jpg',
+        title: 'Sculpted Almond BIAB & Micro French',
+        basePriceZar: 450,
+        baseDurationMinutes: 90,
+        city: 'CPT',
+        venueId: venue.id,
+        venueName: venue.name,
+        venueType: venue.type,
+      );
+      final quote = const BookingCalculatorService().calculateQuote(
+        contract: contract,
+      );
+      final scheduledAt = DateTime.utc(2026, 12, 20, 14, 30);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AbeTheme.lightTheme,
+          home: CheckoutPaymentScreen(
+            bookingId: 'bk_r4_test_01',
+            clientId: 'client_r4_test',
+            clientEmail: 'client@glossit.co.za',
+            contract: contract,
+            quote: quote,
+            venueSelection: BookingVenueSelection(
+              venueType: BookingVenueType.verifiedStudio,
+              verifiedStudioId: venue.id,
+              venue: venue,
+            ),
+            paymentService: paymentService,
+            scheduledAt: scheduledAt,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final payButton = find.byKey(const Key('checkout_pay_button'));
+      await tester.ensureVisible(payButton);
+      await tester.tap(payButton);
+      await tester.pumpAndSettle();
+
+      expect(capturedPayload, isNotNull);
+      expect(capturedPayload!['lookId'], 'vc_cpt_r4_test');
+      expect(capturedPayload!['scheduledAtIso'], '2026-12-20T14:30:00.000Z');
+      expect(find.text('Booking Confirmed'), findsOneWidget);
     },
   );
 }

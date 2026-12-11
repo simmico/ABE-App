@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:abe_app/features/booking/data/hardware_security_adapters.dart';
 import 'package:abe_app/features/booking/domain/models/appointment_lock_models.dart';
 import 'package:abe_app/features/booking/domain/services/appointment_start_lock_service.dart';
 import 'package:abe_app/features/booking/presentation/screens/tech_start_appointment_screen.dart';
@@ -335,6 +336,185 @@ void main() {
 
       expect(find.byKey(const Key('pin_lockout_banner')), findsOneWidget);
       expect(service.supportAlerts, hasLength(1));
+    });
+
+    testWidgets('supports nitrile-glove live selfie fallback on TechStartAppointmentScreen', (tester) async {
+      final service = AppointmentStartLockService(
+        secureRandom: Random(15),
+        biometricAdapter: _ConfigurableBiometricAdapter(shouldPass: false),
+      );
+      final pinView = service.generatePinForConfirmedBooking(
+        bookingId: 'bk_ui_gloves',
+        clientId: 'client_gloves',
+        techId: 'tech_gloves',
+      );
+      var selfieCalled = false;
+      AppointmentStartOutcome? startedOutcome;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TechStartAppointmentScreen(
+            bookingId: 'bk_ui_gloves',
+            techId: 'tech_gloves',
+            clientName: 'Zanele M.',
+            lookTitle: 'Milky Rose Builder Overlay',
+            venueName: 'Glossit Studio, Sea Point',
+            priceZar: 380,
+            durationMinutes: 75,
+            lockService: service,
+            onSelfieFallback: ({required techId, required reason}) async {
+              selfieCalled = true;
+              expect(techId, equals('tech_gloves'));
+              return true;
+            },
+            onAppointmentStarted: (outcome) => startedOutcome = outcome,
+          ),
+        ),
+      );
+
+      final selfieBtn = find.byKey(const Key('start_selfie_fallback_button'));
+      await tester.ensureVisible(selfieBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(selfieBtn);
+      await tester.pumpAndSettle();
+
+      expect(selfieCalled, isTrue);
+      expect(
+        service
+            .getTechLockStatus(bookingId: 'bk_ui_gloves', techId: 'tech_gloves')
+            .biometricVerified,
+        isTrue,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Verified'),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Verified'), findsOneWidget);
+
+      for (final digit in pinView.pinCode.split('')) {
+        final keyFinder = find.byKey(Key('pin_digit_$digit'));
+        await tester.ensureVisible(keyFinder);
+        await tester.tap(keyFinder);
+        await tester.pump();
+      }
+
+      final submitBtn = find.byKey(const Key('start_appointment_submit_button'));
+      await tester.ensureVisible(submitBtn);
+      await tester.tap(submitBtn);
+      await tester.pumpAndSettle();
+
+      expect(startedOutcome?.success, isTrue);
+      expect(startedOutcome?.bookingStatus, equals('in_progress'));
+    });
+  });
+
+  group('LocalAuthBiometricAdapter & CloudFunctionsService Start Lock (PB-M2)', () {
+    test('LocalAuthBiometricAdapter passes biometrics and falls back to live selfie for nitrile gloves', () async {
+      var selfieCalls = 0;
+      final passingAdapter = LocalAuthBiometricAdapter(
+        isBiometricAvailableOverride: () async => true,
+        authenticateWithBiometricsOverride: (_) async => true,
+        selfieFallback: ({required techId, required reason}) async {
+          selfieCalls++;
+          return true;
+        },
+      );
+
+      expect(
+        await passingAdapter.authenticateTech(
+          techId: 'tech_bio_1',
+          reason: 'Verify identity',
+        ),
+        isTrue,
+      );
+      expect(passingAdapter.lastAttemptUsedSelfieFallback, isFalse);
+      expect(selfieCalls, equals(0));
+
+      final glovesAdapter = LocalAuthBiometricAdapter(
+        isBiometricAvailableOverride: () async => true,
+        authenticateWithBiometricsOverride: (_) async => false,
+        selfieFallback: ({required techId, required reason}) async {
+          selfieCalls++;
+          return techId == 'tech_bio_1';
+        },
+      );
+
+      expect(
+        await glovesAdapter.authenticateTech(
+          techId: 'tech_bio_1',
+          reason: 'Verify identity',
+        ),
+        isTrue,
+      );
+      expect(glovesAdapter.lastAttemptUsedSelfieFallback, isTrue);
+      expect(selfieCalls, equals(1));
+
+      final strictNoFallback = LocalAuthBiometricAdapter(
+        isBiometricAvailableOverride: () async => false,
+        allowSelfieFallbackOnFailure: false,
+      );
+      expect(
+        await strictNoFallback.authenticateTech(
+          techId: 'tech_bio_1',
+          reason: 'Verify identity',
+        ),
+        isFalse,
+      );
+    });
+
+    test('CloudFunctionsService.verifyAppointmentStartLock integrates with AppointmentStartLockService remote sessions', () async {
+      String? calledFn;
+      Map<String, dynamic>? calledPayload;
+
+      final functionsService = CloudFunctionsService(
+        callableTransport: (functionName, payload) async {
+          calledFn = functionName;
+          calledPayload = payload;
+          return <String, dynamic>{
+            'success': true,
+            'bookingStatus': 'in_progress',
+            'remainingAttempts': 5,
+            'isLocked': false,
+            'message': 'Biometric and 4-digit PIN verified. Appointment is now in progress.',
+          };
+        },
+      );
+
+      final service = AppointmentStartLockService(
+        biometricAdapter: LocalAuthBiometricAdapter(
+          isBiometricAvailableOverride: () async => true,
+          authenticateWithBiometricsOverride: (_) async => true,
+        ),
+        remoteVerifyHandler: functionsService.verifyAppointmentStartLock,
+      );
+
+      service.registerRemoteTechSession(
+        bookingId: 'bk_remote_1',
+        techId: 'tech_remote_1',
+      );
+
+      expect(await service.verifyTechBiometric(
+        bookingId: 'bk_remote_1',
+        techId: 'tech_remote_1',
+      ), isTrue);
+
+      final outcome = await service.submitPinAndStartAppointmentAsync(
+        bookingId: 'bk_remote_1',
+        techId: 'tech_remote_1',
+        enteredPin: '4829',
+      );
+
+      expect(calledFn, equals('verifyAppointmentStartLock'));
+      expect(calledPayload, equals(<String, dynamic>{
+        'bookingId': 'bk_remote_1',
+        'enteredPin': '4829',
+        'biometricVerified': true,
+      }));
+      expect(outcome.success, isTrue);
+      expect(outcome.bookingStatus, equals('in_progress'));
+      expect(service.statusForBooking('bk_remote_1'), equals('in_progress'));
     });
   });
 }

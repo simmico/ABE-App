@@ -2,15 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 /// Central brand and aesthetic configuration for Glossit.
 ///
-/// Holds the brand name, tagline, launch cities, asset paths, typography families,
+/// Holds the brand name, tagline, typography families,
 /// and the official Warm Luxury ("Dusty Rose & Alabaster Studio") colour palette
 /// so they can be managed from a single source of truth.
 abstract final class BrandConfig {
   /// Full official brand name.
   static const String appName = 'Glossit';
-
-  /// Short brand name for compact badges and headers.
-  static const String shortName = 'Glossit';
 
   /// Official brand tagline in UK/South African English (zero em-dashes).
   static const String tagline =
@@ -21,25 +18,10 @@ abstract final class BrandConfig {
       'Every appointment takes place at a verified commercial studio or partner salon. '
       'No residential house calls are permitted.';
 
-  /// Co-founder names for internal admin and brand credits.
-  static const String founderBrandAndCptOps = 'Aqeelah';
-  static const String founderTechAndJhbOps = 'Rio';
-
-  /// Supported launch city codes and labels.
-  static const List<String> launchCityCodes = <String>['CPT', 'JHB'];
-
   static const Map<String, String> cityDisplayNames = <String, String>{
     'CPT': 'Cape Town (CPT)',
     'JHB': 'Johannesburg (JHB)',
   };
-
-  /// Asset paths (swappable in one place).
-  static const String logoPrimaryAsset =
-      'assets/branding/glossit_logo_primary.svg';
-  static const String logoMonogramAsset =
-      'assets/branding/glossit_monogram.svg';
-  static const String certifiedProSealAsset =
-      'assets/branding/certified_pro_seal.svg';
 
   /// Typography families.
   static const String signatureFontFamily = 'Alex Brush';
@@ -110,8 +92,14 @@ abstract final class BrandConfig {
     ),
   ];
 
-  /// Platform fee percentage (15%) and cancellation split constants.
+  /// Platform fee, pricing floor, chair-fee guard, and cancellation constants.
   /// Phase 1 launch policy: 100% credited to Client Glossit Wallet (0% client fee).
+  static const int minBasePriceZar = 250;
+  static const int minBasePriceCents = 25000;
+  static const int maxChairFeePercent = 35;
+  static const int maxHourlyChairRateCents = 100000;
+  static const int foundingArtistFreeBookingsLimit = 3;
+  static const int noShowCutoffMinutes = 15;
   static const double platformFeeRate = 0.15;
   static const double clientLateCancelWalletRefundRate = 1.00;
   static const double clientLateCancelTechCompensationRate = 0.00;

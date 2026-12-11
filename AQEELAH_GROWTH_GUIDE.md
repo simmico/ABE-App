@@ -74,27 +74,26 @@ You never have to stare at a blank screen wondering what to type or say. Use the
 ---
 
 ### Script 2: The Reply When They Complain About No-Shows or Time Wasters (Item 11)
-> "That is literally the exact reason we started building this! On our app, your portfolio photo is the booking button, with the exact price and time already locked in, and the client pays 100% upfront before they get your slot. Even better, if a client cancels late, you still get paid 25% automatically for your wasted time.
+> "That is literally the exact reason we started building Glossit! On our app, your actual nail photo is the booking button, with your exact price, exact duration, and optional add-ons locked in before they book. Clients pay 100% upfront to secure your slot, and every booking happens inside a verified commercial studio or Glossit Partner Salon (never house calls). In Phase 1, client cancellations credit 100% to their Glossit Wallet to rebook, while no-shows past the 15-minute cutoff are handled via Admin rather than a free refund.
 >
-> We are picking just 10 Founding Techs in Cape Town to launch with at 0% platform fee on your first 3 bookings. Your work is definitely the standard we want. Would you be keen for me to save you one of the Founding spots?"
+> We are onboarding our first 10 Founding Artists in Cape Town and Johannesburg at 0% Glossit platform fee on your first 3 completed bookings (if you use a Partner Salon chair, the hourly chair-use fee, pro-rated in 30-minute blocks, is shown upfront before you accept the slot). Your work meets our Founding Artist standard. Would you like me to reserve a Founding spot and build a free preview profile for you?"
 
 ---
 
 ### Script 3: The 30-Second Voice Note to Interested Techs (Item 12)
-*Tip: Smile while you record it! If you stumble over a word, do not worry, because it makes you sound like a real human rather than a script.*
+*Tip: Smile while you record it! If you stumble over a word, do not worry, because it makes you sound like a warm, real human rather than a script.*
 
-> "Hey [Name], thank you so much for your reply! I'm so excited to have you on our Founding Tech list for Cape Town. To get your profile preview ready for you to see, all I need is 5 photos of your favourite sets that you've done recently, along with what you charge for each of those 5 looks and roughly how long each one takes you. Whenever you have a gap today or tomorrow, just send them through here and I'll build your preview page for you!"
+> "Hey [Name], thank you so much for your reply! I'm really glad to have you on the Founding Artist list for Cape Town. To put your preview profile together, please send me 5 recent, unedited, natural-light photos of your favourite sets (no heavy filters), along with your exact price for each set and the exact chair time in minutes including prep and clean-up. Send them through whenever you have a gap today or tomorrow, and I'll send you a preview of how your Glossit page looks!"
 
 ---
 
 ### Script 4: The 5-Minute Warm Onboarding Call (Item 14)
 *Tip: Keep these 3 simple points in front of you during the call so you feel relaxed.*
 
-> "Hi [Name]! It's Aqeelah here from ABE. Thank you so much for sending your nail photos through, they look stunning and I've approved all of them for your Founding profile! I just wanted to say a quick hello so you have a real voice to the name, and quickly let you know how appointments work on the day:
-> 1. Clients pay 100% upfront when they book your photo.
-> 2. When the client sits in your chair, you'll type their 4-digit PIN into your phone to start the booking, and snap one quick photo of their finished nails inside the app when you're done.
-> 3. Your payouts go straight to your bank weekly, or you can cash out instantly whenever you need.
-> Are you currently working from a commercial salon chair, or would you like us to match your bookings with one of our partner salons in Cape Town?"
+> "Hi [Name]! It's Aqeelah here from Glossit. Thank you so much for sending your nail photos through, they look great and we have approved them for your Founding Artist profile! I just wanted to say a quick hello so you have a real voice to the name, and quickly let you know how appointments work once bookings go live:
+> 1. Clients pay 100% upfront via Peach Payments when they book your photo, and once payments go live and your SA bank details are verified, completed bookings pay out weekly every Thursday.
+> 2. When the client sits in your chair, you complete a quick biometric or live in-app selfie check (handy if you are wearing gloves) and type their 4-digit PIN into your phone to start the booking, then snap one quick live photo of their finished nails inside the app when you're done.
+> 3. Are you currently working from a verified commercial salon or studio chair, or would you like us to match your bookings with one of our verified Partner Salons in Cape Town?"
 
 ---
 
@@ -104,4 +103,4 @@ You never have to stare at a blank screen wondering what to type or say. Use the
 > "Hi there! Hope your week is going well. My name is Aqeelah. I noticed you have a really lovely space here. Are the owner or manager around for 2 minutes by any chance?
 >
 > *(When speaking to the owner/manager):*
-> We are launching a nail booking platform in Cape Town that connects pre-vetted, top-rated independent nail techs with paying clients. For safety reasons, we do not allow house calls on our app, so every booking has to happen inside a proper salon. Instead of techs working from home, we partner with independent salons like yours so our verified techs can use one of your spare stations during your quieter mid-week hours, and your salon earns a guaranteed fee on every booking with zero marketing cost to you. I brought a quick 1-page summary showing how it works. Could I leave this with you and grab your WhatsApp or email to follow up on Thursday?"
+> We are launching Glossit, a nail booking platform in Cape Town and Johannesburg that connects pre-vetted, top-rated independent nail artists with paying clients. For safety reasons, we do not allow house calls on our app, so every booking has to happen inside a proper salon. Instead of artists working from home, we partner with independent salons like yours so our vetted artists can use one of your spare stations during your quieter mid-week hours, and you earn an hourly chair-use fee, pro-rated in 30-minute blocks, per completed booking with zero marketing cost (plus your salon keeps 100% of any direct retail or extra service upsells). I brought a quick 1-page summary showing how it works. Could I leave this with you and grab your WhatsApp or email to follow up on Thursday?"

@@ -9,12 +9,13 @@ import {
 import { verifyGatewayWebhookSignature } from './signatureVerifier.js';
 
 /**
- * Idempotent South African payment webhook processor.
+ * Idempotent South African Peach Payments (Growth Plan) webhook processor.
  *
- * Verifies cryptographic signatures, enforces positive ZAR amounts,
- * Strict Venue-Only checks, pending_payment -> confirmed state guards,
- * generates a CSPRNG 4-digit client-only PIN, appends an immutable
- * double-entry ledger record, and triggers notifications.
+ * Enforces `peach_payments` only, verifies HMAC-SHA256 signatures, enforces positive
+ * ZAR amounts, Strict Venue-Only checks, pending_payment -> confirmed state guards,
+ * records cardFingerprint / registrationId for EGM-07 anti-collusion, generates a
+ * CSPRNG 4-digit client-only PIN, appends an immutable ledger record, and triggers
+ * confirmation notifications.
  */
 export class PaymentWebhookProcessor {
   constructor({ store, notificationDispatcher, secrets, pinGenerator } = {}) {
@@ -26,8 +27,15 @@ export class PaymentWebhookProcessor {
 
   async processWebhook({ provider, rawBody, signatureHeader }) {
     const cleanProvider = sanitiseSingleLine(provider, 32).toLowerCase();
-    const secret = this.secrets[cleanProvider];
+    if (cleanProvider !== 'peach_payments') {
+      const error = new Error(
+        `Unsupported payment webhook provider "${cleanProvider}". Only peach_payments is accepted.`
+      );
+      error.statusCode = 400;
+      throw error;
+    }
 
+    const secret = this.secrets[cleanProvider];
     const signatureValid = verifyGatewayWebhookSignature({
       provider: cleanProvider,
       rawBody,
@@ -135,6 +143,9 @@ export class PaymentWebhookProcessor {
       reference: normalised.reference,
       amountPaidCents: normalised.amountPaidCents,
       pinCode,
+      cardFingerprint: normalised.cardFingerprint,
+      registrationId: normalised.registrationId,
+      cardMeta: normalised.cardMeta,
       nowIso,
     });
 
@@ -173,10 +184,35 @@ export class PaymentWebhookProcessor {
       bookingId: booking.id,
       reference: normalised.reference,
       amountPaidCents: normalised.amountPaidCents,
+      cardFingerprint: normalised.cardFingerprint,
+      registrationId: normalised.registrationId,
+      collusionFlagged: Boolean(commitOutcome?.collusionFlagged),
       pinGenerated: true,
       notificationsDispatched: notificationResult ? notificationResult.dispatched.length : 0,
     };
   }
+}
+
+function buildCardFingerprint(body, registrationId) {
+  const explicit = sanitiseSingleLine(
+    String(body.cardFingerprint || body.card?.fingerprint || ''),
+    128
+  );
+  if (explicit) {
+    return explicit;
+  }
+  const bin = sanitiseSingleLine(String(body.card?.bin || ''), 12);
+  const last4 = sanitiseSingleLine(String(body.card?.last4 || ''), 4);
+  const expMonth = sanitiseSingleLine(String(body.card?.expiryMonth || ''), 2);
+  const expYear = sanitiseSingleLine(String(body.card?.expiryYear || ''), 4);
+  if (bin && last4) {
+    return crypto
+      .createHash('sha256')
+      .update(`${bin}:${last4}:${expMonth}:${expYear}`)
+      .digest('hex')
+      .slice(0, 32);
+  }
+  return registrationId || null;
 }
 
 export function normaliseGatewayPayload(provider, body) {
@@ -184,91 +220,58 @@ export function normaliseGatewayPayload(provider, body) {
     throw new Error('Malformed webhook JSON payload.');
   }
 
-  if (provider === 'paystack') {
-    const event = sanitiseSingleLine(String(body.event || ''), 64);
-    const data = body.data || {};
-    const meta = data.metadata || {};
-    const isPaidEvent = event === 'charge.success' && data.status === 'success';
-    if (!isPaidEvent) {
-      return { eventType: event, isPaidEvent: false };
-    }
-    const reference = sanitiseFirestoreId(String(data.reference || ''), 'reference');
-    const bookingId = sanitiseFirestoreId(String(meta.bookingId || ''), 'bookingId');
-    const idempotencyKey = sanitiseFirestoreId(
-      String(meta.idempotencyKey || reference),
-      'idempotencyKey'
-    );
-    return {
-      eventType: event,
-      isPaidEvent: true,
-      reference,
-      bookingId,
-      idempotencyKey,
-      amountPaidCents: Math.round(Number(data.amount || 0)),
-      currency: sanitiseSingleLine(String(data.currency || 'ZAR'), 8).toUpperCase(),
-    };
+  if (provider !== 'peach_payments') {
+    const err = new Error(`Unsupported payment webhook provider: ${provider}`);
+    err.statusCode = 400;
+    throw err;
   }
 
-  if (provider === 'peach_payments') {
-    const resultCode = String(body.result?.code || '');
-    const isSuccess = /^000\.(000|100)\./.test(resultCode) || body.status === 'succeeded';
-    const eventType = sanitiseSingleLine(String(body.type || 'payment'), 64);
-    if (!isSuccess) {
-      return { eventType, isPaidEvent: false };
-    }
-    const custom = body.customParameters || {};
-    const reference = sanitiseFirestoreId(
-      String(body.merchantTransactionId || body.id || ''),
-      'reference'
-    );
-    const bookingId = sanitiseFirestoreId(String(custom.bookingId || ''), 'bookingId');
-    const idempotencyKey = sanitiseFirestoreId(
-      String(custom.idempotencyKey || reference),
-      'idempotencyKey'
-    );
-    const amountCents = Math.round(Number(body.amount || 0) * 100);
-    return {
-      eventType,
-      isPaidEvent: true,
-      reference,
-      bookingId,
-      idempotencyKey,
-      amountPaidCents: amountCents,
-      currency: sanitiseSingleLine(String(body.currency || 'ZAR'), 8).toUpperCase(),
-    };
+  const resultCode = String(body.result?.code || '');
+  const isSuccess = /^000\.(000|100)\./.test(resultCode) || body.status === 'succeeded';
+  const eventType = sanitiseSingleLine(String(body.type || 'payment'), 64);
+  if (!isSuccess) {
+    return { eventType, isPaidEvent: false };
   }
 
-  if (provider === 'payjustnow') {
-    const status = sanitiseSingleLine(String(body.status || ''), 40).toUpperCase();
-    const isSuccess = status === 'APPROVED' || status === 'PAID' || status === 'SETTLED';
-    const eventType = sanitiseSingleLine(String(body.event || status), 64);
-    if (!isSuccess) {
-      return { eventType, isPaidEvent: false };
-    }
-    const reference = sanitiseFirestoreId(
-      String(body.merchantReference || body.orderToken || ''),
-      'reference'
-    );
-    const bookingId = sanitiseFirestoreId(
-      String(body.bookingId || body.metadata?.bookingId || ''),
-      'bookingId'
-    );
-    const idempotencyKey = sanitiseFirestoreId(
-      String(body.idempotencyKey || reference),
-      'idempotencyKey'
-    );
-    return {
-      eventType,
-      isPaidEvent: true,
-      reference,
-      bookingId,
-      idempotencyKey,
-      amountPaidCents: Math.round(Number(body.amountCents || 0)),
-      currency: sanitiseSingleLine(String(body.currency || 'ZAR'), 8).toUpperCase(),
-    };
-  }
+  const custom = body.customParameters || {};
+  const reference = sanitiseFirestoreId(
+    String(body.merchantTransactionId || body.id || ''),
+    'reference'
+  );
+  const bookingId = sanitiseFirestoreId(String(custom.bookingId || ''), 'bookingId');
+  const idempotencyKey = sanitiseFirestoreId(
+    String(custom.idempotencyKey || reference),
+    'idempotencyKey'
+  );
+  const amountCents = Math.round(Number(body.amount || 0) * 100);
+  const rawRegId = String(body.registrationId || body.card?.registrationId || custom.registrationId || '');
+  const registrationId = rawRegId.trim() ? sanitiseSingleLine(rawRegId, 160) : null;
+  const cardFingerprint = buildCardFingerprint(body, registrationId);
 
-  throw new Error(`Unsupported payment webhook provider: ${provider}`);
+  const last4 = sanitiseSingleLine(String(body.card?.last4 || ''), 4);
+  const cardMeta =
+    registrationId && /^\d{4}$/.test(last4)
+      ? {
+          last4,
+          cardBrand: sanitiseSingleLine(String(body.paymentBrand || body.card?.brand || 'Card'), 40),
+          expiryMonth: sanitiseSingleLine(String(body.card?.expiryMonth || '01'), 2).padStart(2, '0'),
+          expiryYear: sanitiseSingleLine(String(body.card?.expiryYear || '29'), 4),
+          bankName: sanitiseSingleLine(String(body.card?.issuer || ''), 80),
+        }
+      : null;
+
+  return {
+    eventType,
+    isPaidEvent: true,
+    reference,
+    bookingId,
+    idempotencyKey,
+    amountPaidCents: amountCents,
+    currency: sanitiseSingleLine(String(body.currency || 'ZAR'), 8).toUpperCase(),
+    registrationId,
+    cardFingerprint,
+    cardMeta,
+  };
 }
 
 export class InMemoryWebhookStore {
@@ -277,6 +280,9 @@ export class InMemoryWebhookStore {
     this.bookingPins = new Map();
     this.processedWebhooks = new Map();
     this.ledgerEntries = [];
+    this.savedCardTokens = new Map();
+    this.cardFingerprints = new Map(); // fingerprint -> Set(clientIds)
+    this.collusionFlags = [];
     for (const b of seedBookings) {
       this.bookings.set(b.id, { ...b });
     }
@@ -299,6 +305,9 @@ export class InMemoryWebhookStore {
     reference,
     amountPaidCents,
     pinCode,
+    cardFingerprint = null,
+    registrationId = null,
+    cardMeta = null,
     nowIso,
   }) {
     if (this.processedWebhooks.has(dedupeKey)) {
@@ -312,12 +321,35 @@ export class InMemoryWebhookStore {
       return { idempotentReplay: true };
     }
 
+    let collusionFlagged = false;
+    if (cardFingerprint) {
+      const seenClients = this.cardFingerprints.get(cardFingerprint) || new Set();
+      if (seenClients.size > 0 && !seenClients.has(clientId)) {
+        collusionFlagged = true;
+        this.collusionFlags.push({
+          id: `col_card_${this.collusionFlags.length + 1}`,
+          flagType: 'duplicate_card_fingerprint',
+          bookingId,
+          clientId,
+          techId,
+          cardFingerprint,
+          registrationId,
+          priorClientIds: Array.from(seenClients),
+          createdAtIso: nowIso,
+        });
+      }
+      seenClients.add(clientId);
+      this.cardFingerprints.set(cardFingerprint, seenClients);
+    }
+
     this.bookings.set(bookingId, {
       ...existing,
       status: 'confirmed',
       paymentProvider: provider,
       paymentReference: reference,
       confirmedAtIso: nowIso,
+      ...(cardFingerprint ? { cardFingerprint } : {}),
+      ...(registrationId ? { registrationId } : {}),
     });
 
     this.bookingPins.set(bookingId, {
@@ -344,14 +376,28 @@ export class InMemoryWebhookStore {
       createdAtIso: nowIso,
     });
 
+    if (registrationId && cardMeta) {
+      const tokenId = `tok_pp_${sanitiseFirestoreId(registrationId, 'registrationId').slice(0, 48)}`;
+      this.savedCardTokens.set(tokenId, {
+        id: tokenId,
+        clientId,
+        provider,
+        authorizationCode: registrationId,
+        ...cardMeta,
+        createdAtIso: nowIso,
+      });
+    }
+
     this.processedWebhooks.set(dedupeKey, {
       dedupeKey,
       bookingId,
       reference,
       provider,
       amountPaidCents,
+      cardFingerprint,
+      registrationId,
       processedAtIso: nowIso,
     });
-    return { idempotentReplay: false };
+    return { idempotentReplay: false, collusionFlagged };
   }
 }

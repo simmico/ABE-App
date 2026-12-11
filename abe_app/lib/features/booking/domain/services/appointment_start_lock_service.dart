@@ -27,6 +27,12 @@ class DeviceBiometricVerificationAdapter
   }
 }
 
+typedef RemoteStartLockVerifier = Future<AppointmentStartOutcome> Function({
+  required String bookingId,
+  required String enteredPin,
+  required bool biometricVerified,
+});
+
 /// Server-authoritative service managing unique, randomised 4-digit booking PINs,
 /// biometric check-in, and brute-force rate limiting (5 failed attempts -> 15 min lock).
 class AppointmentStartLockService {
@@ -34,6 +40,7 @@ class AppointmentStartLockService {
     Random? secureRandom,
     BiometricVerificationAdapter? biometricAdapter,
     DateTime Function()? clock,
+    this.remoteVerifyHandler,
   })  : _random = secureRandom ?? Random.secure(),
         _biometricAdapter =
             biometricAdapter ?? const DeviceBiometricVerificationAdapter(),
@@ -45,8 +52,12 @@ class AppointmentStartLockService {
   final Random _random;
   final BiometricVerificationAdapter _biometricAdapter;
   final DateTime Function() _clock;
+  final RemoteStartLockVerifier? remoteVerifyHandler;
 
   final Map<String, BookingPinRecord> _pinStore = <String, BookingPinRecord>{};
+  final Map<String, TechBookingLockStatus> _remoteTechStates =
+      <String, TechBookingLockStatus>{};
+  final Map<String, String> _remoteTechOwners = <String, String>{};
   final Map<String, String> _bookingStatuses = <String, String>{};
   final List<SupportSecurityAlert> _supportAlerts = <SupportSecurityAlert>[];
 
@@ -138,13 +149,66 @@ class AppointmentStartLockService {
     );
   }
 
+  /// Registers a server-backed booking session for a technician without exposing
+  /// the client's 4-digit PIN on the technician's device.
+  void registerRemoteTechSession({
+    required String bookingId,
+    required String techId,
+    String bookingStatus = 'confirmed',
+    bool biometricVerified = false,
+    bool pinVerified = false,
+  }) {
+    final cleanBookingId = InputSanitiser.sanitiseText(bookingId, maxLength: 128);
+    final cleanTechId = InputSanitiser.sanitiseText(techId, maxLength: 128);
+    if (cleanBookingId.isEmpty || cleanTechId.isEmpty) {
+      throw ArgumentError('bookingId and techId are required.');
+    }
+    _remoteTechOwners[cleanBookingId] = cleanTechId;
+    _bookingStatuses[cleanBookingId] =
+        InputSanitiser.sanitiseText(bookingStatus, maxLength: 40);
+    _remoteTechStates[cleanBookingId] = TechBookingLockStatus(
+      bookingId: cleanBookingId,
+      failedAttempts: 0,
+      maxAttempts: maxFailedAttempts,
+      isLocked: false,
+      lockedUntilUtc: null,
+      biometricVerified: biometricVerified,
+      pinVerified: pinVerified,
+      supportAlertTriggered: false,
+    );
+  }
+
   /// Returns non-secret lock status for the assigned nail technician.
   TechBookingLockStatus getTechLockStatus({
     required String bookingId,
     required String techId,
   }) {
-    final record = _requireRecord(bookingId);
+    final cleanId = InputSanitiser.sanitiseText(bookingId, maxLength: 128);
     final cleanTechId = InputSanitiser.sanitiseText(techId, maxLength: 128);
+    final remoteState = _remoteTechStates[cleanId];
+    if (_pinStore[cleanId] == null && remoteState != null) {
+      final owner = _remoteTechOwners[cleanId];
+      if (owner != cleanTechId) {
+        throw StateError(
+          'Access denied: only the assigned technician may inspect lock status.',
+        );
+      }
+      final now = _clock().toUtc();
+      final locked = remoteState.lockedUntilUtc != null &&
+          now.isBefore(remoteState.lockedUntilUtc!);
+      return TechBookingLockStatus(
+        bookingId: remoteState.bookingId,
+        failedAttempts: locked ? remoteState.failedAttempts : (remoteState.lockedUntilUtc != null ? 0 : remoteState.failedAttempts),
+        maxAttempts: maxFailedAttempts,
+        isLocked: locked,
+        lockedUntilUtc: locked ? remoteState.lockedUntilUtc : null,
+        biometricVerified: remoteState.biometricVerified,
+        pinVerified: remoteState.pinVerified,
+        supportAlertTriggered: remoteState.supportAlertTriggered,
+      );
+    }
+
+    final record = _requireRecord(cleanId);
     if (cleanTechId != record.techId) {
       throw StateError(
         'Access denied: only the assigned technician may inspect lock status.',
@@ -174,8 +238,36 @@ class AppointmentStartLockService {
     required String bookingId,
     required String techId,
   }) async {
-    final record = _requireRecord(bookingId);
+    final cleanId = InputSanitiser.sanitiseText(bookingId, maxLength: 128);
     final cleanTechId = InputSanitiser.sanitiseText(techId, maxLength: 128);
+
+    final remoteState = _remoteTechStates[cleanId];
+    if (_pinStore[cleanId] == null && remoteState != null) {
+      if (_remoteTechOwners[cleanId] != cleanTechId) {
+        throw StateError(
+          'Access denied: biometric verification must be performed by the assigned technician.',
+        );
+      }
+      final passed = await _biometricAdapter.authenticateTech(
+        techId: cleanTechId,
+        reason: 'Confirm your identity before entering the client 4-digit PIN.',
+      );
+      if (passed) {
+        _remoteTechStates[cleanId] = TechBookingLockStatus(
+          bookingId: remoteState.bookingId,
+          failedAttempts: remoteState.failedAttempts,
+          maxAttempts: remoteState.maxAttempts,
+          isLocked: remoteState.isLocked,
+          lockedUntilUtc: remoteState.lockedUntilUtc,
+          biometricVerified: true,
+          pinVerified: remoteState.pinVerified,
+          supportAlertTriggered: remoteState.supportAlertTriggered,
+        );
+      }
+      return passed;
+    }
+
+    final record = _requireRecord(cleanId);
     if (cleanTechId != record.techId) {
       throw StateError(
         'Access denied: biometric verification must be performed by the assigned technician.',
@@ -191,6 +283,125 @@ class AppointmentStartLockService {
       _pinStore[record.bookingId] = record.copyWith(biometricVerified: true);
     }
     return passed;
+  }
+
+  /// Runs live front-camera selfie verification when biometrics are blocked
+  /// (e.g. technician wearing nitrile gloves).
+  Future<bool> verifyTechSelfieFallback({
+    required String bookingId,
+    required String techId,
+    Future<bool> Function({required String techId, required String reason})?
+        selfieRunner,
+  }) async {
+    final cleanId = InputSanitiser.sanitiseText(bookingId, maxLength: 128);
+    final cleanTechId = InputSanitiser.sanitiseText(techId, maxLength: 128);
+
+    final remoteState = _remoteTechStates[cleanId];
+    final record = _pinStore[cleanId];
+    if (record == null && remoteState == null) {
+      throw StateError('No PIN record found for booking $cleanId.');
+    }
+    final expectedTech = record?.techId ?? _remoteTechOwners[cleanId];
+    if (cleanTechId != expectedTech) {
+      throw StateError(
+        'Access denied: selfie verification must be performed by the assigned technician.',
+      );
+    }
+
+    const reason =
+        'Take a live selfie to confirm your identity while wearing gloves.';
+    final passed = selfieRunner != null
+        ? await selfieRunner(techId: cleanTechId, reason: reason)
+        : await _biometricAdapter.authenticateTech(
+            techId: cleanTechId,
+            reason: reason,
+          );
+
+    if (passed) {
+      if (record != null) {
+        _pinStore[record.bookingId] = record.copyWith(biometricVerified: true);
+      }
+      if (remoteState != null) {
+        _remoteTechStates[cleanId] = TechBookingLockStatus(
+          bookingId: remoteState.bookingId,
+          failedAttempts: remoteState.failedAttempts,
+          maxAttempts: remoteState.maxAttempts,
+          isLocked: remoteState.isLocked,
+          lockedUntilUtc: remoteState.lockedUntilUtc,
+          biometricVerified: true,
+          pinVerified: remoteState.pinVerified,
+          supportAlertTriggered: remoteState.supportAlertTriggered,
+        );
+      }
+    }
+    return passed;
+  }
+
+  /// Async PIN submission supporting optional server-authoritative Cloud Function
+  /// verification (`verifyAppointmentStartLock`), falling back to the local
+  /// engine in offline/unit-test environments.
+  Future<AppointmentStartOutcome> submitPinAndStartAppointmentAsync({
+    required String bookingId,
+    required String techId,
+    required String enteredPin,
+    bool requireBiometric = true,
+  }) async {
+    final verifier = remoteVerifyHandler;
+    if (verifier == null) {
+      return submitPinAndStartAppointment(
+        bookingId: bookingId,
+        techId: techId,
+        enteredPin: enteredPin,
+        requireBiometric: requireBiometric,
+      );
+    }
+
+    final cleanBookingId = InputSanitiser.sanitiseText(bookingId, maxLength: 128);
+    final cleanTechId = InputSanitiser.sanitiseText(techId, maxLength: 128);
+    final status = getTechLockStatus(bookingId: cleanBookingId, techId: cleanTechId);
+
+    if (requireBiometric && !status.biometricVerified) {
+      return AppointmentStartOutcome(
+        success: false,
+        bookingStatus: statusForBooking(cleanBookingId),
+        message: 'Complete biometric verification before entering the client PIN.',
+        remainingAttempts: status.remainingAttempts,
+        isLocked: status.isLocked,
+        lockedUntilUtc: status.lockedUntilUtc,
+        supportAlertTriggered: status.supportAlertTriggered,
+      );
+    }
+
+    final cleanPin = enteredPin.trim();
+    if (!RegExp(r'^\d{4}$').hasMatch(cleanPin)) {
+      return AppointmentStartOutcome(
+        success: false,
+        bookingStatus: statusForBooking(cleanBookingId),
+        message: 'Enter all 4 digits of the client PIN.',
+        remainingAttempts: status.remainingAttempts,
+        isLocked: status.isLocked,
+      );
+    }
+
+    final outcome = await verifier(
+      bookingId: cleanBookingId,
+      enteredPin: cleanPin,
+      biometricVerified: status.biometricVerified || !requireBiometric,
+    );
+
+    _bookingStatuses[cleanBookingId] = outcome.bookingStatus;
+    _remoteTechStates[cleanBookingId] = TechBookingLockStatus(
+      bookingId: cleanBookingId,
+      failedAttempts: (maxFailedAttempts - outcome.remainingAttempts)
+          .clamp(0, maxFailedAttempts),
+      maxAttempts: maxFailedAttempts,
+      isLocked: outcome.isLocked,
+      lockedUntilUtc: outcome.lockedUntilUtc,
+      biometricVerified: status.biometricVerified,
+      pinVerified: outcome.success,
+      supportAlertTriggered: outcome.supportAlertTriggered,
+    );
+    return outcome;
   }
 
   /// Verifies the entered 4-digit PIN and transitions the booking to `in_progress`.

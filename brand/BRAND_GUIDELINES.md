@@ -56,3 +56,15 @@
 - [x] Bundled `AlexBrush-Regular.ttf` in `abe_app/pubspec.yaml` and implemented `GlossitSplashScreen` (right-handed 5-shade tonal manicure with 1:1 brush tracking) wired into `abe_app/lib/main.dart`.
 - [x] Applied Brush Cursive `Glossit` logo wordmark to the Splash Screen, Welcome/Sign-In header, and Explore Feed AppBar.
 - [x] Rebranded `abe_app/`, `public-site/`, `founder-hub/`, `functions/`, and root docs from ABE to **Glossit**, verified all tests, and deployed live on Firebase Hosting (`https://abe-beauty-sa-6cc5a.web.app`).
+
+---
+
+## 5. Phase D Seasonal Themes (Post-Launch Admin Presets)
+*(Extracted from archived `docs/archive/chats/CHAT_BRAND_STUDIO.md` for post-launch implementation)*
+
+- **Admin-Toggleable Presets (No App Store Release Required):** Once core launch stabilises in Phase D / v1.1+, define a `SeasonalThemePreset` config in `abe_app/lib/core/config/brand_config.dart` and `feature_flags.dart` (toggled via Remote Config / Admin Console):
+  - **February (Valentine's & Galentine's):** *Velvet Rose & Ruby Chrome* accent preset + bestie promos.
+  - **August (SA Women's Month):** *Champagne Gold & Soft Lilac/Blush* preset + SA Nail Artist spotlights.
+  - **October (Spooky Glam):** *Midnight Plum, Espresso & Burnt Copper* dark-luxury editorial accents (never bright orange/black).
+  - **December (Festive & CPT/JHB Summer):** *Sunlit Champagne, Coral Blush & Shimmer* preset + holiday booking tags.
+  - **April / Heritage / Spring:** Optional subtle badge and banner swaps.

@@ -13,11 +13,11 @@
 
 ## 1. Core Concept and Value Proposition
 - **The Problem:** South Africa's beauty industry suffers from a trust deficit (the "Inspo vs. Reality" gap) and slow 20-minute WhatsApp booking back-and-forths.
-- **The Solution (The Visual Contract):** A visual-first booking marketplace starting with **Nails** for the MVP launch. A technician's portfolio acts as a **Digital Contract**: every portfolio photo has a fixed base price and duration for that exact look.
-- **Modifiers and Add-ons:** The base photo price covers the exact look shown, with optional toggle modifiers configured by the tech (such as *Soak-off / Removal*, *Extra Length*, or *Nail Repair*) that automatically add to the total price and duration.
+- **The Solution (Booked Nail Look / Visual Contract):** A visual-first booking marketplace starting with **Nails** for the MVP launch. A technician's portfolio acts as a **Digital Contract**: every portfolio photo has a fixed base price (minimum **R250** catalogue floor) and exact duration for that exact look (use *"booked nail look"* / *"look listing"* in customer-facing UI copy).
+- **Modifiers and Add-ons:** The base photo price covers the exact look shown, with optional toggle modifiers configured by the tech (such as *Own Soak-Off*, *Foreign Soak-Off*, *Extra Length*, *Nail Repair*, *Accent Art*, and *Full-Set French/Chrome*) that automatically add to the total price and duration.
 - **Strict Venue-Only Policy (No House Calls):** For client and technician safety, **no house calls or home visits are permitted**. Every appointment must take place at either:
   1. **A Verified Salon or Commercial Studio** (where the tech already works or rents a station), OR
-  2. **An "Empty Chair" Partner Salon** (independent salons and nail bars that list their idle chairs during quiet hours in exchange for a chair fee or split per booking).
+  2. **An "Empty Chair" Partner Salon** (independent salons and nail bars with a signed 1-page addendum that list their idle chairs during quiet hours in exchange for an **hourly chair-use fee, pro-rated in 30-minute blocks**, capped at `<= 35%` of the look price; host salons keep **100%** of any direct retail or extra service upsells).
 
 ---
 
@@ -35,34 +35,34 @@
 
 ---
 
-## 3. Product Mechanics (Phase 1 MVP vs. Phase 2)
+## 3. Product Mechanics (Phase 1 Launch vs. Post-Launch v1.1+)
 
 ### Phase 1: Core Nail Marketplace MVP
-1. **Visual Contract Feed and Booking:**
-   - Browse verified nail looks by city (CPT / JHB), style, price, and availability.
-   - Instant booking with upfront payment (Card, Instant EFT, or PayJustNow BNPL).
+1. **Booked Nail Looks Feed and Booking:**
+   - Browse verified nail looks by city (CPT / JHB), style, price (`>= R250`), and availability.
+   - Instant booking with 100% upfront payment via **Peach Payments (Growth Plan)**: Card, Instant EFT / Pay by Bank, Apple Pay, Google Pay, and Capitec Pay.
 2. **The Grading and Verification System (Free-Market Pricing + Merit Badges):**
-   - Techs set their own prices (regulated by market demand), paired with clear tier badges:
+   - Techs set their own prices (`>= R250` floor, subject to the `Chair Fee <= 35%` guard at Partner Salons), paired with clear tier badges:
      - **Rising Tech:** Entry tier upon onboarding and venue verification.
-     - **Verified Tech:** Unlocked after completing a set number of bookings with high ratings and consistent in-app completion photos.
-     - **Certified Pro:** The highest standard. Earned either through sustained top-tier performance OR fast-tracked via a live physical or video skill assessment graded by Aqeelah.
+     - **Verified Tech:** Unlocked after **10+ completed bookings**, **4.7+ star average rating**, and audited live in-app completion photos.
+     - **Certified Pro:** The highest standard. Fast-tracked via Aqeelah's 6-standard, 12-point quality audition (`>= 10/12` average across 5 unedited sets, zero automatic fails).
 3. **Anti-Fraud and Appointment Lifecycle ("Before/After Lock"):**
-   - **Start of Appointment:** The tech must pass a **Biometric Check (FaceID/Selfie)** and enter the client's **randomised 4-digit booking PIN** (generated per booking) to start the job timer. *No PIN/Biometric = No Payout.*
+   - **Start of Appointment:** The tech must pass a **Biometric / Live Selfie Check** (supporting nitrile-glove selfie fallback) and enter the client's **randomised 4-digit booking PIN** (generated server-side per booking) to start the job timer. *No PIN/Biometric = No Payout.*
    - **End of Appointment (Dispute Protection):** The tech must take an **in-app live camera photo** (gallery uploads are blocked) of the finished nails to close the job.
    - **Dispute Resolution:** If a client disputes the quality, admins compare three photos side-by-side: (1) The booked **Portfolio Photo**, (2) The Tech's live **Completion Photo**, and (3) The Client's **Complaint Photo**.
 4. **Financial Engine and Closed-Loop Wallet ("The Float"):**
-   - **Platform Fee:** 15% commission per booking.
-   - **Payouts:** Weekly or bi-weekly automated payouts to techs, with an **Instant Cash-Out** option for a small fee.
+   - **Platform Fee:** **15%** commission per booking (**0%** on a Founding Artist's first 3 completed bookings).
+   - **3-Line Ledger & Weekly Thursday Batch Payouts:** Single Peach merchant account collects 100%, writes an immutable 3-line Firestore ledger (`platformFee`, `salonChairFee`, `artistNet`), and pays out weekly every Thursday via Peach `realtime-eft` batch payouts. *(Instant Cash-Out and in-house salon POS are deferred post-launch.)*
    - **Closed-Loop Customer Wallet:** Customers cannot withdraw cash. Refunds are credited to their in-app wallet (cash refunds are a last resort).
-   - **Cancellation Policy:**
-     - *Tech Cancels:* The client receives 100% wallet credit plus a discount voucher towards their next booking with any tech (or re-routing to another available tech nearby).
-     - *Client Late Cancellation:* 75% is refunded to the client's Glossit Wallet, and 25% is paid to the tech to cover their lost chair time.
+   - **Cancellation Policy (Phase 1 Launch):**
+     - *Client Cancellation (before 15-minute no-show cutoff):* **100%** credited automatically to the client's Glossit Wallet (0% client fee; serial cancellations and repeat pair loops tracked quietly for Admin). Past the 15-minute cutoff, self-service refund is blocked and routed to Admin review.
+     - *Tech Cancellation:* **100%** credited to the client's Glossit Wallet plus a single-use apology voucher (`GLOSSIT_CARE_*`, R75, min spend R250). Artists get 3 free cancellations per 90 days before review.
 
-### Phase 2: Post-Traction Expansion (Deferred from MVP)
+### Post-Launch (v1.1+): Expansion (Deferred from Soft Launch)
 - **B2B "Stock-Up" Supply Store:** Techs buy nail supplies directly in the app using their "Pending Payouts" (zero upfront capital), delivered via local suppliers and Pargo.
 - **The Monthly "Beauty Box":** Curated customer subscription boxes with influencer early-unboxings and "Golden Ticket" mystery extras.
 - **Squad Parties and Bridal Packages:** Group bookings hosted at partner salons or venues.
-- **Additional Beauty Categories:** Expanding from Nails into Wigs/Hair and Lashes/Brows.
+- **PayJustNow BNPL & Additional Beauty Categories:** Expanding payment options (PayJustNow) and categories from Nails into Wigs/Hair and Lashes/Brows.
 
 ---
 
@@ -79,7 +79,7 @@ To make planning, learning, and execution effortless for both Aqeelah and Rio, t
 
 ---
 
-## 5. Recommended Tech Stack (Core Mobile Platform)
-- **Mobile App (Client and Tech Views):** **Flutter** (Single codebase compiling natively to iOS and Android, plus Web Admin Portal).
-- **Backend and Database:** **Firebase** (Auth, Cloud Firestore, Cloud Functions, Cloud Storage for portfolio and completion photos) or **Supabase** (PostgreSQL, Auth, and Storage).
-- **Payments (South Africa):** **Paystack** or **Peach Payments** (Card tokenisation, Instant EFT, split/payout APIs) + **PayJustNow** (BNPL integration).
+## 5. Locked Tech Stack (Core Platform)
+- **Mobile App & Web Admin:** **Flutter** (Single codebase compiling natively to iOS and Android, plus responsive 6-workspace Web Admin Portal).
+- **Backend and Database:** **Firebase** (`abe-beauty-sa-6cc5a`, region `africa-south1`: Firebase Auth, Cloud Firestore, Cloud Functions v2, Cloud Storage, Firebase Hosting, App Check, Remote Config, FCM, Crashlytics).
+- **Payments (South Africa):** **Peach Payments (Growth Plan)** only at soft launch (Card tokenisation, Instant EFT / Pay by Bank, Apple/Google/Capitec Pay, webhooks, and Thursday `realtime-eft` batch payouts). PayJustNow BNPL and secondary gateways are deferred post-launch.

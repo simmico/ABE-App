@@ -33,7 +33,10 @@ void main() {
     test('rejects below-minimum price, out-of-bounds duration, and unverified venues', () {
       final repo = VisualContractRepository();
 
-      // Price below R150
+      expect(VisualContractRepository.minBasePriceZar, 250);
+      expect(TechPortfolioUploadScreen.minBasePriceZar, 250);
+
+      // Price below R250 floor
       expect(
         () => repo.createVisualContract(
           techId: 'tech_cpt_01',
@@ -41,12 +44,25 @@ void main() {
           techTierBadge: TechTierBadge.certifiedPro,
           photoUrl: 'https://assets.abe.co.za/cpt/nadia_new.jpg',
           title: 'Classic Gel Overlay',
-          basePriceZar: 90,
+          basePriceZar: 249,
           baseDurationMinutes: 60,
           venueId: 'venue_cpt_seapoint_01',
         ),
         throwsArgumentError,
       );
+
+      // Exact R250 floor succeeds
+      final floorCreated = repo.createVisualContract(
+        techId: 'tech_cpt_01',
+        techDisplayName: 'Nadia Jacobs',
+        techTierBadge: TechTierBadge.certifiedPro,
+        photoUrl: 'https://assets.abe.co.za/cpt/nadia_new.jpg',
+        title: 'Classic Gel Overlay Floor',
+        basePriceZar: 250,
+        baseDurationMinutes: 60,
+        venueId: 'venue_cpt_seapoint_01',
+      );
+      expect(floorCreated.basePriceZar, 250);
 
       // Duration above 300 minutes
       expect(
@@ -75,7 +91,40 @@ void main() {
           baseDurationMinutes: 75,
           venueId: 'unverified_residential_house_01',
         ),
-        throwsArgumentError,
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message.toString(),
+            'message',
+            allOf(
+              contains('Look listing'),
+              isNot(contains('Visual Contract')),
+            ),
+          ),
+        ),
+      );
+
+      // Short title error uses user-facing 'Look listing' terminology
+      expect(
+        () => repo.createVisualContract(
+          techId: 'tech_cpt_01',
+          techDisplayName: 'Nadia Jacobs',
+          techTierBadge: TechTierBadge.certifiedPro,
+          photoUrl: 'https://assets.abe.co.za/cpt/nadia_new.jpg',
+          title: 'Gel',
+          basePriceZar: 400,
+          baseDurationMinutes: 75,
+          venueId: 'venue_cpt_seapoint_01',
+        ),
+        throwsA(
+          isA<ArgumentError>().having(
+            (e) => e.message.toString(),
+            'message',
+            allOf(
+              contains('Look listing'),
+              isNot(contains('Visual Contract')),
+            ),
+          ),
+        ),
       );
 
       // Title mentioning house calls

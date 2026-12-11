@@ -1,10 +1,11 @@
 import '../../../../core/utils/input_sanitiser.dart';
 
-/// Double-entry ledger entry classifications for ABE's financial engine.
+/// Double-entry ledger entry classifications for Glossit's financial engine.
 enum LedgerEntryType {
   bookingGrossPayment('booking_gross_payment', 'Booking Gross Payment'),
-  platformCommission('platform_commission', '15% Platform Fee'),
-  techPendingEarning('tech_pending_earning', 'Pending Appointment Earnings'),
+  platformCommission('platform_commission_15pct', '15% Platform Fee'),
+  salonChairFeeCredit('salon_chair_fee_credit', 'Partner Salon Chair Fee'),
+  techPendingEarning('tech_net_earning', 'Pending Appointment Earnings'),
   clientWalletCredit('client_wallet_credit', 'Wallet Credit'),
   clientWalletSpend('client_wallet_spend', 'Applied at Checkout'),
   clientLateCancelRefund(
@@ -493,4 +494,149 @@ class CancellationSplitOutcome {
   final int techCompensatedCents;
   final String message;
   final PromoCouponRecord? apologyVoucher;
+}
+
+/// Failed beneficiary record inside a weekly Thursday Peach EFT [PayoutBatchSummary].
+class PayoutBatchFailedBeneficiary {
+  PayoutBatchFailedBeneficiary({
+    required String beneficiaryId,
+    required String name,
+    required String reason,
+  })  : beneficiaryId = InputSanitiser.sanitiseText(beneficiaryId, maxLength: 128),
+        name = InputSanitiser.sanitiseText(name, maxLength: 120),
+        reason = InputSanitiser.sanitiseText(reason, maxLength: 240) {
+    if (this.beneficiaryId.isEmpty ||
+        this.name.isEmpty ||
+        this.reason.isEmpty) {
+      throw ArgumentError(
+        'PayoutBatchFailedBeneficiary requires non-empty beneficiaryId, name, and reason.',
+      );
+    }
+  }
+
+  final String beneficiaryId;
+  final String name;
+  final String reason;
+
+  factory PayoutBatchFailedBeneficiary.fromJson(Map<String, dynamic> json) {
+    return PayoutBatchFailedBeneficiary(
+      beneficiaryId: (json['beneficiaryId'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      reason: (json['reason'] ?? '').toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'beneficiaryId': beneficiaryId,
+      'name': name,
+      'reason': reason,
+    };
+  }
+}
+
+/// Weekly Thursday Peach `realtime-eft` batch payout summary (`payout_batches/{batchId}`).
+class PayoutBatchSummary {
+  PayoutBatchSummary({
+    required String id,
+    required String scheduledDateIso,
+    required String status,
+    required String peachBatchReference,
+    required int techCount,
+    required int salonCount,
+    required int totalAmountCents,
+    List<PayoutBatchFailedBeneficiary> failedBeneficiaries =
+        const <PayoutBatchFailedBeneficiary>[],
+  })  : id = InputSanitiser.sanitiseText(id, maxLength: 128),
+        scheduledDateIso =
+            InputSanitiser.sanitiseText(scheduledDateIso, maxLength: 64),
+        status = _validateStatus(status),
+        peachBatchReference =
+            InputSanitiser.sanitiseText(peachBatchReference, maxLength: 128),
+        techCount = InputSanitiser.requireNonNegativeInt(
+          techCount,
+          fieldName: 'techCount',
+        ),
+        salonCount = InputSanitiser.requireNonNegativeInt(
+          salonCount,
+          fieldName: 'salonCount',
+        ),
+        totalAmountCents = InputSanitiser.requireNonNegativeInt(
+          totalAmountCents,
+          fieldName: 'totalAmountCents',
+        ),
+        failedBeneficiaries = List<PayoutBatchFailedBeneficiary>.unmodifiable(
+          failedBeneficiaries,
+        ) {
+    if (this.id.isEmpty || this.scheduledDateIso.isEmpty) {
+      throw ArgumentError(
+        'PayoutBatchSummary requires non-empty id and scheduledDateIso.',
+      );
+    }
+  }
+
+  static const Set<String> allowedStatuses = <String>{
+    'scheduled',
+    'processing',
+    'settled',
+    'partial_failure',
+  };
+
+  static String _validateStatus(String raw) {
+    final clean = InputSanitiser.sanitiseText(raw, maxLength: 32).toLowerCase();
+    if (!allowedStatuses.contains(clean)) {
+      throw ArgumentError.value(
+        raw,
+        'status',
+        'PayoutBatchSummary.status must be one of ${allowedStatuses.join(', ')}.',
+      );
+    }
+    return clean;
+  }
+
+  final String id;
+  final String scheduledDateIso;
+  final String status;
+  final String peachBatchReference;
+  final int techCount;
+  final int salonCount;
+  final int totalAmountCents;
+  final List<PayoutBatchFailedBeneficiary> failedBeneficiaries;
+
+  double get totalAmountZar => totalAmountCents / 100.0;
+
+  factory PayoutBatchSummary.fromJson(Map<String, dynamic> json) {
+    final rawFailed = json['failedBeneficiaries'];
+    final failed = rawFailed is Iterable
+        ? rawFailed
+            .whereType<Map<String, dynamic>>()
+            .map(PayoutBatchFailedBeneficiary.fromJson)
+            .toList()
+        : const <PayoutBatchFailedBeneficiary>[];
+
+    return PayoutBatchSummary(
+      id: (json['id'] ?? '').toString(),
+      scheduledDateIso: (json['scheduledDateIso'] ?? '').toString(),
+      status: (json['status'] ?? 'scheduled').toString(),
+      peachBatchReference: (json['peachBatchReference'] ?? '').toString(),
+      techCount: (json['techCount'] as num?)?.toInt() ?? 0,
+      salonCount: (json['salonCount'] as num?)?.toInt() ?? 0,
+      totalAmountCents: (json['totalAmountCents'] as num?)?.toInt() ?? 0,
+      failedBeneficiaries: failed,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'id': id,
+      'scheduledDateIso': scheduledDateIso,
+      'status': status,
+      'peachBatchReference': peachBatchReference,
+      'techCount': techCount,
+      'salonCount': salonCount,
+      'totalAmountCents': totalAmountCents,
+      'failedBeneficiaries':
+          failedBeneficiaries.map((b) => b.toJson()).toList(),
+    };
+  }
 }

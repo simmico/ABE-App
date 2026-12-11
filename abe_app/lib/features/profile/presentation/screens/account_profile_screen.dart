@@ -2,15 +2,17 @@
 
 import '../../../../core/config/brand_config.dart';
 import '../../../../core/services/firebase_backend_service.dart';
+import '../../../auth/domain/models/tech_profile.dart';
+import '../../../booking/domain/models/booking_modifier.dart';
 import '../../../legal/presentation/screens/legal_document_screen.dart';
 import '../../../venue/domain/models/commercial_venue.dart';
 
-/// Top-level workspace roles supported by the ABE application shell.
+/// Top-level workspace roles supported by the Glossit application shell.
 enum AbeAppRole {
   client('Client', 'Browse nearby nail artists, book verified venues, and manage wallet'),
   tech('Nail Artist', 'Manage calendar, looks, earnings, and profile'),
   salonPartner('Partner Salon', 'Free live chair diary, staff logins, and Empty Chair revenue'),
-  admin('Operations & Admin', '3-photo disputes, warehouse fulfilment, and UAC');
+  admin('Operations & Admin', 'Artists, salons, disputes, payouts, and UAC');
 
   const AbeAppRole(this.label, this.subtitle);
 
@@ -32,7 +34,13 @@ class AccountProfileScreen extends StatefulWidget {
     required this.onRoleSelected,
     required this.onOpenAuth,
     this.onUpdateProfile,
+    this.onUpdateProfileDetails,
+    this.onUpdateTechSettings,
     this.onAccountDeleted,
+    this.initialPhone,
+    this.initialBio = '',
+    this.initialPreferredVenueIds,
+    this.initialDefaultExtras,
     this.initialBookingRemindersEnabled = true,
     this.onBookingRemindersChanged,
     this.verifiedVenues,
@@ -49,7 +57,22 @@ class AccountProfileScreen extends StatefulWidget {
   final ValueChanged<AbeAppRole> onRoleSelected;
   final VoidCallback onOpenAuth;
   final void Function(String fullName, String email)? onUpdateProfile;
+  final void Function({
+    required String fullName,
+    required String email,
+    required String phone,
+    required String bio,
+  })? onUpdateProfileDetails;
+  final void Function({
+    required List<String> preferredVenueIds,
+    required List<TechExtraOption> defaultExtras,
+    required String bio,
+  })? onUpdateTechSettings;
   final VoidCallback? onAccountDeleted;
+  final String? initialPhone;
+  final String initialBio;
+  final List<String>? initialPreferredVenueIds;
+  final List<TechExtraOption>? initialDefaultExtras;
   final bool initialBookingRemindersEnabled;
   final ValueChanged<bool>? onBookingRemindersChanged;
   final List<CommercialVenue>? verifiedVenues;
@@ -66,32 +89,14 @@ class AccountProfileScreen extends StatefulWidget {
 }
 
 class _AccountProfileScreenState extends State<AccountProfileScreen> {
-  static const Map<String, List<String>> _salonsByCity =
-      <String, List<String>>{
-    'CPT': <String>[
-      'Atelier Rose Studio, Sea Point',
-      'Cavendish Lane Nail Bar, Claremont',
-      'Canal Walk Partner Salon, Century City',
-    ],
-    'JHB': <String>[
-      'House of Alabaster, Rosebank',
-      'Sandton Square Studio, Sandton',
-      '7th Street Beauty Collective, Melville',
-    ],
-  };
+  static const String _defaultPhone = '+27 82 456 7890';
 
   late bool _bookingRemindersEnabled;
   bool _autoDetectCity = false;
-  String _phoneNumber = '+27 82 456 7890';
-  String _bio = '';
-  final Set<String> _preferredSalons = <String>{
-    'Atelier Rose Studio, Sea Point',
-  };
-  final List<_EditableExtra> _globalExtras = <_EditableExtra>[
-    _EditableExtra(name: 'Soak-Off / Removal', priceZar: 80, durationMinutes: 30, enabled: true),
-    _EditableExtra(name: 'Extra Length', priceZar: 60, durationMinutes: 15, enabled: true),
-    _EditableExtra(name: 'Single Nail Repair', priceZar: 45, durationMinutes: 15, enabled: true),
-  ];
+  late String _phoneNumber;
+  late String _bio;
+  final Set<String> _preferredVenueIds = <String>{};
+  late List<_EditableExtra> _globalExtras;
 
   String get _effectiveCity =>
       widget.activeCityFilter.toUpperCase() == 'JHB' ? 'JHB' : 'CPT';
@@ -120,52 +125,131 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
     return _fallbackVenueSpecs[code] ?? _fallbackVenueSpecs['CPT']!;
   }
 
-  List<String> get _citySalons {
-    final live = (widget.verifiedVenues ?? const <CommercialVenue>[])
-        .where((v) => v.isVerified && v.city == _effectiveCity)
-        .map((v) => v.name)
-        .toList();
-    if (live.isNotEmpty) return live;
-    return _salonsByCity[_effectiveCity] ?? _salonsByCity['CPT']!;
-  }
-
-  Set<String> get _activeCitySelectedSalons {
-    final valid = _preferredSalons.where(_citySalons.contains).toSet();
-    if (valid.isEmpty && _citySalons.isNotEmpty) {
-      return <String>{_citySalons.first};
+  Set<String> get _activeCitySelectedVenueIds {
+    final options = _venueOptionsForCity(_effectiveCity);
+    final cityIds = options.map((v) => v.id).toSet();
+    final valid = _preferredVenueIds.where(cityIds.contains).toSet();
+    if (valid.isEmpty && options.isNotEmpty) {
+      return <String>{options.first.id};
     }
     return valid;
+  }
+
+  List<_EditableExtra> _buildInitialExtras() {
+    final hydrated = widget.initialDefaultExtras;
+    if (hydrated != null && hydrated.isNotEmpty) {
+      return hydrated
+          .map(
+            (e) => _EditableExtra(
+              id: e.id,
+              name: e.name,
+              priceZar: e.additionalPriceZar,
+              durationMinutes: e.additionalDurationMinutes,
+              enabled: true,
+            ),
+          )
+          .toList();
+    }
+    return BookingModifier.standardPresets()
+        .map(
+          (m) => _EditableExtra(
+            id: m.id,
+            name: m.name,
+            priceZar: m.priceZar,
+            durationMinutes: m.durationMinutes,
+            enabled: true,
+          ),
+        )
+        .toList();
+  }
+
+  void _initPreferredVenues(String cityCode) {
+    _preferredVenueIds.clear();
+    final options = _venueOptionsForCity(cityCode);
+    final seeded = widget.initialPreferredVenueIds;
+    if (seeded != null && seeded.isNotEmpty) {
+      for (final raw in seeded.take(TechProfile.maxPreferredVenues)) {
+        final match = options.where((o) => o.id == raw || o.name == raw);
+        if (match.isNotEmpty) {
+          _preferredVenueIds.add(match.first.id);
+        } else if (raw.trim().isNotEmpty) {
+          _preferredVenueIds.add(raw.trim());
+        }
+      }
+    }
+    _syncPreferredSalonsToCity(cityCode);
   }
 
   @override
   void initState() {
     super.initState();
     _bookingRemindersEnabled = widget.initialBookingRemindersEnabled;
+    final cleanPhone = widget.initialPhone?.trim();
+    _phoneNumber =
+        cleanPhone != null && cleanPhone.isNotEmpty ? cleanPhone : _defaultPhone;
+    _bio = widget.initialBio;
+    _globalExtras = _buildInitialExtras();
+    _initPreferredVenues(_effectiveCity);
   }
 
   @override
   void didUpdateWidget(covariant AccountProfileScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.activeCityFilter != widget.activeCityFilter) {
+    if (oldWidget.activeCityFilter != widget.activeCityFilter ||
+        oldWidget.verifiedVenues != widget.verifiedVenues) {
       _syncPreferredSalonsToCity(_effectiveCity);
     }
     if (oldWidget.initialBookingRemindersEnabled !=
         widget.initialBookingRemindersEnabled) {
       _bookingRemindersEnabled = widget.initialBookingRemindersEnabled;
     }
+    if (oldWidget.initialPhone != widget.initialPhone &&
+        widget.initialPhone != null &&
+        widget.initialPhone!.trim().isNotEmpty) {
+      _phoneNumber = widget.initialPhone!.trim();
+    }
+    if (oldWidget.initialBio != widget.initialBio) {
+      _bio = widget.initialBio;
+    }
+    if (oldWidget.initialPreferredVenueIds != widget.initialPreferredVenueIds) {
+      _initPreferredVenues(_effectiveCity);
+    }
+    if (oldWidget.initialDefaultExtras != widget.initialDefaultExtras) {
+      _globalExtras = _buildInitialExtras();
+    }
   }
 
   void _syncPreferredSalonsToCity(String cityCode) {
-    final live = (widget.verifiedVenues ?? const <CommercialVenue>[])
-        .where((v) => v.isVerified && v.city == cityCode)
-        .map((v) => v.name)
-        .toList();
-    final citySalons =
-        live.isNotEmpty ? live : (_salonsByCity[cityCode] ?? _salonsByCity['CPT']!);
-    _preferredSalons.removeWhere((s) => !citySalons.contains(s));
-    if (_preferredSalons.isEmpty && citySalons.isNotEmpty) {
-      _preferredSalons.add(citySalons.first);
+    final options = _venueOptionsForCity(cityCode);
+    final cityIds = options.map((v) => v.id).toSet();
+    _preferredVenueIds.removeWhere((id) => !cityIds.contains(id));
+    if (_preferredVenueIds.isEmpty && options.isNotEmpty) {
+      _preferredVenueIds.add(options.first.id);
     }
+  }
+
+  void _emitTechSettings() {
+    final callback = widget.onUpdateTechSettings;
+    if (callback == null) return;
+    final extras = _globalExtras
+        .where((extra) => extra.enabled)
+        .take(15)
+        .map(
+          (extra) => TechExtraOption(
+            id: extra.id,
+            name: extra.name,
+            additionalPriceZar: extra.priceZar,
+            additionalDurationMinutes: extra.durationMinutes,
+          ),
+        )
+        .toList();
+    callback(
+      preferredVenueIds: _activeCitySelectedVenueIds
+          .take(TechProfile.maxPreferredVenues)
+          .toList(),
+      defaultExtras: extras,
+      bio: _bio,
+    );
   }
 
   Future<void> _openLocationMoveRequestDialog() async {
@@ -200,7 +284,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
   }
 
   void _openPreferredSalonsSheet() {
-    final citySalons = _citySalons;
+    final cityVenues = _venueOptionsForCity(_effectiveCity);
     final cityName = (BrandConfig.cityDisplayNames[_effectiveCity] ?? _effectiveCity)
         .replaceAll(RegExp(r'\s*\([^)]*\)'), '');
 
@@ -215,7 +299,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
         final textTheme = Theme.of(sheetContext).textTheme;
         return StatefulBuilder(
           builder: (context, setSheetState) {
-            final selected = _activeCitySelectedSalons;
+            final selectedIds = _activeCitySelectedVenueIds;
             return SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
@@ -235,24 +319,27 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    for (final salon in citySalons)
+                    for (final venue in cityVenues)
                       CheckboxListTile(
+                        key: Key('preferred_salon_checkbox_${venue.id}'),
                         contentPadding: EdgeInsets.zero,
                         activeColor: BrandConfig.roseDark,
-                        title: Text(salon, style: textTheme.bodyMedium),
-                        value: selected.contains(salon),
+                        title: Text(venue.name, style: textTheme.bodyMedium),
+                        value: selectedIds.contains(venue.id),
                         onChanged: (checked) {
                           setState(() {
                             _syncPreferredSalonsToCity(_effectiveCity);
                             if (checked == true) {
-                              if (_preferredSalons.length < 5) {
-                                _preferredSalons.add(salon);
+                              if (_preferredVenueIds.length <
+                                  TechProfile.maxPreferredVenues) {
+                                _preferredVenueIds.add(venue.id);
                               }
-                            } else if (_preferredSalons.length > 1) {
-                              _preferredSalons.remove(salon);
+                            } else if (_preferredVenueIds.length > 1) {
+                              _preferredVenueIds.remove(venue.id);
                             }
                           });
                           setSheetState(() {});
+                          _emitTechSettings();
                         },
                       ),
                     const SizedBox(height: 8),
@@ -355,14 +442,22 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                 setState(() {
                   if (editIndex != null) {
                     _globalExtras[editIndex] = _EditableExtra(
+                      id: _globalExtras[editIndex].id,
                       name: name,
                       priceZar: price,
                       durationMinutes: mins,
                       enabled: _globalExtras[editIndex].enabled,
                     );
                   } else {
+                    final slug = name
+                        .toLowerCase()
+                        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+                        .replaceAll(RegExp(r'^_+|_+$'), '');
+                    final newId =
+                        'mod_${slug.isEmpty ? DateTime.now().millisecondsSinceEpoch : slug}';
                     _globalExtras.add(
                       _EditableExtra(
+                        id: newId,
                         name: name,
                         priceZar: price,
                         durationMinutes: mins,
@@ -371,6 +466,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                     );
                   }
                 });
+                _emitTechSettings();
                 onSaved();
                 Navigator.of(dialogContext).pop();
               },
@@ -395,7 +491,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
         return StatefulBuilder(
           builder: (context, setSheetState) {
             return SafeArea(
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -404,7 +500,12 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: <Widget>[
-                        Text('My Optional Extras', style: textTheme.headlineSmall),
+                        Expanded(
+                          child: Text(
+                            'My Optional Extras',
+                            style: textTheme.headlineSmall,
+                          ),
+                        ),
                         TextButton.icon(
                           key: const Key('profile_add_extra_button'),
                           onPressed: () => _openAddOrEditExtraDialog(
@@ -449,7 +550,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                                     ),
                                   ),
                                   Text(
-                                    '+R${_globalExtras[i].priceZar} â€¢ +${BrandConfig.formatDuration(_globalExtras[i].durationMinutes)}',
+                                    '+R${_globalExtras[i].priceZar} • +${BrandConfig.formatDuration(_globalExtras[i].durationMinutes)}',
                                     style: textTheme.bodySmall?.copyWith(
                                       color: BrandConfig.textMuted,
                                     ),
@@ -475,9 +576,11 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                               onPressed: () {
                                 setState(() => _globalExtras.removeAt(i));
                                 setSheetState(() {});
+                                _emitTechSettings();
                               },
                             ),
                             Switch.adaptive(
+                              key: Key('extra_switch_${_globalExtras[i].id}'),
                               activeTrackColor: BrandConfig.roseDark,
                               value: _globalExtras[i].enabled,
                               onChanged: (enabled) {
@@ -486,6 +589,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                                       _globalExtras[i].copyWith(enabled: enabled);
                                 });
                                 setSheetState(() {});
+                                _emitTechSettings();
                               },
                             ),
                           ],
@@ -527,6 +631,15 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
               _bio = bio;
             });
             widget.onUpdateProfile?.call(fullName, email);
+            widget.onUpdateProfileDetails?.call(
+              fullName: fullName,
+              email: email,
+              phone: phone,
+              bio: bio,
+            );
+            if (widget.activeRole == AbeAppRole.tech) {
+              _emitTechSettings();
+            }
           },
           onAccountDeleted: widget.onAccountDeleted ?? widget.onOpenAuth,
         ),
@@ -578,13 +691,13 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              'Visa â€¢â€¢â€¢â€¢ 4242',
+                              'Visa •••• 4242',
                               style: textTheme.titleSmall?.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             Text(
-                              'Default card â€¢ Expires 08/28',
+                              'Default card • Expires 08/28',
                               style: textTheme.bodySmall?.copyWith(
                                 color: BrandConfig.textMuted,
                               ),
@@ -685,7 +798,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
     final String cityLabel =
         (BrandConfig.cityDisplayNames[_effectiveCity] ?? _effectiveCity)
             .replaceAll(RegExp(r'\s*\([^)]*\)'), '');
-    final int selectedSalonCount = _activeCitySelectedSalons.length;
+    final int selectedSalonCount = _activeCitySelectedVenueIds.length;
     final int activeExtrasCount =
         _globalExtras.where((extra) => extra.enabled).length;
 
@@ -777,7 +890,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                         icon: Icons.storefront_outlined,
                         title: 'Preferred Salons',
                         subtitle:
-                            '$selectedSalonCount of 5 in $cityLabel â€¢ Location move',
+                            '$selectedSalonCount of 5 in $cityLabel • Location move',
                         onTap: _openPreferredSalonsSheet,
                       ),
                       const Divider(height: 1, color: BrandConfig.borderWarm),
@@ -789,7 +902,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                         onTap: _openGlobalExtrasSheet,
                       ),
                       const Divider(height: 1, color: BrandConfig.borderWarm),
-                    ] else ...<Widget>[
+                    ] else if (widget.activeRole != AbeAppRole.admin) ...<Widget>[
                       _ProfileMenuTile(
                         key: const Key('profile_menu_cards'),
                         icon: Icons.credit_card_outlined,
@@ -1134,24 +1247,28 @@ class _RoleCard extends StatelessWidget {
 
 class _EditableExtra {
   const _EditableExtra({
+    required this.id,
     required this.name,
     required this.priceZar,
     required this.durationMinutes,
     required this.enabled,
   });
 
+  final String id;
   final String name;
   final int priceZar;
   final int durationMinutes;
   final bool enabled;
 
   _EditableExtra copyWith({
+    String? id,
     String? name,
     int? priceZar,
     int? durationMinutes,
     bool? enabled,
   }) {
     return _EditableExtra(
+      id: id ?? this.id,
       name: name ?? this.name,
       priceZar: priceZar ?? this.priceZar,
       durationMinutes: durationMinutes ?? this.durationMinutes,

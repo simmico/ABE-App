@@ -1,5 +1,4 @@
 User-agent: *
 Allow: /
-Disallow: /admin-seeder.html
 
-Sitemap: https://abe.co.za/sitemap.xml
+Sitemap: https://glossit.co.za/sitemap.xml

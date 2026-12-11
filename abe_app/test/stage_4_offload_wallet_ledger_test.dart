@@ -1015,4 +1015,122 @@ void main() {
       },
     );
   });
+
+  group('Phase A PA-M2: 3-Line Ledger, PayoutBatchSummary & 15-Min No-Show Cutoff', () {
+    test('enforces 35% chair fee guard and writes 3-line ledger with salonChairFeeCredit', () {
+      final service = WalletAndLedgerService();
+
+      // Exceeding 35% chair fee (> R175 on R500) is rejected
+      expect(
+        () => service.recordCompletedBookingSettlement(
+          bookingId: 'bk_over_35',
+          techId: 'tech_p1',
+          grossAmountCents: 50000,
+          completionPhotoUrl: 'https://storage.abe.co.za/completions/over.jpg',
+          idempotencyKey: 'idem_over_35',
+          chairFeeCents: 17501,
+          salonVenueId: 'venue_cpt_seapoint_02',
+        ),
+        throwsArgumentError,
+      );
+
+      // Standard 15% fee + compliant chair fee writes 3 entries
+      service.recordCompletedBookingSettlement(
+        bookingId: 'bk_3line_std',
+        techId: 'tech_p1',
+        grossAmountCents: 50000, // R500
+        completionPhotoUrl: 'https://storage.abe.co.za/completions/std.jpg',
+        idempotencyKey: 'idem_3line_std',
+        chairFeeCents: 14250, // R142.50
+        salonVenueId: 'venue_cpt_seapoint_02',
+        artistCompletedBookingsCount: 3,
+      );
+
+      expect(service.platformRevenueCents, equals(7500)); // 15% of R500
+      expect(
+        service.getSalonPendingPayoutCents('venue_cpt_seapoint_02'),
+        equals(14250),
+      );
+      expect(
+        service.getTechAccount('tech_p1').unpaidNetEarningsCents,
+        equals(28250), // 50000 - 7500 - 14250
+      );
+
+      final entries = service.ledgerEntries
+          .where((e) => e.bookingId == 'bk_3line_std')
+          .toList();
+      expect(entries, hasLength(3));
+      expect(
+        entries.map((e) => e.entryType.code),
+        containsAll(<String>[
+          'platform_commission_15pct',
+          'salon_chair_fee_credit',
+          'tech_net_earning',
+        ]),
+      );
+    });
+
+    test('enforces 15-minute no-show cutoff and flags Admin no-show review', () {
+      final scheduledAt = DateTime.utc(2026, 12, 11, 10, 0);
+      final clock = _MutableClock(DateTime.utc(2026, 12, 11, 10, 15));
+      final service = WalletAndLedgerService(clock: clock.call);
+
+      // Exactly at +15m boundary is still allowed
+      final okOutcome = service.processCancellationSplit(
+        bookingId: 'bk_cutoff_ok',
+        clientId: 'client_ok',
+        techId: 'tech_ok',
+        paidAmountCents: 45000,
+        cancelledByTech: false,
+        idempotencyKey: 'cancel_cutoff_ok',
+        scheduledAt: scheduledAt,
+      );
+      expect(okOutcome.clientWalletCreditedCents, equals(45000));
+      expect(service.isFlaggedForNoShowReview('bk_cutoff_ok'), isFalse);
+
+      // 1 second past +15m cutoff throws StateError and flags for Admin review
+      clock.advance(const Duration(seconds: 1));
+      expect(
+        () => service.processCancellationSplit(
+          bookingId: 'bk_cutoff_late',
+          clientId: 'client_late',
+          techId: 'tech_late',
+          paidAmountCents: 45000,
+          cancelledByTech: false,
+          idempotencyKey: 'cancel_cutoff_late',
+          scheduledAt: scheduledAt,
+        ),
+        throwsStateError,
+      );
+      expect(service.isFlaggedForNoShowReview('bk_cutoff_late'), isTrue);
+      expect(service.getClientWallet('client_late').balanceCents, equals(0));
+    });
+
+    test('PayoutBatchSummary serialises failed Capitec/GoTyme 53* BANV beneficiaries', () {
+      final batch = PayoutBatchSummary.fromJson(<String, dynamic>{
+        'id': 'batch_2026_12_17',
+        'scheduledDateIso': '2026-12-17T08:00:00+02:00',
+        'status': 'partial_failure',
+        'peachBatchReference': 'PEACH-EFT-20261217-01',
+        'techCount': 12,
+        'salonCount': 4,
+        'totalAmountCents': 1850000,
+        'failedBeneficiaries': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'beneficiaryId': 'tech_capitec_01',
+            'name': 'Zinhle Dlamini',
+            'reason': 'BANV failure on Capitec Live Better 53* account',
+          },
+        ],
+      });
+
+      expect(batch.status, equals('partial_failure'));
+      expect(batch.totalAmountZar, equals(18500.0));
+      expect(batch.failedBeneficiaries, hasLength(1));
+      expect(
+        PayoutBatchSummary.fromJson(batch.toJson()).peachBatchReference,
+        equals('PEACH-EFT-20261217-01'),
+      );
+    });
+  });
 }

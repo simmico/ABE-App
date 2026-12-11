@@ -12,6 +12,7 @@ class DefaultFirebaseOptions {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
+        return ios;
       case TargetPlatform.macOS:
       case TargetPlatform.windows:
       case TargetPlatform.linux:
@@ -39,5 +40,16 @@ class DefaultFirebaseOptions {
     messagingSenderId: '168662738371',
     projectId: 'abe-beauty-sa-6cc5a',
     storageBucket: 'abe-beauty-sa-6cc5a.firebasestorage.app',
+  );
+
+  /// Placeholder iOS configuration targeting `abe-beauty-sa-6cc5a` until
+  /// `abe_app/ios/Runner/GoogleService-Info.plist` is downloaded on macOS.
+  static const FirebaseOptions ios = FirebaseOptions(
+    apiKey: 'REPLACE_WITH_IOS_API_KEY_FROM_GOOGLESERVICE_INFO_PLIST',
+    appId: '1:168662738371:ios:REPLACE_WITH_IOS_APP_ID',
+    messagingSenderId: '168662738371',
+    projectId: 'abe-beauty-sa-6cc5a',
+    storageBucket: 'abe-beauty-sa-6cc5a.firebasestorage.app',
+    iosBundleId: 'co.za.abe.abe_app',
   );
 }

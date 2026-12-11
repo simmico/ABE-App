@@ -2,15 +2,18 @@ import { sanitiseSingleLine, sanitiseText } from '../security/sanitiser.js';
 
 /**
  * Multi-channel appointment confirmation and reminder dispatcher
- * (Push / WhatsApp / Email) in UK/South African English with zero em-dashes.
+ * (FCM Push default for Phase 1 soft launch; WhatsApp / Email gated via flags)
+ * in UK/South African English with zero em-dashes.
  *
  * Security invariant: The 4-digit booking PIN is sent ONLY to the client's
  * notification channels and is NEVER included in any technician notification.
  */
 
 export class AppointmentNotificationDispatcher {
-  constructor({ transport } = {}) {
+  constructor({ transport, enableWhatsApp = false, enableEmail = false } = {}) {
     this.transport = transport || new InMemoryNotificationTransport();
+    this.enableWhatsApp = Boolean(enableWhatsApp);
+    this.enableEmail = Boolean(enableEmail);
   }
 
   async sendBookingConfirmedNotifications({
@@ -61,11 +64,14 @@ export class AppointmentNotificationDispatcher {
           pinIncluded: true,
         },
       },
-      {
+    ];
+
+    if (this.enableWhatsApp) {
+      clientReminderMessages.push({
         channel: 'whatsapp',
         recipientId: safePhone,
         bookingId: safeBookingId,
-        templateName: 'abe_booking_confirmed_client_za',
+        templateName: 'glossit_booking_confirmed_client_za',
         body: sanitiseText(
           `Glossit: Confirmed with ${safeTechName} at ${safeVenueName} ` +
             `(${safeAddress}) on ${safeScheduledAt}. Private start PIN: ${safePin}. ` +
@@ -77,8 +83,11 @@ export class AppointmentNotificationDispatcher {
           bookingId: safeBookingId,
           pinIncluded: true,
         },
-      },
-      {
+      });
+    }
+
+    if (this.enableEmail) {
+      clientReminderMessages.push({
         channel: 'email',
         recipientId: safeEmail,
         bookingId: safeBookingId,
@@ -88,7 +97,7 @@ export class AppointmentNotificationDispatcher {
         ),
         body:
           `Hi ${safeClientName},\n\n` +
-          `Your Visual Contract booking (${safeBookingId}) with ${safeTechName} is confirmed.\n` +
+          `Your Glossit nail booking (${safeBookingId}) with ${safeTechName} is confirmed.\n` +
           `Venue: ${safeVenueName}, ${safeAddress} (${safeCity})\n` +
           `When: ${safeScheduledAt}\n` +
           `Upfront Payment: R${amountZar}\n` +
@@ -99,8 +108,8 @@ export class AppointmentNotificationDispatcher {
           bookingId: safeBookingId,
           pinIncluded: true,
         },
-      },
-    ];
+      });
+    }
 
     // Tech receives confirmation WITHOUT the 4-digit PIN.
     const techNotification = {
@@ -158,12 +167,14 @@ export class AppointmentNotificationDispatcher {
       return [];
     }
 
+    const channels24h = this.enableWhatsApp ? ['push', 'whatsapp'] : ['push'];
+
     return [
       {
         id: `rem_24h_${bookingId}`,
         bookingId,
         clientId,
-        channels: ['push', 'whatsapp'],
+        channels: channels24h,
         recipientPhone: clientPhone || null,
         sendAtIso: new Date(startMs - 24 * 60 * 60 * 1000).toISOString(),
         message: sanitiseSingleLine(
@@ -190,6 +201,79 @@ export class AppointmentNotificationDispatcher {
   }
 }
 
+const NON_SENDABLE_BOOKING_STATUSES = new Set([
+  'cancelled_by_client',
+  'cancelled_by_tech',
+  'no_show_review',
+  'completed',
+]);
+
+export class ScheduledReminderJob {
+  constructor({ store, messaging, nowFn = () => new Date() } = {}) {
+    this.store = store;
+    this.messaging = messaging;
+    this.nowFn = nowFn;
+  }
+
+  async run() {
+    const nowIso = this.nowFn().toISOString();
+    const dueReminders = await this.store.listDueScheduledReminders(nowIso);
+    let sentCount = 0;
+    let skippedCount = 0;
+
+    for (const reminder of dueReminders) {
+      if (typeof this.store.getBooking === 'function' && reminder.bookingId) {
+        const booking = await this.store.getBooking(reminder.bookingId);
+        if (!booking || NON_SENDABLE_BOOKING_STATUSES.has(booking.status)) {
+          await this.store.markReminderStatus(reminder.id, {
+            status: 'cancelled',
+            processedAtIso: nowIso,
+          });
+          skippedCount++;
+          continue;
+        }
+      }
+
+      const user = await this.store.getUser(reminder.clientId);
+      const token = user?.fcmToken ? String(user.fcmToken).trim() : '';
+      const remindersOptIn = user?.bookingRemindersEnabled !== false;
+      if (!token || !remindersOptIn) {
+        await this.store.markReminderStatus(reminder.id, {
+          status: 'skipped_no_token',
+          processedAtIso: nowIso,
+        });
+        skippedCount++;
+        continue;
+      }
+
+      await this.messaging.send({
+        token,
+        notification: {
+          title: 'Glossit Appointment Reminder',
+          body: reminder.message,
+        },
+        data: {
+          bookingId: String(reminder.bookingId || ''),
+          reminderId: String(reminder.id || ''),
+          type: 'booking_reminder',
+        },
+      });
+      await this.store.markReminderStatus(reminder.id, {
+        status: 'sent',
+        sentAtIso: nowIso,
+      });
+      sentCount++;
+    }
+
+    return {
+      processedCount: dueReminders.length,
+      sentCount,
+      skippedCount,
+      nowIso,
+    };
+  }
+}
+
 export class InMemoryNotificationTransport {
   constructor() {
     this.sentMessages = [];
@@ -203,7 +287,12 @@ export class InMemoryNotificationTransport {
   }
 
   async scheduleReminder(reminder) {
-    this.scheduledReminders.push(reminder);
+    const idx = this.scheduledReminders.findIndex((r) => r.id === reminder.id);
+    if (idx >= 0) {
+      this.scheduledReminders[idx] = reminder;
+    } else {
+      this.scheduledReminders.push(reminder);
+    }
     return reminder;
   }
 }

@@ -53,8 +53,8 @@ class TechPortfolioUploadScreen extends StatefulWidget {
   final VoidCallback? onBack;
   final List<Widget>? appBarActions;
 
-  /// Minimum and maximum bounds for Visual Contract base prices and durations.
-  static const int minBasePriceZar = 150;
+  /// Minimum and maximum bounds for look listing base prices and durations.
+  static const int minBasePriceZar = BrandConfig.minBasePriceZar;
   static const int maxBasePriceZar = 5000;
   static const int minBaseDurationMinutes = 30;
   static const int maxBaseDurationMinutes = 300;
@@ -63,25 +63,25 @@ class TechPortfolioUploadScreen extends StatefulWidget {
     StudioPhotoSample(
       id: 'sample_biab_french',
       label: 'Almond BIAB & Micro French (4:5 Studio Crop)',
-      photoUrl: 'https://assets.abe.co.za/studio/almond_biab_french_4x5.jpg',
+      photoUrl: 'https://assets.glossit.co.za/studio/almond_biab_french_4x5.jpg',
       styleCategory: 'BIAB & Micro French',
     ),
     StudioPhotoSample(
       id: 'sample_glazed_gelx',
       label: 'Champagne Glazed Gel-X Extensions (4:5 Studio Crop)',
-      photoUrl: 'https://assets.abe.co.za/studio/champagne_gelx_4x5.jpg',
+      photoUrl: 'https://assets.glossit.co.za/studio/champagne_gelx_4x5.jpg',
       styleCategory: 'Gel-X Extensions & Chrome',
     ),
     StudioPhotoSample(
       id: 'sample_velvet_cateye',
       label: 'Dusty Rose Velvet Cat-Eye Set (4:5 Studio Crop)',
-      photoUrl: 'https://assets.abe.co.za/studio/dusty_rose_cateye_4x5.jpg',
+      photoUrl: 'https://assets.glossit.co.za/studio/dusty_rose_cateye_4x5.jpg',
       styleCategory: 'Magnetic Velvet Gel',
     ),
     StudioPhotoSample(
       id: 'sample_tortoiseshell_art',
       label: 'Espresso & Gold Foil Hand-Painted Art (4:5 Studio Crop)',
-      photoUrl: 'https://assets.abe.co.za/studio/espresso_gold_art_4x5.jpg',
+      photoUrl: 'https://assets.glossit.co.za/studio/espresso_gold_art_4x5.jpg',
       styleCategory: 'Hand-Painted Nail Art',
     ),
   ];
@@ -106,7 +106,10 @@ class TechPortfolioUploadScreen extends StatefulWidget {
         address: '18 Dreyer Street, Claremont, Cape Town',
         type: CommercialVenueType.partnerSalon,
         isVerified: true,
-        emptyChairFeeZar: 65,
+        hourlyChairRateCents: 6500,
+        addendumAccepted: true,
+        receptionCheckInReady: true,
+        bankDetailsVerified: true,
       ),
       CommercialVenue(
         id: 'venue_jhb_rosebank_01',

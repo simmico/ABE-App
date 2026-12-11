@@ -2,10 +2,8 @@ import crypto from 'node:crypto';
 
 /**
  * Timing-safe cryptographic webhook signature verification for South African
- * payment gateways:
- * - Paystack South Africa: `x-paystack-signature` (HMAC-SHA512 hex)
- * - Peach Payments: `x-peach-signature` (HMAC-SHA256 hex)
- * - PayJustNow BNPL: `x-payjustnow-signature` (HMAC-SHA256 hex)
+ * payment gateway:
+ * - Peach Payments (Growth Plan): `x-peach-signature` (HMAC-SHA256 hex)
  */
 
 function timingSafeHexEquals(expectedHex, providedHex) {
@@ -41,19 +39,7 @@ export function computeHmacSignature(algorithm, rawBody, secret) {
   return crypto.createHmac(algorithm, secret).update(bodyBuffer).digest('hex');
 }
 
-export function verifyPaystackSignature(rawBody, signatureHeader, secret) {
-  if (!signatureHeader) return false;
-  const expected = computeHmacSignature('sha512', rawBody, secret);
-  return timingSafeHexEquals(expected, signatureHeader);
-}
-
 export function verifyPeachSignature(rawBody, signatureHeader, secret) {
-  if (!signatureHeader) return false;
-  const expected = computeHmacSignature('sha256', rawBody, secret);
-  return timingSafeHexEquals(expected, signatureHeader);
-}
-
-export function verifyPayJustNowSignature(rawBody, signatureHeader, secret) {
   if (!signatureHeader) return false;
   const expected = computeHmacSignature('sha256', rawBody, secret);
   return timingSafeHexEquals(expected, signatureHeader);
@@ -65,14 +51,12 @@ export function verifyGatewayWebhookSignature({
   signatureHeader,
   secret,
 }) {
-  switch (provider) {
-    case 'paystack':
-      return verifyPaystackSignature(rawBody, signatureHeader, secret);
-    case 'peach_payments':
-      return verifyPeachSignature(rawBody, signatureHeader, secret);
-    case 'payjustnow':
-      return verifyPayJustNowSignature(rawBody, signatureHeader, secret);
-    default:
-      return false;
+  if (provider !== 'peach_payments') {
+    const err = new Error(
+      `Unsupported payment webhook provider "${provider}". Glossit accepts peach_payments only.`
+    );
+    err.statusCode = 400;
+    throw err;
   }
+  return verifyPeachSignature(rawBody, signatureHeader, secret);
 }

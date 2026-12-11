@@ -1,4 +1,4 @@
-# Keep founder-hub as its own standalone Git repo for Cloudflare Pages (simmico/ABE)
+# Keep founder-hub as its own standalone Git repo (simmico/ABE); Firebase Hosting is the sole web host
 founder-hub/
 
 # Environment & Secrets
