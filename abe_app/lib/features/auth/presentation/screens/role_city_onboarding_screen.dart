@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/config/brand_config.dart';
 import '../../../../core/uac/uac_permission_matrix.dart';
 import '../../../../core/utils/input_sanitiser.dart';
+import '../../../portfolio/data/repositories/visual_contract_repository.dart';
+import '../../../venue/domain/models/commercial_venue.dart';
 
-/// Role and City Onboarding selector for Aqeelah's Beauty Empire (ABE).
+/// Role and City Onboarding selector for Glossit.
 ///
 /// Lets new users select their launch city (`CPT` or `JHB`) and their primary
 /// marketplace role (`client`, `tech`, or `salon_partner`), enforcing commercial
@@ -15,12 +17,16 @@ class RoleCityOnboardingScreen extends StatefulWidget {
     required this.userFullName,
     required this.userEmail,
     this.initialRole = AbeUacGroupId.client,
+    this.availableVenues,
+    this.onPartnerVenueIdsSelected,
     required this.onCompleted,
   });
 
   final String userFullName;
   final String userEmail;
   final AbeUacGroupId initialRole;
+  final List<CommercialVenue>? availableVenues;
+  final ValueChanged<List<String>>? onPartnerVenueIdsSelected;
 
   final void Function({
     required String selectedCity,
@@ -28,6 +34,21 @@ class RoleCityOnboardingScreen extends StatefulWidget {
     String? commercialVenueName,
     List<String> selectedPartnerVenues,
   }) onCompleted;
+
+  /// Resolves selected partner venue display names back to their verified [CommercialVenue.id]s.
+  static List<String> resolveVenueIds(
+    List<String> selectedVenueNames,
+    List<CommercialVenue> venues,
+  ) {
+    final ids = <String>[];
+    for (final name in selectedVenueNames) {
+      final match = venues.where((v) => v.name == name).firstOrNull;
+      if (match != null && !ids.contains(match.id)) {
+        ids.add(match.id);
+      }
+    }
+    return ids;
+  }
 
   @override
   State<RoleCityOnboardingScreen> createState() =>
@@ -37,32 +58,48 @@ class RoleCityOnboardingScreen extends StatefulWidget {
 enum _TechVenueMode { ownStudio, partnerChair }
 
 class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
-  static const Map<String, List<String>> _partnerVenuesByCity =
-      <String, List<String>>{
-    'CPT': <String>[
-      'Blush Nail Bar (Sea Point)',
-      'Studio Glow (Green Point)',
-      'Claremont Nail Lounge',
-    ],
-    'JHB': <String>[
-      'Rosebank Nail Atelier',
-      'Sandton Polish Bar',
-      'Melville Beauty Loft',
-    ],
-  };
-
+  late List<CommercialVenue> _venues;
   String _selectedCity = 'CPT';
   late AbeUacGroupId _selectedRole;
   _TechVenueMode _techVenueMode = _TechVenueMode.partnerChair;
-  final Set<String> _selectedPartnerVenues = <String>{};
+  final Set<String> _selectedPartnerVenueIds = <String>{};
   final TextEditingController _venueController = TextEditingController();
   String? _venueError;
+
+  List<CommercialVenue> _partnerVenuesForCity(String city) {
+    final cityVerified = _venues
+        .where((v) => v.city == city && v.isVerified)
+        .toList(growable: false);
+    final partnerOnly = cityVerified
+        .where((v) => v.type == CommercialVenueType.partnerSalon)
+        .toList(growable: false);
+    return partnerOnly.isNotEmpty ? partnerOnly : cityVerified;
+  }
 
   @override
   void initState() {
     super.initState();
     _selectedRole = widget.initialRole;
-    _selectedPartnerVenues.add(_partnerVenuesByCity['CPT']!.first);
+    _venues = widget.availableVenues ?? VisualContractRepository().verifiedVenues;
+    final initialCityVenues = _partnerVenuesForCity(_selectedCity);
+    if (initialCityVenues.isNotEmpty) {
+      _selectedPartnerVenueIds.add(initialCityVenues.first.id);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant RoleCityOnboardingScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.availableVenues != widget.availableVenues) {
+      _venues =
+          widget.availableVenues ?? VisualContractRepository().verifiedVenues;
+      final cityVenues = _partnerVenuesForCity(_selectedCity);
+      final validIds = cityVenues.map((v) => v.id).toSet();
+      _selectedPartnerVenueIds.removeWhere((id) => !validIds.contains(id));
+      if (_selectedPartnerVenueIds.isEmpty && cityVenues.isNotEmpty) {
+        _selectedPartnerVenueIds.add(cityVenues.first.id);
+      }
+    }
   }
 
   @override
@@ -77,11 +114,13 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
 
   void _selectCity(String city) {
     if (_selectedCity == city) return;
+    final cityVenues = _partnerVenuesForCity(city);
     setState(() {
       _selectedCity = city;
-      _selectedPartnerVenues
-        ..clear()
-        ..add(_partnerVenuesByCity[city]!.first);
+      _selectedPartnerVenueIds.clear();
+      if (cityVenues.isNotEmpty) {
+        _selectedPartnerVenueIds.add(cityVenues.first.id);
+      }
       _venueError = null;
     });
   }
@@ -100,7 +139,8 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
 
   void _completeOnboarding() {
     String? sanitisedVenue;
-    var chosenPartnerVenues = <String>[];
+    var chosenPartnerVenueNames = <String>[];
+    var chosenPartnerVenueIds = <String>[];
 
     if (_selectedRole == AbeUacGroupId.salonPartner ||
         (_selectedRole == AbeUacGroupId.tech &&
@@ -119,25 +159,33 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
       }
     } else if (_selectedRole == AbeUacGroupId.tech &&
         _techVenueMode == _TechVenueMode.partnerChair) {
-      if (_selectedPartnerVenues.isEmpty) {
+      if (_selectedPartnerVenueIds.isEmpty) {
         setState(() {
           _venueError =
               'Select at least 1 approved partner salon where you can take bookings.';
         });
         return;
       }
-      chosenPartnerVenues = _selectedPartnerVenues.toList(growable: false);
+      final cityVenues = _partnerVenuesForCity(_selectedCity);
+      final selectedVenues = cityVenues
+          .where((v) => _selectedPartnerVenueIds.contains(v.id))
+          .toList(growable: false);
+      chosenPartnerVenueNames =
+          selectedVenues.map((v) => v.name).toList(growable: false);
+      chosenPartnerVenueIds =
+          selectedVenues.map((v) => v.id).toList(growable: false);
     }
 
     setState(() {
       _venueError = null;
     });
 
+    widget.onPartnerVenueIdsSelected?.call(chosenPartnerVenueIds);
     widget.onCompleted(
       selectedCity: _selectedCity,
       selectedRole: _selectedRole,
       commercialVenueName: sanitisedVenue,
-      selectedPartnerVenues: chosenPartnerVenues,
+      selectedPartnerVenues: chosenPartnerVenueNames,
     );
   }
 
@@ -235,7 +283,7 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
                     key: const Key('onboarding_role_salon'),
                     title: 'I own a nail bar or salon',
                     description:
-                        'Use our free synced chair calendar for your own clients and earn a flat chair fee when vetted Glossit techs book your quiet hours.',
+                        'Use our free synced chair calendar for your own clients and earn a chair-use rate per 30 minutes (capped at 35% of look price) when vetted Glossit techs book your quiet hours.',
                     icon: Icons.storefront_outlined,
                     isSelected: _selectedRole == AbeUacGroupId.salonPartner,
                     onTap: () => setState(() {
@@ -263,7 +311,7 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
   }
 
   Widget _buildVenueSetupCard(TextTheme textTheme) {
-    final cityVenues = _partnerVenuesByCity[_selectedCity] ?? const <String>[];
+    final cityVenues = _partnerVenuesForCity(_selectedCity);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -324,29 +372,36 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
               style: textTheme.bodyMedium?.copyWith(fontSize: 12),
             ),
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: cityVenues.map((venue) {
-                final isSelected = _selectedPartnerVenues.contains(venue);
-                return FilterChip(
-                  label: Text(venue),
-                  selected: isSelected,
-                  onSelected: (selected) {
-                    setState(() {
-                      if (selected) {
-                        if (_selectedPartnerVenues.length < 3) {
-                          _selectedPartnerVenues.add(venue);
+            if (cityVenues.isEmpty)
+              Text(
+                'No verified partner venues are currently listed in $_selectedCity. Switch to "My Own Studio" above to enter your studio name.',
+                style: textTheme.bodySmall?.copyWith(color: BrandConfig.textMuted),
+              )
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: cityVenues.map((venue) {
+                  final isSelected = _selectedPartnerVenueIds.contains(venue.id);
+                  return FilterChip(
+                    key: Key('onboarding_partner_venue_${venue.id}'),
+                    label: Text(venue.name),
+                    selected: isSelected,
+                    onSelected: (selected) {
+                      setState(() {
+                        if (selected) {
+                          if (_selectedPartnerVenueIds.length < 3) {
+                            _selectedPartnerVenueIds.add(venue.id);
+                          }
+                        } else {
+                          _selectedPartnerVenueIds.remove(venue.id);
                         }
-                      } else {
-                        _selectedPartnerVenues.remove(venue);
-                      }
-                      _venueError = null;
-                    });
-                  },
-                );
-              }).toList(growable: false),
-            ),
+                        _venueError = null;
+                      });
+                    },
+                  );
+                }).toList(growable: false),
+              ),
             if (_venueError != null) ...<Widget>[
               const SizedBox(height: 8),
               Text(
@@ -375,7 +430,7 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
             if (_selectedRole == AbeUacGroupId.salonPartner) ...<Widget>[
               const SizedBox(height: 8),
               Text(
-                'Once inside, you can add your chairs, invite staff with their own logins, and set your flat off-peak chair fee.',
+                'Once inside, you can add your chairs, invite staff with their own logins, and set your chair-use rate per 30 minutes (capped at 35% of look price).',
                 style: textTheme.bodyMedium?.copyWith(fontSize: 12),
               ),
             ],

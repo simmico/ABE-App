@@ -420,26 +420,122 @@ class AdminCommandService {
     }
   }
 
-  AdminTelemetrySnapshot buildTelemetrySnapshot({int openDisputesCount = 0}) {
-    final totalFloat = walletService.totalClientWalletFloatCents +
-        walletService.totalPendingTechPayoutsCents +
-        walletService.totalPendingSalonPayoutsCents;
+  String? resolveCityForTech(String techId) {
+    final artist = _artists[techId];
+    if (artist != null) return artist.city;
+    for (final look in _looks.values) {
+      if (look.item.techId == techId) return look.item.city;
+    }
+    return null;
+  }
+
+  String? resolveCityForVenue(String venueId) => _venues[venueId]?.city;
+
+  String? resolveCityForBookingGroup(AdminBookingLedgerGroup group) {
+    for (final e in group.entries) {
+      if (e.entryType == LedgerEntryType.techPendingEarning) {
+        final city = resolveCityForTech(e.userId);
+        if (city != null) return city;
+      } else if (e.entryType == LedgerEntryType.salonChairFeeCredit) {
+        final city = resolveCityForVenue(e.userId);
+        if (city != null) return city;
+      }
+    }
+    return null;
+  }
+
+  bool batchMatchesCity(PayoutBatchSummary batch, String cityFilter) {
+    if (cityFilter == 'ALL') return true;
+    final upperId = '${batch.id} ${batch.peachBatchReference}'.toUpperCase();
+    final mentionsCpt = upperId.contains('CPT');
+    final mentionsJhb = upperId.contains('JHB');
+    if (mentionsCpt || mentionsJhb) {
+      return cityFilter == 'CPT' ? mentionsCpt : mentionsJhb;
+    }
+    final resolvedCities = <String>{};
+    for (final b in batch.failedBeneficiaries) {
+      final c = resolveCityForTech(b.beneficiaryId) ??
+          resolveCityForVenue(b.beneficiaryId);
+      if (c != null) resolvedCities.add(c);
+    }
+    if (resolvedCities.isNotEmpty) {
+      return resolvedCities.contains(cityFilter);
+    }
+    return false;
+  }
+
+  AdminTelemetrySnapshot buildTelemetrySnapshot({
+    int openDisputesCount = 0,
+    String cityFilter = 'ALL',
+  }) {
+    if (cityFilter == 'ALL') {
+      final totalFloat = walletService.totalClientWalletFloatCents +
+          walletService.totalPendingTechPayoutsCents +
+          walletService.totalPendingSalonPayoutsCents;
+      return AdminTelemetrySnapshot(
+        totalFloatCents: totalFloat,
+        totalGmvCents: walletService.totalGmvCents,
+        platformRevenueCents: walletService.platformRevenueCents,
+        cptBookingsCount: cptBookingsCount,
+        jhbBookingsCount: jhbBookingsCount,
+        chairTurnoverRate: chairTurnoverRate,
+        salonPayoutsPendingCents: walletService.totalPendingSalonPayoutsCents,
+        openDisputesCount: openDisputesCount,
+        openSecurityAlertsCount:
+            _securityAlerts.values.where((a) => !a.isResolved).length,
+      );
+    }
+
+    final cityGroups = buildBookingLedgerGroups(cityFilter: cityFilter);
+    final cityGmvCents = cityGroups.fold<int>(
+      0,
+      (sum, g) => sum + g.grossAmountCents,
+    );
+    final cityPlatformRevenueCents = cityGroups.fold<int>(
+      0,
+      (sum, g) => sum + g.platformFeeCents,
+    );
+    final citySalonPendingCents = _venues.values
+        .where((v) => v.city == cityFilter)
+        .fold<int>(
+          0,
+          (sum, v) => sum + walletService.getSalonPendingPayoutCents(v.id),
+        );
+    final cityTechPendingCents = _artists.values
+        .where((a) => a.city == cityFilter)
+        .fold<int>(
+          0,
+          (sum, a) =>
+              sum + walletService.getTechAccount(a.userId).unpaidNetEarningsCents,
+        );
+    final cityTotalFloatCents = cityTechPendingCents + citySalonPendingCents;
+    final cityAlertsCount = _securityAlerts.values
+        .where((a) => !a.isResolved && resolveCityForTech(a.techId) == cityFilter)
+        .length;
+    final totalBookings = cptBookingsCount + jhbBookingsCount;
+    final cityBookings =
+        cityFilter == 'CPT' ? cptBookingsCount : jhbBookingsCount;
+    final cityTurnover = totalBookings > 0
+        ? chairTurnoverRate * (cityBookings / totalBookings)
+        : 0.0;
+
     return AdminTelemetrySnapshot(
-      totalFloatCents: totalFloat,
-      totalGmvCents: walletService.totalGmvCents,
-      platformRevenueCents: walletService.platformRevenueCents,
+      totalFloatCents: cityTotalFloatCents,
+      totalGmvCents: cityGmvCents,
+      platformRevenueCents: cityPlatformRevenueCents,
       cptBookingsCount: cptBookingsCount,
       jhbBookingsCount: jhbBookingsCount,
-      chairTurnoverRate: chairTurnoverRate,
-      salonPayoutsPendingCents: walletService.totalPendingSalonPayoutsCents,
+      chairTurnoverRate: cityTurnover,
+      salonPayoutsPendingCents: citySalonPendingCents,
       openDisputesCount: openDisputesCount,
-      openSecurityAlertsCount:
-          _securityAlerts.values.where((a) => !a.isResolved).length,
+      openSecurityAlertsCount: cityAlertsCount,
     );
   }
 
   /// Groups ledger entries by `bookingId` into 3-line audit summaries.
-  List<AdminBookingLedgerGroup> buildBookingLedgerGroups() {
+  List<AdminBookingLedgerGroup> buildBookingLedgerGroups({
+    String cityFilter = 'ALL',
+  }) {
     final byBooking = <String, List<FinancialLedgerEntry>>{};
     for (final entry in walletService.ledgerEntries) {
       final bid = entry.bookingId;
@@ -473,17 +569,18 @@ class AdminCommandService {
             break;
         }
       }
-      groups.add(
-        AdminBookingLedgerGroup(
-          bookingId: bookingId,
-          grossAmountCents: platformFee + salonFee + techNet,
-          platformFeeCents: platformFee,
-          salonChairFeeCents: salonFee,
-          techNetCents: techNet,
-          isFoundingZeroFee: foundingZero,
-          entries: List<FinancialLedgerEntry>.unmodifiable(entries),
-        ),
+      final group = AdminBookingLedgerGroup(
+        bookingId: bookingId,
+        grossAmountCents: platformFee + salonFee + techNet,
+        platformFeeCents: platformFee,
+        salonChairFeeCents: salonFee,
+        techNetCents: techNet,
+        isFoundingZeroFee: foundingZero,
+        entries: List<FinancialLedgerEntry>.unmodifiable(entries),
       );
+      if (cityFilter == 'ALL' || resolveCityForBookingGroup(group) == cityFilter) {
+        groups.add(group);
+      }
     });
     return groups;
   }
@@ -757,6 +854,59 @@ class AdminCommandService {
       notes: 'Revoked coupon ${updated.code}',
     );
     return updated;
+  }
+
+  void removeCustomUacGroup(String groupId) {
+    final existing = _groupDefinitions[groupId];
+    if (existing != null && existing.isCustom) {
+      _groupDefinitions.remove(groupId);
+      for (final perm in uacMatrix.permissionsForGroup(groupId).toList()) {
+        uacMatrix.revokePermissionFromGroup(groupId, perm);
+      }
+    }
+  }
+
+  void removeStaffMember(String userId) {
+    _staffDirectory.remove(userId);
+    uacMatrix.setUserActiveStatus(userId, isActive: false);
+  }
+
+  void rollbackTechApplication({
+    required TechOnboardingApplicationRecord previousApplication,
+    String? removeCreatedTechId,
+  }) {
+    _techApplications[previousApplication.id] = previousApplication;
+    if (removeCreatedTechId != null && removeCreatedTechId.isNotEmpty) {
+      _artists.remove(removeCreatedTechId);
+    }
+  }
+
+  void restoreLocationMoveRequest({
+    required LocationMoveRequest previousRequest,
+    TechProfile? previousArtist,
+  }) {
+    _locationMoveRequests[previousRequest.id] = previousRequest;
+    if (previousArtist != null) {
+      _artists[previousArtist.userId] = previousArtist;
+    }
+  }
+
+  void rollbackSalonApplication({
+    required SalonPartnerApplicationRecord previousApplication,
+    String? removeCreatedVenueId,
+  }) {
+    _salonApplications[previousApplication.id] = previousApplication;
+    if (removeCreatedVenueId != null && removeCreatedVenueId.isNotEmpty) {
+      _venues.remove(removeCreatedVenueId);
+    }
+  }
+
+  void removeLook(String lookId) {
+    _looks.remove(lookId);
+  }
+
+  void restoreCancellationAbuseRecord(CancellationAbuseRecord previous) {
+    _cancellationAbuseRecords[previous.id] = previous;
   }
 
   void ensureStaffMember({
@@ -1643,12 +1793,177 @@ class AdminCommandService {
         userId: 'tech_cpt_03',
         displayName: 'Chloe van der Merwe',
         tierBadge: TechTierBadge.rising,
-        verifiedStudioId: 'venue_cpt_seapoint_01',
+        verifiedStudioId: 'venue_cpt_century_03',
         city: 'CPT',
         bio: 'Established Cape Town nail artist onboarding into Glossit.',
         rating: 5.0,
         completedBookingsCount: 0,
         isApproved: false,
+      ),
+      TechProfile(
+        userId: 'tech_cpt_04',
+        displayName: 'Kayla Hendricks',
+        tierBadge: TechTierBadge.certifiedPro,
+        verifiedStudioId: 'venue_cpt_gardens_04',
+        city: 'CPT',
+        bio: 'Minimalist espresso art and champagne chrome specialist in Gardens.',
+        rating: 4.92,
+        completedBookingsCount: 31,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_cpt_05',
+        displayName: 'Tarryn September',
+        tierBadge: TechTierBadge.verified,
+        verifiedStudioId: 'venue_cpt_greenpoint_05',
+        city: 'CPT',
+        bio: 'Tortoiseshell sets and sheer rose rubber base in Green Point.',
+        rating: 4.86,
+        completedBookingsCount: 22,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_cpt_06',
+        displayName: 'Mia Botha',
+        tierBadge: TechTierBadge.verified,
+        verifiedStudioId: 'venue_cpt_century_03',
+        city: 'CPT',
+        bio: 'Milky baby boomer ombre and builder gel sets in Century City.',
+        rating: 4.84,
+        completedBookingsCount: 18,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_cpt_07',
+        displayName: 'Zara Davids',
+        tierBadge: TechTierBadge.certifiedPro,
+        verifiedStudioId: 'venue_cpt_claremont_02',
+        city: 'CPT',
+        bio: 'Sculpted pearl chrome Gel-X and 24k gold foil accents in Claremont.',
+        rating: 4.94,
+        completedBookingsCount: 39,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_cpt_08',
+        displayName: 'Liyema Nkomo',
+        tierBadge: TechTierBadge.rising,
+        verifiedStudioId: 'venue_cpt_gardens_04',
+        city: 'CPT',
+        bio: 'Clean short BIAB and soft blush overlays in Gardens.',
+        rating: 4.78,
+        completedBookingsCount: 7,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_cpt_09',
+        displayName: 'Jade Petersen',
+        tierBadge: TechTierBadge.verified,
+        verifiedStudioId: 'venue_cpt_seapoint_01',
+        city: 'CPT',
+        bio: 'Editorial micro French and caramel tortoiseshell sets in Sea Point.',
+        rating: 4.88,
+        completedBookingsCount: 27,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_cpt_10',
+        displayName: 'Robyn Cloete',
+        tierBadge: TechTierBadge.rising,
+        verifiedStudioId: 'venue_cpt_greenpoint_05',
+        city: 'CPT',
+        bio: 'Velvet rose gel overlays and pearl soft gel tips in Green Point.',
+        rating: 4.8,
+        completedBookingsCount: 9,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_jhb_03',
+        displayName: 'Zinhle Dlamini',
+        tierBadge: TechTierBadge.rising,
+        verifiedStudioId: 'venue_jhb_melville_03',
+        city: 'JHB',
+        bio: 'Magnetic velvet cat-eye and nude rubber base in Melville.',
+        rating: 4.82,
+        completedBookingsCount: 11,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_jhb_04',
+        displayName: 'Boitumelo Sithole',
+        tierBadge: TechTierBadge.certifiedPro,
+        verifiedStudioId: 'venue_jhb_parkhurst_04',
+        city: 'JHB',
+        bio: 'Micro French BIAB and espresso gold leaf Gel-X in Parkhurst.',
+        rating: 4.96,
+        completedBookingsCount: 45,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_jhb_05',
+        displayName: 'Naledi Mahlangu',
+        tierBadge: TechTierBadge.verified,
+        verifiedStudioId: 'venue_jhb_fourways_05',
+        city: 'JHB',
+        bio: 'Soft blush baby boomer and glazed almond extensions in Fourways.',
+        rating: 4.87,
+        completedBookingsCount: 25,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_jhb_06',
+        displayName: 'Dineo Motsepe',
+        tierBadge: TechTierBadge.certifiedPro,
+        verifiedStudioId: 'venue_jhb_rosebank_01',
+        city: 'JHB',
+        bio: 'Luxury amber tortoiseshell and Russian cuticle BIAB in Rosebank.',
+        rating: 4.93,
+        completedBookingsCount: 34,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_jhb_07',
+        displayName: 'Kgalalelo Mashaba',
+        tierBadge: TechTierBadge.verified,
+        verifiedStudioId: 'venue_jhb_parkhurst_04',
+        city: 'JHB',
+        bio: 'Dark chocolate gold foil and milky white French in Parkhurst.',
+        rating: 4.85,
+        completedBookingsCount: 21,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_jhb_08',
+        displayName: 'Bianca Ferreira',
+        tierBadge: TechTierBadge.rising,
+        verifiedStudioId: 'venue_jhb_fourways_05',
+        city: 'JHB',
+        bio: 'Natural gloss squoval rubber base and pink ombre in Fourways.',
+        rating: 4.79,
+        completedBookingsCount: 8,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_jhb_09',
+        displayName: 'Ayanda Zulu',
+        tierBadge: TechTierBadge.verified,
+        verifiedStudioId: 'venue_jhb_sandton_02',
+        city: 'JHB',
+        bio: 'Champagne glaze extensions and autumn tortoiseshell in Sandton.',
+        rating: 4.89,
+        completedBookingsCount: 29,
+        isApproved: true,
+      ),
+      TechProfile(
+        userId: 'tech_jhb_10',
+        displayName: 'Refilwe Modise',
+        tierBadge: TechTierBadge.rising,
+        verifiedStudioId: 'venue_jhb_melville_03',
+        city: 'JHB',
+        bio: 'Blush quartz BIAB and crisp micro French overlays in Melville.',
+        rating: 4.81,
+        completedBookingsCount: 10,
+        isApproved: true,
       ),
     ];
   }
@@ -1677,7 +1992,7 @@ class AdminCommandService {
         address: '18 Dreyer Street, Claremont, Cape Town',
         type: CommercialVenueType.partnerSalon,
         isVerified: true,
-        hourlyChairRateCents: 6500,
+        hourlyChairRateCents: 7000,
         addendumAccepted: true,
         addendumAcceptedAtIso: '2026-12-01T09:00:00.000Z',
         addendumVersion: 'v1.0',
@@ -1687,6 +2002,60 @@ class AdminCommandService {
         longitude: 18.4650,
         operatingHours: 'Mon - Sat 08:30 - 17:30',
         chairCount: 8,
+        abeChairAllocation: 3,
+      ),
+      CommercialVenue(
+        id: 'venue_cpt_century_03',
+        name: 'Canal Walk Partner Salon, Century City',
+        city: 'CPT',
+        suburb: 'Century City',
+        address: '490 Century Boulevard, Century City, Cape Town',
+        type: CommercialVenueType.partnerSalon,
+        isVerified: true,
+        hourlyChairRateCents: 6000,
+        addendumAccepted: true,
+        addendumAcceptedAtIso: '2026-12-03T09:00:00.000Z',
+        addendumVersion: 'v1.0',
+        receptionCheckInReady: true,
+        bankDetailsVerified: true,
+        latitude: -33.8934,
+        longitude: 18.5117,
+        operatingHours: 'Mon - Sun 09:00 - 18:00',
+        chairCount: 10,
+        abeChairAllocation: 4,
+      ),
+      CommercialVenue(
+        id: 'venue_cpt_gardens_04',
+        name: 'Kloof Botanica Nail Bar, Gardens',
+        city: 'CPT',
+        suburb: 'Gardens',
+        address: '72 Kloof Street, Gardens, Cape Town',
+        type: CommercialVenueType.partnerSalon,
+        isVerified: true,
+        hourlyChairRateCents: 7000,
+        addendumAccepted: true,
+        addendumAcceptedAtIso: '2026-12-04T09:00:00.000Z',
+        addendumVersion: 'v1.0',
+        receptionCheckInReady: true,
+        bankDetailsVerified: true,
+        latitude: -33.9316,
+        longitude: 18.4112,
+        operatingHours: 'Tue - Sat 09:00 - 18:00',
+        chairCount: 7,
+        abeChairAllocation: 3,
+      ),
+      CommercialVenue(
+        id: 'venue_cpt_greenpoint_05',
+        name: 'Somerset Silk Studio, Green Point',
+        city: 'CPT',
+        suburb: 'Green Point',
+        address: '108 Somerset Road, Green Point, Cape Town',
+        type: CommercialVenueType.verifiedStudio,
+        isVerified: true,
+        latitude: -33.9097,
+        longitude: 18.4095,
+        operatingHours: 'Tue - Sat 09:00 - 17:30',
+        chairCount: 5,
         abeChairAllocation: 3,
       ),
       CommercialVenue(
@@ -1725,13 +2094,55 @@ class AdminCommandService {
         address: '31 7th Street, Melville, Johannesburg',
         type: CommercialVenueType.partnerSalon,
         isVerified: false,
-        hourlyChairRateCents: 8500,
+        hourlyChairRateCents: 8000,
         addendumAccepted: false,
         receptionCheckInReady: false,
         bankDetailsVerified: false,
+        latitude: -26.1763,
+        longitude: 28.0063,
         operatingHours: 'Tue - Thu 09:00 - 16:00',
         chairCount: 6,
         abeChairAllocation: 2,
+      ),
+      CommercialVenue(
+        id: 'venue_jhb_parkhurst_04',
+        name: '4th Avenue Gloss Lounge, Parkhurst',
+        city: 'JHB',
+        suburb: 'Parkhurst',
+        address: '38 4th Avenue, Parkhurst, Johannesburg',
+        type: CommercialVenueType.partnerSalon,
+        isVerified: true,
+        hourlyChairRateCents: 7000,
+        addendumAccepted: true,
+        addendumAcceptedAtIso: '2026-12-05T09:00:00.000Z',
+        addendumVersion: 'v1.0',
+        receptionCheckInReady: true,
+        bankDetailsVerified: true,
+        latitude: -26.1404,
+        longitude: 28.0169,
+        operatingHours: 'Tue - Sat 09:00 - 17:30',
+        chairCount: 8,
+        abeChairAllocation: 3,
+      ),
+      CommercialVenue(
+        id: 'venue_jhb_fourways_05',
+        name: 'Pineslopes Beauty Collective, Fourways',
+        city: 'JHB',
+        suburb: 'Fourways',
+        address: '14 Witkoppen Road, Fourways, Johannesburg',
+        type: CommercialVenueType.partnerSalon,
+        isVerified: true,
+        hourlyChairRateCents: 6000,
+        addendumAccepted: true,
+        addendumAcceptedAtIso: '2026-12-06T09:00:00.000Z',
+        addendumVersion: 'v1.0',
+        receptionCheckInReady: true,
+        bankDetailsVerified: true,
+        latitude: -26.0175,
+        longitude: 28.0085,
+        operatingHours: 'Mon - Sat 08:30 - 17:30',
+        chairCount: 9,
+        abeChairAllocation: 4,
       ),
     ];
   }

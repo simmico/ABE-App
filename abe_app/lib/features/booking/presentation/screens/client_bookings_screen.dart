@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/config/brand_config.dart';
+import '../../../venue/domain/models/commercial_venue.dart';
 
 /// Lifecycle status for an active appointment in the Glossit app shell.
 enum BookingLifecycleStage {
@@ -35,6 +38,11 @@ class ActiveBookingSummary {
     this.chairFeeZar = 0,
     this.salonHouseNote,
     this.isWithin24Hours = true,
+    this.bookedLookPhotoUrl,
+    this.completionPhotoUrl,
+    this.scheduledAtUtc,
+    this.venueId,
+    this.venueAddress,
   });
 
   final String bookingId;
@@ -54,10 +62,20 @@ class ActiveBookingSummary {
   final int chairFeeZar;
   final String? salonHouseNote;
   final bool isWithin24Hours;
+  final String? bookedLookPhotoUrl;
+  final String? completionPhotoUrl;
+  final DateTime? scheduledAtUtc;
+  final String? venueId;
+  final String? venueAddress;
 
   ActiveBookingSummary copyWith({
     BookingLifecycleStage? stage,
     String? statusNote,
+    String? bookedLookPhotoUrl,
+    String? completionPhotoUrl,
+    DateTime? scheduledAtUtc,
+    String? venueId,
+    String? venueAddress,
   }) {
     return ActiveBookingSummary(
       bookingId: bookingId,
@@ -77,6 +95,11 @@ class ActiveBookingSummary {
       chairFeeZar: chairFeeZar,
       salonHouseNote: salonHouseNote,
       isWithin24Hours: isWithin24Hours,
+      bookedLookPhotoUrl: bookedLookPhotoUrl ?? this.bookedLookPhotoUrl,
+      completionPhotoUrl: completionPhotoUrl ?? this.completionPhotoUrl,
+      scheduledAtUtc: scheduledAtUtc ?? this.scheduledAtUtc,
+      venueId: venueId ?? this.venueId,
+      venueAddress: venueAddress ?? this.venueAddress,
     );
   }
 }
@@ -92,6 +115,9 @@ class ClientBookingsScreen extends StatelessWidget {
     required this.onOpenWallet,
     required this.onClientLateCancel,
     this.onSubmitDispute,
+    this.onShareFinishedSet,
+    this.venueById,
+    this.launchDirectionsOverride,
     this.appBarActions,
   });
 
@@ -101,11 +127,23 @@ class ClientBookingsScreen extends StatelessWidget {
   final void Function(ActiveBookingSummary booking) onClientLateCancel;
   final void Function(ActiveBookingSummary booking, String reason)?
       onSubmitDispute;
+  final Future<void> Function(ActiveBookingSummary booking)? onShareFinishedSet;
+  final Map<String, CommercialVenue>? venueById;
+  final Future<bool> Function(Uri uri)? launchDirectionsOverride;
   final List<Widget>? appBarActions;
+
+  static bool _isUpcomingStage(BookingLifecycleStage stage) {
+    return stage == BookingLifecycleStage.confirmed ||
+        stage == BookingLifecycleStage.inProgress;
+  }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final upcomingBookings =
+        bookings.where((b) => _isUpcomingStage(b.stage)).toList(growable: false);
+    final pastBookings =
+        bookings.where((b) => !_isUpcomingStage(b.stage)).toList(growable: false);
 
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
@@ -128,49 +166,122 @@ class ClientBookingsScreen extends StatelessWidget {
             : ListView(
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
                 children: <Widget>[
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      color: BrandConfig.blushSoft,
-                      borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
-                      border: Border.all(color: BrandConfig.borderWarm),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        const Icon(
-                          Icons.verified_user_outlined,
-                          color: BrandConfig.roseDark,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Show your 4-digit Session PIN to your nail artist when you arrive to start your appointment.',
-                            style: textTheme.bodySmall?.copyWith(
-                              color: BrandConfig.espresso,
-                              height: 1.4,
+                  if (upcomingBookings.isNotEmpty) ...<Widget>[
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: BrandConfig.blushSoft,
+                        borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+                        border: Border.all(color: BrandConfig.borderWarm),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          const Icon(
+                            Icons.verified_user_outlined,
+                            color: BrandConfig.roseDark,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Show your 4-digit Session PIN to your nail artist when you arrive to start your appointment.',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: BrandConfig.espresso,
+                                height: 1.4,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                  for (final booking in bookings) ...<Widget>[
-                    _BookingCard(
-                      booking: booking,
-                      onOpenWallet: onOpenWallet,
-                      onClientLateCancel: () => onClientLateCancel(booking),
-                      onSubmitDispute: onSubmitDispute != null
-                          ? (reason) => onSubmitDispute!(booking, reason)
-                          : null,
+                    const SizedBox(height: 18),
+                    _buildSectionHeader(
+                      textTheme,
+                      title: 'Upcoming',
+                      count: upcomingBookings.length,
+                      sectionKey: const Key('bookings_section_upcoming'),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 10),
+                    for (final booking in upcomingBookings) ...<Widget>[
+                      _BookingCard(
+                        booking: booking,
+                        venue: (booking.venueId != null && venueById != null)
+                            ? venueById![booking.venueId!]
+                            : null,
+                        launchDirectionsOverride: launchDirectionsOverride,
+                        onOpenWallet: onOpenWallet,
+                        onClientLateCancel: () => onClientLateCancel(booking),
+                        onSubmitDispute: onSubmitDispute != null
+                            ? (reason) => onSubmitDispute!(booking, reason)
+                            : null,
+                        onShareFinishedSet: onShareFinishedSet != null
+                            ? () => onShareFinishedSet!(booking)
+                            : null,
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                  ],
+                  if (pastBookings.isNotEmpty) ...<Widget>[
+                    if (upcomingBookings.isNotEmpty) const SizedBox(height: 8),
+                    _buildSectionHeader(
+                      textTheme,
+                      title: 'Past & Cancelled',
+                      count: pastBookings.length,
+                      sectionKey: const Key('bookings_section_past'),
+                    ),
+                    const SizedBox(height: 10),
+                    for (final booking in pastBookings) ...<Widget>[
+                      _BookingCard(
+                        booking: booking,
+                        venue: (booking.venueId != null && venueById != null)
+                            ? venueById![booking.venueId!]
+                            : null,
+                        launchDirectionsOverride: launchDirectionsOverride,
+                        onOpenWallet: onOpenWallet,
+                        onClientLateCancel: () => onClientLateCancel(booking),
+                        onSubmitDispute: onSubmitDispute != null
+                            ? (reason) => onSubmitDispute!(booking, reason)
+                            : null,
+                        onShareFinishedSet: onShareFinishedSet != null
+                            ? () => onShareFinishedSet!(booking)
+                            : null,
+                      ),
+                      const SizedBox(height: 14),
+                    ],
                   ],
                 ],
               ),
       ),
+    );
+  }
+
+  Widget _buildSectionHeader(
+    TextTheme textTheme, {
+    required String title,
+    required int count,
+    required Key sectionKey,
+  }) {
+    return Row(
+      key: sectionKey,
+      children: <Widget>[
+        Text(title, style: textTheme.titleLarge),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+          decoration: BoxDecoration(
+            color: BrandConfig.blushSoft,
+            borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
+          ),
+          child: Text(
+            '$count',
+            style: textTheme.labelSmall?.copyWith(
+              color: BrandConfig.espresso,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -221,15 +332,83 @@ class ClientBookingsScreen extends StatelessWidget {
 class _BookingCard extends StatelessWidget {
   const _BookingCard({
     required this.booking,
+    this.venue,
+    this.launchDirectionsOverride,
     required this.onOpenWallet,
     required this.onClientLateCancel,
     this.onSubmitDispute,
+    this.onShareFinishedSet,
   });
 
   final ActiveBookingSummary booking;
+  final CommercialVenue? venue;
+  final Future<bool> Function(Uri uri)? launchDirectionsOverride;
   final VoidCallback onOpenWallet;
   final VoidCallback onClientLateCancel;
   final ValueChanged<String>? onSubmitDispute;
+  final Future<void> Function()? onShareFinishedSet;
+
+  Uri _buildMapsUri() {
+    final lat = venue?.latitude;
+    final lng = venue?.longitude;
+    final String query;
+    if (lat != null && lng != null) {
+      query = '$lat,$lng';
+    } else {
+      final venueAddr = venue?.address.trim();
+      final bookingAddr = booking.venueAddress?.trim();
+      if (venueAddr != null && venueAddr.isNotEmpty) {
+        query = '${venue!.name}, $venueAddr, ${venue!.city}';
+      } else if (bookingAddr != null && bookingAddr.isNotEmpty) {
+        query = '${booking.venueName}, $bookingAddr, ${booking.city}';
+      } else {
+        query = '${booking.venueName}, ${booking.city}';
+      }
+    }
+    return Uri.https(
+      'www.google.com',
+      '/maps/search/',
+      <String, String>{'api': '1', 'query': query},
+    );
+  }
+
+  Future<void> _openDirections(BuildContext context) async {
+    final uri = _buildMapsUri();
+    var launched = false;
+    try {
+      launched = launchDirectionsOverride != null
+          ? await launchDirectionsOverride!(uri)
+          : await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      launched = false;
+    }
+    if (!launched && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not open Maps for ${booking.venueName}.',
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Never leak internal tech payout ledger copy onto the client card.
+  String? _clientFacingStatusNote(bool isCompleted) {
+    final raw = booking.statusNote?.trim();
+    if (raw == null || raw.isEmpty) {
+      return isCompleted
+          ? 'Your appointment is complete. Tap above to view or share your finished set.'
+          : null;
+    }
+    final lower = raw.toLowerCase();
+    if (lower.contains('net earnings') ||
+        lower.contains('payout ledger') ||
+        lower.contains('85%')) {
+      return 'Your appointment is complete. Tap above to view or share your finished set.';
+    }
+    return raw;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -391,15 +570,7 @@ class _BookingCard extends StatelessWidget {
               children: <Widget>[
                 OutlinedButton.icon(
                   key: Key('client_directions_${booking.bookingId}'),
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Opening directions to ${booking.venueName} (${booking.city}) in Maps.',
-                        ),
-                      ),
-                    );
-                  },
+                  onPressed: () => _openDirections(context),
                   icon: const Icon(Icons.directions_outlined, size: 18),
                   label: const Text('Get Directions'),
                 ),
@@ -418,13 +589,13 @@ class _BookingCard extends StatelessWidget {
               width: double.infinity,
               child: OutlinedButton.icon(
                 key: Key('client_dispute_${booking.bookingId}'),
-                onPressed: () => _openDisputeSheet(context),
-                icon: const Icon(Icons.compare_outlined, size: 18),
+                onPressed: () => _openFinishedSetSheet(context),
+                icon: const Icon(Icons.photo_library_outlined, size: 18),
                 label: const Text('View Finished Set / Report Issue'),
               ),
             ),
           ],
-          if (booking.statusNote != null) ...<Widget>[
+          if (_clientFacingStatusNote(isCompleted) != null) ...<Widget>[
             const SizedBox(height: 12),
             Container(
               width: double.infinity,
@@ -438,7 +609,7 @@ class _BookingCard extends StatelessWidget {
                 children: <Widget>[
                   Expanded(
                     child: Text(
-                      booking.statusNote!,
+                      _clientFacingStatusNote(isCompleted)!,
                       style: textTheme.bodySmall?.copyWith(
                         color: BrandConfig.espresso,
                       ),
@@ -492,8 +663,99 @@ class _BookingCard extends StatelessWidget {
     }
   }
 
-  void _openDisputeSheet(BuildContext context) {
+  Future<void> _shareFinishedSet(BuildContext context) async {
+    if (onShareFinishedSet != null) {
+      await onShareFinishedSet!();
+      return;
+    }
+    final photoLine = (booking.completionPhotoUrl != null &&
+            booking.completionPhotoUrl!.startsWith('https://'))
+        ? '\n${booking.completionPhotoUrl!}'
+        : '';
+    final message =
+        'Fresh "${booking.lookTitle}" set by ${booking.techName} at ${booking.venueName} (${booking.city}) booked on Glossit!$photoLine';
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          text: message,
+          subject: 'My new nails from Glossit',
+        ),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not open the share sheet right now.'),
+        ),
+      );
+    }
+  }
+
+  Widget _buildPhotoComparisonTile({
+    required TextTheme textTheme,
+    required String label,
+    required String? imageUrl,
+    required Color fallbackBg,
+    required Color fallbackIconColor,
+    required IconData fallbackIcon,
+  }) {
+    final hasNetworkImage =
+        imageUrl != null && imageUrl.startsWith('https://');
+    return Container(
+      height: 140,
+      decoration: BoxDecoration(
+        color: fallbackBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: BrandConfig.borderWarm),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(13),
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            if (hasNetworkImage)
+              Image.network(
+                imageUrl,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Center(
+                  child: Icon(fallbackIcon, color: fallbackIconColor, size: 30),
+                ),
+              )
+            else
+              Center(
+                child: Icon(fallbackIcon, color: fallbackIconColor, size: 30),
+              ),
+            Positioned(
+              left: 8,
+              right: 8,
+              bottom: 8,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xEBFAF6F5),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: textTheme.labelSmall?.copyWith(
+                    color: BrandConfig.espresso,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openFinishedSetSheet(BuildContext context) {
     final reasonController = TextEditingController();
+    var showReportForm = false;
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -503,112 +765,143 @@ class _BookingCard extends StatelessWidget {
       ),
       builder: (sheetContext) {
         final textTheme = Theme.of(sheetContext).textTheme;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            18,
-            20,
-            MediaQuery.of(sheetContext).viewInsets.bottom + 24,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Text('Compare Your Finished Set', style: textTheme.headlineSmall),
-              const SizedBox(height: 6),
-              Text(
-                'Check the booked look against the finished photo taken at your appointment.',
-                style: textTheme.bodySmall?.copyWith(
-                  color: BrandConfig.textMuted,
+        final platform = Theme.of(sheetContext).platform;
+        final bool isApple = platform == TargetPlatform.iOS ||
+            platform == TargetPlatform.macOS;
+        final IconData shareIcon =
+            isApple ? Icons.ios_share_rounded : Icons.share_rounded;
+
+        return StatefulBuilder(
+          builder: (modalContext, setSheetState) {
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                18,
+                20,
+                MediaQuery.of(sheetContext).viewInsets.bottom + 24,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Text(
+                      showReportForm ? 'Report an Issue' : 'Your Finished Set',
+                      style: textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      showReportForm
+                          ? 'Tell us what did not match your booked nail look so Glossit Support can review both photos.'
+                          : 'Here is your booked look alongside the live photo taken by ${booking.techName} at the end of your appointment.',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: BrandConfig.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: _buildPhotoComparisonTile(
+                            textTheme: textTheme,
+                            label: 'Booked Look',
+                            imageUrl: booking.bookedLookPhotoUrl,
+                            fallbackBg: BrandConfig.blushSoft,
+                            fallbackIconColor: BrandConfig.roseDark,
+                            fallbackIcon: Icons.spa_outlined,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _buildPhotoComparisonTile(
+                            textTheme: textTheme,
+                            label: 'Finished Nails',
+                            imageUrl: booking.completionPhotoUrl,
+                            fallbackBg: BrandConfig.sageSoft,
+                            fallbackIconColor: BrandConfig.sageSuccess,
+                            fallbackIcon: Icons.photo_camera_outlined,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    if (!showReportForm) ...<Widget>[
+                      Container(
+                        key: const Key('client_variation_disclaimer'),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: BrandConfig.surfaceCard,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: BrandConfig.borderWarm),
+                        ),
+                        child: Text(
+                          'Please note: if you requested a different colour, length, or slight variation during your appointment, your finished set may differ slightly from the original look photo.',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: BrandConfig.textMuted,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      ElevatedButton.icon(
+                        key: const Key('client_share_finished_set_button'),
+                        onPressed: () => _shareFinishedSet(context),
+                        icon: Icon(shareIcon, size: 18),
+                        label: const Text('Share to Socials'),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        key: const Key('client_open_report_issue_button'),
+                        onPressed: () =>
+                            setSheetState(() => showReportForm = true),
+                        icon: const Icon(Icons.flag_outlined, size: 18),
+                        label: const Text('Report an Issue'),
+                      ),
+                    ] else ...<Widget>[
+                      TextField(
+                        key: const Key('client_dispute_reason_input'),
+                        controller: reasonController,
+                        maxLines: 3,
+                        decoration: const InputDecoration(
+                          labelText: 'What did not match?',
+                          hintText:
+                              'Describe the issue so our team can review both photos',
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      ElevatedButton(
+                        key: const Key('client_dispute_submit_button'),
+                        onPressed: () {
+                          final reason = reasonController.text.trim();
+                          Navigator.of(sheetContext).pop();
+                          onSubmitDispute?.call(
+                            reason.isEmpty
+                                ? 'Finished set did not match the booked look.'
+                                : reason,
+                          );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Issue submitted to Glossit Support. We will review both photos and follow up.',
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text('Submit Issue'),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        key: const Key('client_dispute_back_button'),
+                        onPressed: () =>
+                            setSheetState(() => showReportForm = false),
+                        child: const Text('Back to Finished Set'),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(height: 14),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Container(
-                      height: 110,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: BrandConfig.blushSoft,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: BrandConfig.borderWarm),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          const Icon(Icons.spa_outlined,
-                              color: BrandConfig.roseDark),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Booked Look',
-                            style: textTheme.labelMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Container(
-                      height: 110,
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: BrandConfig.sageSoft,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: BrandConfig.borderWarm),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          const Icon(Icons.photo_camera_outlined,
-                              color: BrandConfig.sageSuccess),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Finished Nails',
-                            style: textTheme.labelMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                key: const Key('client_dispute_reason_input'),
-                controller: reasonController,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'What did not match? (Optional)',
-                  hintText: 'Describe the issue so our team can review',
-                ),
-              ),
-              const SizedBox(height: 14),
-              ElevatedButton(
-                key: const Key('client_dispute_submit_button'),
-                onPressed: () {
-                  final reason = reasonController.text.trim();
-                  Navigator.of(sheetContext).pop();
-                  onSubmitDispute?.call(
-                    reason.isEmpty
-                        ? 'Finished set did not match the booked look.'
-                        : reason,
-                  );
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Issue submitted to Glossit Support. We will review both photos and follow up.',
-                      ),
-                    ),
-                  );
-                },
-                child: const Text('Report an Issue'),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
     );

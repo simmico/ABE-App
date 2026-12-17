@@ -9,6 +9,7 @@ import '../../../disputes/domain/services/dispute_resolution_service.dart';
 import '../../data/admin_firestore_repository.dart';
 import '../../domain/models/cancellation_abuse_model.dart';
 import '../../domain/services/admin_command_service.dart';
+import '../widgets/admin_inspector_drawer.dart';
 import '../widgets/three_photo_evidence_panel.dart';
 import '../widgets/warm_metric_card.dart';
 
@@ -33,6 +34,7 @@ class DisputesSafetyView extends StatefulWidget {
     this.cityFilter = 'ALL',
     this.searchQuery = '',
     this.onResolveDispute,
+    this.onUpdateBookingStatus,
     this.onSyncWrite,
     this.onNotifyFeedback,
   });
@@ -49,6 +51,10 @@ class DisputesSafetyView extends StatefulWidget {
     required DisputeTicket ticket,
     required String bookingStatus,
   })? onResolveDispute;
+  final Future<FirebaseWriteResult> Function({
+    required String bookingId,
+    required String status,
+  })? onUpdateBookingStatus;
   final Future<void> Function({
     required Future<FirebaseWriteResult> Function()? persist,
     required String successMessage,
@@ -99,16 +105,46 @@ class _DisputesSafetyViewState extends State<DisputesSafetyView> {
   }
 
   Future<void> _resolveRefund(DisputeTicket ticket) async {
+    final confirmed = await AdminInspectorDrawer.confirmAction(
+      context: context,
+      title: 'Credit Client Wallet (100%)?',
+      message:
+          'Credit 100% of booking ${ticket.bookingId} to client ${ticket.clientId}\'s closed-loop Glossit Wallet and mark the booking cancelled?',
+      confirmLabel: 'Credit Client',
+      isDestructive: true,
+    );
+    if (!confirmed || !mounted) return;
+
     try {
       await _hydrateMissingAmountIfNeeded(ticket);
+      final amountCents = widget.disputeService.resolveBookingAmountCents(ticket);
+      const notes =
+          'Quality mismatch verified across 3-photo review; credited client Glossit Wallet.';
       final fnRes = await widget.repository?.resolveDisputeViaFunction(
         ticketId: ticket.id,
         resolution: 'resolved_refund_client',
-        notes:
-            'Quality mismatch verified across 3-photo review; credited client Glossit Wallet.',
+        notes: notes,
       );
       final ranRemoteFunction = fnRes != null && fnRes['mode'] != 'local_domain';
-      final resolved = widget.disputeService.resolveCreditClientWallet(
+      if (!ranRemoteFunction && widget.onResolveDispute != null) {
+        final preview = ticket.copyWith(
+          bookingAmountCents: amountCents,
+          status: 'resolved_refund_client',
+          resolutionNotes: notes,
+        );
+        final res = await widget.onResolveDispute!(
+          ticket: preview,
+          bookingStatus: 'cancelled_by_client',
+        );
+        if (!res.success) {
+          _emitFeedback(
+            res.errorMessage ?? 'Could not persist dispute resolution.',
+            isError: true,
+          );
+          return;
+        }
+      }
+      widget.disputeService.resolveCreditClientWallet(
         ticketId: ticket.id,
         actorId: widget.actorId,
         actorUacGroup: widget.actorUacGroup,
@@ -116,12 +152,8 @@ class _DisputesSafetyViewState extends State<DisputesSafetyView> {
         idempotencyKey: 'disp_refund_${ticket.id}',
       );
       if (mounted) setState(() {});
-      await _persistOrNotify(
-        ticket: resolved,
-        bookingStatus: 'cancelled_by_client',
-        successMessage:
-            'Dispute ${ticket.id} resolved: credited 100% to client Glossit Wallet.',
-        skipDirectFirestoreWrite: ranRemoteFunction,
+      await _notifyResolved(
+        'Dispute ${ticket.id} resolved: credited 100% to client Glossit Wallet.',
       );
     } catch (e) {
       _emitFeedback('Unable to credit client wallet: $e', isError: true);
@@ -129,8 +161,18 @@ class _DisputesSafetyViewState extends State<DisputesSafetyView> {
   }
 
   Future<void> _resolveReleasePayout(DisputeTicket ticket) async {
+    final confirmed = await AdminInspectorDrawer.confirmAction(
+      context: context,
+      title: 'Release Tech & Salon Payout?',
+      message:
+          'Release payout for booking ${ticket.bookingId} to nail artist ${ticket.techId} (and Partner Salon if applicable)?',
+      confirmLabel: 'Release Payout',
+    );
+    if (!confirmed || !mounted) return;
+
     try {
       await _hydrateMissingAmountIfNeeded(ticket);
+      final amountCents = widget.disputeService.resolveBookingAmountCents(ticket);
       const notes =
           'Live completion photo matches booked nail look; payout released to nail artist.';
       final fnRes = await widget.repository?.resolveDisputeViaFunction(
@@ -139,7 +181,25 @@ class _DisputesSafetyViewState extends State<DisputesSafetyView> {
         notes: notes,
       );
       final ranRemoteFunction = fnRes != null && fnRes['mode'] != 'local_domain';
-      final resolved = widget.disputeService.resolveReleasePayoutToTech(
+      if (!ranRemoteFunction && widget.onResolveDispute != null) {
+        final preview = ticket.copyWith(
+          bookingAmountCents: amountCents,
+          status: 'resolved_payout_tech',
+          resolutionNotes: notes,
+        );
+        final res = await widget.onResolveDispute!(
+          ticket: preview,
+          bookingStatus: 'completed',
+        );
+        if (!res.success) {
+          _emitFeedback(
+            res.errorMessage ?? 'Could not persist dispute resolution.',
+            isError: true,
+          );
+          return;
+        }
+      }
+      widget.disputeService.resolveReleasePayoutToTech(
         ticketId: ticket.id,
         actorId: widget.actorId,
         actorUacGroup: widget.actorUacGroup,
@@ -148,12 +208,8 @@ class _DisputesSafetyViewState extends State<DisputesSafetyView> {
         notes: notes,
       );
       if (mounted) setState(() {});
-      await _persistOrNotify(
-        ticket: resolved,
-        bookingStatus: 'completed',
-        successMessage:
-            'Dispute ${ticket.id} resolved: released payout to nail artist.',
-        skipDirectFirestoreWrite: ranRemoteFunction,
+      await _notifyResolved(
+        'Dispute ${ticket.id} resolved: released payout to nail artist.',
       );
     } catch (e) {
       _emitFeedback('Unable to release tech payout: $e', isError: true);
@@ -169,16 +225,46 @@ class _DisputesSafetyViewState extends State<DisputesSafetyView> {
       );
       return;
     }
+    final confirmed = await AdminInspectorDrawer.confirmAction(
+      context: context,
+      title: 'Apply $pct% Client Refund Split?',
+      message:
+          'Credit $pct% of booking ${ticket.bookingId} to client ${ticket.clientId}\'s Glossit Wallet and release ${100 - pct}% to ${ticket.techId}?',
+      confirmLabel: 'Apply Split',
+    );
+    if (!confirmed || !mounted) return;
+
     try {
       await _hydrateMissingAmountIfNeeded(ticket);
+      final amountCents = widget.disputeService.resolveBookingAmountCents(ticket);
+      final notes = 'Partial split approved: $pct% client refund.';
       final fnRes = await widget.repository?.resolveDisputeViaFunction(
         ticketId: ticket.id,
         resolution: 'resolved_split',
         refundSplitClientPct: pct,
-        notes: 'Partial split approved: $pct% client refund.',
+        notes: notes,
       );
       final ranRemoteFunction = fnRes != null && fnRes['mode'] != 'local_domain';
-      final resolved = widget.disputeService.resolvePartialSplit(
+      if (!ranRemoteFunction && widget.onResolveDispute != null) {
+        final preview = ticket.copyWith(
+          bookingAmountCents: amountCents,
+          status: 'resolved_split',
+          refundSplitClientPct: pct,
+          resolutionNotes: notes,
+        );
+        final res = await widget.onResolveDispute!(
+          ticket: preview,
+          bookingStatus: 'completed',
+        );
+        if (!res.success) {
+          _emitFeedback(
+            res.errorMessage ?? 'Could not persist dispute resolution.',
+            isError: true,
+          );
+          return;
+        }
+      }
+      widget.disputeService.resolvePartialSplit(
         ticketId: ticket.id,
         actorId: widget.actorId,
         actorUacGroup: widget.actorUacGroup,
@@ -187,12 +273,8 @@ class _DisputesSafetyViewState extends State<DisputesSafetyView> {
         refundSplitClientPct: pct,
       );
       if (mounted) setState(() => _splitTicketId = null);
-      await _persistOrNotify(
-        ticket: resolved,
-        bookingStatus: 'completed',
-        successMessage:
-            'Dispute ${ticket.id} resolved with $pct% client split.',
-        skipDirectFirestoreWrite: ranRemoteFunction,
+      await _notifyResolved(
+        'Dispute ${ticket.id} resolved with $pct% client split.',
       );
     } catch (e) {
       _emitFeedback('Unable to resolve partial split: $e', isError: true);
@@ -211,39 +293,66 @@ class _DisputesSafetyViewState extends State<DisputesSafetyView> {
     }
   }
 
-  Future<void> _persistOrNotify({
-    required DisputeTicket ticket,
-    required String bookingStatus,
-    required String successMessage,
-    bool skipDirectFirestoreWrite = false,
-  }) async {
-    final shouldWriteDirect =
-        !skipDirectFirestoreWrite && widget.onResolveDispute != null;
+  Future<void> _notifyResolved(String successMessage) async {
     if (widget.onSyncWrite != null) {
       await widget.onSyncWrite!(
-        persist: shouldWriteDirect
-            ? () => widget.onResolveDispute!(
-                  ticket: ticket,
-                  bookingStatus: bookingStatus,
-                )
-            : null,
+        persist: null,
         successMessage: successMessage,
       );
-    } else if (shouldWriteDirect) {
-      final res = await widget.onResolveDispute!(
-        ticket: ticket,
-        bookingStatus: bookingStatus,
-      );
-      if (!res.success) {
-        _emitFeedback(
-          res.errorMessage ?? 'Could not persist dispute resolution.',
-          isError: true,
-        );
-        return;
-      }
-      _emitFeedback(successMessage);
     } else {
       _emitFeedback(successMessage);
+    }
+  }
+
+  Future<void> _handleResolveNoShow(CancellationAbuseRecord rec) async {
+    final confirmed = await AdminInspectorDrawer.confirmAction(
+      context: context,
+      title: 'Resolve 15-Minute No-Show?',
+      message:
+          'Resolve ${rec.displayName}\'s 15-minute no-show cutoff review${rec.latestBookingId != null ? ' for booking ${rec.latestBookingId}' : ''} as cancelled_by_client?',
+      confirmLabel: 'Resolve No-Show',
+    );
+    if (!confirmed || !mounted) return;
+
+    const outcomeStatus = 'cancelled_by_client';
+    final prev = rec;
+    try {
+      widget.adminService!.resolveNoShowReview(
+        actorId: widget.actorId,
+        recordId: rec.id,
+        outcomeStatus: outcomeStatus,
+      );
+      if (mounted) setState(() {});
+
+      final bookingId = rec.latestBookingId?.trim() ?? '';
+      if (bookingId.isNotEmpty) {
+        final updater = widget.onUpdateBookingStatus ??
+            ({required String bookingId, required String status}) =>
+                FirebaseBackendService.instance.updateBookingStatus(
+                  bookingId: bookingId,
+                  status: status,
+                );
+        final res = await updater(
+          bookingId: bookingId,
+          status: outcomeStatus,
+        );
+        if (!res.success) {
+          widget.adminService!.restoreCancellationAbuseRecord(prev);
+          if (mounted) setState(() {});
+          _emitFeedback(
+            res.errorMessage ?? 'Could not update booking status in Firestore.',
+            isError: true,
+          );
+          return;
+        }
+      }
+      await _notifyResolved(
+        'Resolved 15-minute no-show review for ${rec.displayName}.',
+      );
+    } catch (e) {
+      widget.adminService!.restoreCancellationAbuseRecord(prev);
+      if (mounted) setState(() {});
+      _emitFeedback('Could not resolve no-show review: $e', isError: true);
     }
   }
 
@@ -270,6 +379,10 @@ class _DisputesSafetyViewState extends State<DisputesSafetyView> {
 
     final q = widget.searchQuery.trim().toLowerCase();
     final tickets = allTickets.where((t) {
+      if (widget.cityFilter != 'ALL') {
+        final city = widget.adminService?.resolveCityForTech(t.techId);
+        if (city != widget.cityFilter) return false;
+      }
       if (q.isEmpty) return true;
       return '${t.id} ${t.bookingId} ${t.clientId} ${t.techId} ${t.clientReason}'
           .toLowerCase()
@@ -293,6 +406,10 @@ class _DisputesSafetyViewState extends State<DisputesSafetyView> {
         const <CancellationAbuseRecord>[];
 
     final securityAlerts = widget.adminService?.securityAlerts.where((a) {
+          if (widget.cityFilter != 'ALL') {
+            final city = widget.adminService?.resolveCityForTech(a.techId);
+            if (city != widget.cityFilter) return false;
+          }
           if (q.isEmpty) return true;
           return '${a.id} ${a.bookingId} ${a.techId} ${a.message}'
               .toLowerCase()
@@ -566,23 +683,25 @@ class _DisputesSafetyViewState extends State<DisputesSafetyView> {
                   if (rec.isNoShowReview)
                     ElevatedButton(
                       key: Key('admin_noshow_resolve_${rec.id}'),
-                      onPressed: () {
-                        widget.adminService!.resolveNoShowReview(
-                          actorId: widget.actorId,
-                          recordId: rec.id,
-                          outcomeStatus: 'cancelled_by_client',
-                        );
-                        setState(() {});
-                        _emitFeedback(
-                          'Resolved 15-minute no-show review for ${rec.displayName}.',
-                        );
-                      },
+                      onPressed: () => _handleResolveNoShow(rec),
                       child: const Text('Resolve No-Show'),
                     ),
                   OutlinedButton(
                     key: Key('admin_promo_restrict_${rec.id}'),
                     onPressed: () async {
                       final next = !rec.promoRestricted;
+                      if (next) {
+                        final confirmed =
+                            await AdminInspectorDrawer.confirmAction(
+                          context: context,
+                          title: 'Restrict Promo Eligibility?',
+                          message:
+                              'Restrict ${rec.displayName} from redeeming promotional vouchers due to cancellation strikes?',
+                          confirmLabel: 'Restrict Promos',
+                          isDestructive: true,
+                        );
+                        if (!confirmed || !mounted) return;
+                      }
                       widget.adminService!.toggleUserPromoRestriction(
                         actorId: widget.actorId,
                         recordId: rec.id,

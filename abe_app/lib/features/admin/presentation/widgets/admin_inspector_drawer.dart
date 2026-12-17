@@ -39,18 +39,69 @@ class AdminInspectorDrawer extends StatelessWidget {
         ),
       ),
       builder: (sheetContext) {
-        final height = MediaQuery.of(sheetContext).size.height * 0.86;
-        return SizedBox(
-          height: height,
-          child: AdminInspectorDrawer(
-            title: title,
-            subtitle: subtitle,
-            onClose: () => Navigator.of(sheetContext).pop(),
-            child: builder(sheetContext),
+        final mediaQuery = MediaQuery.of(sheetContext);
+        final availableHeight =
+            (mediaQuery.size.height - mediaQuery.viewInsets.bottom) * 0.88;
+        final clampedHeight = availableHeight.clamp(
+          260.0,
+          mediaQuery.size.height * 0.86,
+        );
+        return Padding(
+          padding: EdgeInsets.only(bottom: mediaQuery.viewInsets.bottom),
+          child: SizedBox(
+            height: clampedHeight,
+            child: AdminInspectorDrawer(
+              title: title,
+              subtitle: subtitle,
+              onClose: () => Navigator.of(sheetContext).pop(),
+              child: builder(sheetContext),
+            ),
           ),
         );
       },
     );
+  }
+
+  /// Displays a Warm Luxury confirmation dialog before destructive or financial actions.
+  static Future<bool> confirmAction({
+    required BuildContext context,
+    required String title,
+    required String message,
+    String confirmLabel = 'Confirm',
+    String cancelLabel = 'Cancel',
+    bool isDestructive = false,
+  }) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('admin_confirm_dialog'),
+        backgroundColor: BrandConfig.surfaceCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+        ),
+        title: Text(title),
+        content: Text(message),
+        actions: <Widget>[
+          OutlinedButton(
+            key: const Key('admin_confirm_cancel_button'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(cancelLabel),
+          ),
+          ElevatedButton(
+            key: const Key('admin_confirm_proceed_button'),
+            style: isDestructive
+                ? ElevatedButton.styleFrom(
+                    backgroundColor: BrandConfig.errorTerracotta,
+                    foregroundColor: BrandConfig.surfaceCard,
+                  )
+                : null,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return result == true;
   }
 
   @override

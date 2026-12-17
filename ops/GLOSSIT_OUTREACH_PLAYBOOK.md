@@ -41,7 +41,7 @@
 
 > That is the exact headache we built Glossit to fix. On Glossit, your actual nail photo is the booking button, with your exact price, exact duration, and optional add-ons (like soak-off or extra length) locked in before they book. Clients pay 100% upfront to secure your slot, and every booking happens inside a verified commercial studio or Glossit Partner Salon (never house calls).
 >
-> We are onboarding our first **10 Founding Artists in [Cape Town / Johannesburg]** ahead of our payment go-live, with **0% Glossit platform fee on your first 3 completed bookings** (our standard 15% fee applies from booking 4 onwards; if you use a Partner Salon chair, the hourly chair-use fee, pro-rated in 30-minute blocks, is shown upfront before you accept the slot). Your work meets our Founding Artist standard. Would you like me to reserve a Founding spot and build a free preview profile for you?
+> We are onboarding our first **10 Founding Artists in [Cape Town / Johannesburg]** ahead of our payment go-live, with **0% Glossit platform fee on your first 3 completed bookings** (our standard 15% fee applies from booking 4 onwards; if you use a Partner Salon chair, the chair-use fee per 30 minutes is shown upfront before you accept the slot). Your work meets our Founding Artist standard. Would you like me to reserve a Founding spot and build a free preview profile for you?
 
 ---
 

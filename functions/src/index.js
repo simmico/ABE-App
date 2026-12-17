@@ -22,7 +22,11 @@ if (getApps().length === 0) {
 }
 
 const REGION = 'africa-south1';
-const ENFORCE_APP_CHECK = process.env.ABE_ENFORCE_APP_CHECK !== 'false';
+const SCHEDULER_REGION = 'europe-west1';
+const ENFORCE_APP_CHECK =
+  process.env.FUNCTIONS_EMULATOR === 'true'
+    ? false
+    : process.env.ABE_ENFORCE_APP_CHECK !== 'false';
 const PUBLIC_CORS_ORIGINS = [
   'https://abe-beauty-sa-6cc5a.web.app',
   'https://glossit.co.za',
@@ -793,7 +797,11 @@ export const peachWebhook = onRequest(
         transport: new FirestoreNotificationTransport(db),
       }),
       secrets: {
-        peach_payments: PEACH_WEBHOOK_SECRET.value(),
+        peach_payments:
+          process.env.FUNCTIONS_EMULATOR === 'true'
+            ? readSecretSafely(PEACH_WEBHOOK_SECRET, 'PEACH_WEBHOOK_SECRET') ||
+              'emulator_test_peach_secret'
+            : PEACH_WEBHOOK_SECRET.value(),
       },
     });
 
@@ -992,7 +1000,7 @@ export const runWeeklyPayoutBatch = onSchedule(
   {
     schedule: '0 8 * * 4',
     timeZone: 'Africa/Johannesburg',
-    region: REGION,
+    region: SCHEDULER_REGION,
     secrets: [PEACH_PAYOUT_API_KEY],
   },
   async () => {
@@ -1032,7 +1040,7 @@ export const triggerWeeklyPayoutBatch = onCall(
 export const dispatchScheduledReminders = onSchedule(
   {
     schedule: 'every 15 minutes',
-    region: REGION,
+    region: SCHEDULER_REGION,
   },
   async () => {
     const db = getFirestore();

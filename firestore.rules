@@ -50,6 +50,7 @@ rules_version = '2';
 //   - adminTierOverride: string (optional, in ['rising', 'verified', 'certified_pro'], protected admin field)
 //   - adminTierOverrideReason: string (optional, clean text, 0..200 chars, protected admin field)
 //   - isSuspended: bool (optional, protected admin field)
+//   - blockedWindowsByDate: map of YYYY-MM-DD -> list of TimeRange maps (optional, max 60 dates, max 8 windows/day)
 //
 // Collection: tech_auditions/{auditionId}
 //   - Strictly immutable once created by techs.award_pro staff.
@@ -752,6 +753,105 @@ service cloud.firestore {
         (extras.size() < 15 || isValidTechExtraOption(extras[14]));
     }
 
+    function isValidTimeRange(r) {
+      return r is map &&
+        r.keys().hasAll(['startMinutes', 'endMinutes']) &&
+        r.keys().hasOnly(['startMinutes', 'endMinutes']) &&
+        r.startMinutes is int &&
+        r.startMinutes >= 0 &&
+        r.startMinutes < 1440 &&
+        r.endMinutes is int &&
+        r.endMinutes > r.startMinutes &&
+        r.endMinutes <= 1440;
+    }
+
+    function isValidBlockedTimeRangeList(ranges) {
+      return ranges is list &&
+        ranges.size() <= 8 &&
+        (ranges.size() < 1 || isValidTimeRange(ranges[0])) &&
+        (ranges.size() < 2 || isValidTimeRange(ranges[1])) &&
+        (ranges.size() < 3 || isValidTimeRange(ranges[2])) &&
+        (ranges.size() < 4 || isValidTimeRange(ranges[3])) &&
+        (ranges.size() < 5 || isValidTimeRange(ranges[4])) &&
+        (ranges.size() < 6 || isValidTimeRange(ranges[5])) &&
+        (ranges.size() < 7 || isValidTimeRange(ranges[6])) &&
+        (ranges.size() < 8 || isValidTimeRange(ranges[7]));
+    }
+
+    function isValidBlockedDayEntry(blocked, key) {
+      return key is string &&
+        key.matches("^\\d{4}-\\d{2}-\\d{2}$") &&
+        isValidBlockedTimeRangeList(blocked[key]);
+    }
+
+    function isValidBlockedWindowsMap(blocked) {
+      return blocked is map && isValidBlockedWindowsEntries(blocked, blocked.keys());
+    }
+
+    function isValidBlockedWindowsEntries(blocked, keys) {
+      return keys.size() <= 60 &&
+        (keys.size() < 1 || isValidBlockedDayEntry(blocked, keys[0])) &&
+        (keys.size() < 2 || isValidBlockedDayEntry(blocked, keys[1])) &&
+        (keys.size() < 3 || isValidBlockedDayEntry(blocked, keys[2])) &&
+        (keys.size() < 4 || isValidBlockedDayEntry(blocked, keys[3])) &&
+        (keys.size() < 5 || isValidBlockedDayEntry(blocked, keys[4])) &&
+        (keys.size() < 6 || isValidBlockedDayEntry(blocked, keys[5])) &&
+        (keys.size() < 7 || isValidBlockedDayEntry(blocked, keys[6])) &&
+        (keys.size() < 8 || isValidBlockedDayEntry(blocked, keys[7])) &&
+        (keys.size() < 9 || isValidBlockedDayEntry(blocked, keys[8])) &&
+        (keys.size() < 10 || isValidBlockedDayEntry(blocked, keys[9])) &&
+        (keys.size() < 11 || isValidBlockedDayEntry(blocked, keys[10])) &&
+        (keys.size() < 12 || isValidBlockedDayEntry(blocked, keys[11])) &&
+        (keys.size() < 13 || isValidBlockedDayEntry(blocked, keys[12])) &&
+        (keys.size() < 14 || isValidBlockedDayEntry(blocked, keys[13])) &&
+        (keys.size() < 15 || isValidBlockedDayEntry(blocked, keys[14])) &&
+        (keys.size() < 16 || isValidBlockedDayEntry(blocked, keys[15])) &&
+        (keys.size() < 17 || isValidBlockedDayEntry(blocked, keys[16])) &&
+        (keys.size() < 18 || isValidBlockedDayEntry(blocked, keys[17])) &&
+        (keys.size() < 19 || isValidBlockedDayEntry(blocked, keys[18])) &&
+        (keys.size() < 20 || isValidBlockedDayEntry(blocked, keys[19])) &&
+        (keys.size() < 21 || isValidBlockedDayEntry(blocked, keys[20])) &&
+        (keys.size() < 22 || isValidBlockedDayEntry(blocked, keys[21])) &&
+        (keys.size() < 23 || isValidBlockedDayEntry(blocked, keys[22])) &&
+        (keys.size() < 24 || isValidBlockedDayEntry(blocked, keys[23])) &&
+        (keys.size() < 25 || isValidBlockedDayEntry(blocked, keys[24])) &&
+        (keys.size() < 26 || isValidBlockedDayEntry(blocked, keys[25])) &&
+        (keys.size() < 27 || isValidBlockedDayEntry(blocked, keys[26])) &&
+        (keys.size() < 28 || isValidBlockedDayEntry(blocked, keys[27])) &&
+        (keys.size() < 29 || isValidBlockedDayEntry(blocked, keys[28])) &&
+        (keys.size() < 30 || isValidBlockedDayEntry(blocked, keys[29])) &&
+        (keys.size() < 31 || isValidBlockedDayEntry(blocked, keys[30])) &&
+        (keys.size() < 32 || isValidBlockedDayEntry(blocked, keys[31])) &&
+        (keys.size() < 33 || isValidBlockedDayEntry(blocked, keys[32])) &&
+        (keys.size() < 34 || isValidBlockedDayEntry(blocked, keys[33])) &&
+        (keys.size() < 35 || isValidBlockedDayEntry(blocked, keys[34])) &&
+        (keys.size() < 36 || isValidBlockedDayEntry(blocked, keys[35])) &&
+        (keys.size() < 37 || isValidBlockedDayEntry(blocked, keys[36])) &&
+        (keys.size() < 38 || isValidBlockedDayEntry(blocked, keys[37])) &&
+        (keys.size() < 39 || isValidBlockedDayEntry(blocked, keys[38])) &&
+        (keys.size() < 40 || isValidBlockedDayEntry(blocked, keys[39])) &&
+        (keys.size() < 41 || isValidBlockedDayEntry(blocked, keys[40])) &&
+        (keys.size() < 42 || isValidBlockedDayEntry(blocked, keys[41])) &&
+        (keys.size() < 43 || isValidBlockedDayEntry(blocked, keys[42])) &&
+        (keys.size() < 44 || isValidBlockedDayEntry(blocked, keys[43])) &&
+        (keys.size() < 45 || isValidBlockedDayEntry(blocked, keys[44])) &&
+        (keys.size() < 46 || isValidBlockedDayEntry(blocked, keys[45])) &&
+        (keys.size() < 47 || isValidBlockedDayEntry(blocked, keys[46])) &&
+        (keys.size() < 48 || isValidBlockedDayEntry(blocked, keys[47])) &&
+        (keys.size() < 49 || isValidBlockedDayEntry(blocked, keys[48])) &&
+        (keys.size() < 50 || isValidBlockedDayEntry(blocked, keys[49])) &&
+        (keys.size() < 51 || isValidBlockedDayEntry(blocked, keys[50])) &&
+        (keys.size() < 52 || isValidBlockedDayEntry(blocked, keys[51])) &&
+        (keys.size() < 53 || isValidBlockedDayEntry(blocked, keys[52])) &&
+        (keys.size() < 54 || isValidBlockedDayEntry(blocked, keys[53])) &&
+        (keys.size() < 55 || isValidBlockedDayEntry(blocked, keys[54])) &&
+        (keys.size() < 56 || isValidBlockedDayEntry(blocked, keys[55])) &&
+        (keys.size() < 57 || isValidBlockedDayEntry(blocked, keys[56])) &&
+        (keys.size() < 58 || isValidBlockedDayEntry(blocked, keys[57])) &&
+        (keys.size() < 59 || isValidBlockedDayEntry(blocked, keys[58])) &&
+        (keys.size() < 60 || isValidBlockedDayEntry(blocked, keys[59]));
+    }
+
     // ===============================================================
     // Domain Validator Functions (Called on BOTH create and update)
     // ===============================================================
@@ -809,7 +909,8 @@ service cloud.firestore {
           'city', 'bio', 'pendingStoreCreditZar', 'rating',
           'completedBookingsCount', 'isApproved',
           'preferredVenueIds', 'defaultExtras', 'cancellationsLast90Days',
-          'adminTierOverride', 'adminTierOverrideReason', 'isSuspended'
+          'adminTierOverride', 'adminTierOverrideReason', 'isSuspended',
+          'blockedWindowsByDate'
         ]) &&
         data.userId == userId &&
         validString(data.userId, 1, 128) &&
@@ -834,7 +935,8 @@ service cloud.firestore {
         (!('cancellationsLast90Days' in data) || (data.cancellationsLast90Days is int && data.cancellationsLast90Days >= 0 && data.cancellationsLast90Days <= 1000)) &&
         (!('adminTierOverride' in data) || isValidTechTier(data.adminTierOverride)) &&
         (!('adminTierOverrideReason' in data) || validCleanString(data.adminTierOverrideReason, 0, 200)) &&
-        (!('isSuspended' in data) || data.isSuspended is bool);
+        (!('isSuspended' in data) || data.isSuspended is bool) &&
+        (!('blockedWindowsByDate' in data) || isValidBlockedWindowsMap(data.blockedWindowsByDate));
     }
 
     function isValidTechAudition(data, auditionId) {
@@ -1581,7 +1683,8 @@ service cloud.firestore {
         hasPermission('techs.award_pro')
       );
 
-      // Techs can update their own displayName, bio, preferredVenueIds, and defaultExtras,
+      // Techs can update their own displayName, bio, preferredVenueIds, defaultExtras,
+      // and blockedWindowsByDate,
       // but cannot alter verifiedStudioId or city (must go through location_move_requests + techs.approve),
       // nor self-promote tierBadge or modify pendingStoreCreditZar, rating, completedBookingsCount,
       // isApproved, admin overrides, cancellations, or suspension.

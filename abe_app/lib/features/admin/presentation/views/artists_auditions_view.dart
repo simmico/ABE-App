@@ -8,6 +8,7 @@ import '../../../venue/domain/models/commercial_venue.dart';
 import '../../data/admin_firestore_repository.dart';
 import '../../domain/models/cancellation_abuse_model.dart';
 import '../../domain/services/admin_command_service.dart';
+import '../widgets/admin_inspector_drawer.dart';
 import '../widgets/certified_pro_rubric_sheet.dart';
 import '../widgets/warm_metric_card.dart';
 
@@ -262,6 +263,20 @@ class _ArtistsAuditionsViewState extends State<ArtistsAuditionsView> {
     TechOnboardingApplicationRecord app, {
     required bool approved,
   }) async {
+    final confirmed = await AdminInspectorDrawer.confirmAction(
+      context: context,
+      title: approved
+          ? 'Approve Artist Application?'
+          : 'Decline Artist Application?',
+      message: approved
+          ? 'Approve ${app.fullName} (${app.city}) and create their Rising Artist profile?'
+          : 'Decline ${app.fullName} (${app.city})? Their onboarding status will be marked rejected.',
+      confirmLabel: approved ? 'Approve Artist' : 'Decline',
+      isDestructive: !approved,
+    );
+    if (!confirmed || !mounted) return;
+
+    final prevApp = app;
     try {
       final resolved = widget.adminService.resolveTechApplication(
         actorId: widget.actorId,
@@ -280,6 +295,10 @@ class _ArtistsAuditionsViewState extends State<ArtistsAuditionsView> {
         auditLog: widget.adminService.auditLogs.lastOrNull,
       );
       if (res != null && !res.success) {
+        widget.adminService.rollbackTechApplication(
+          previousApplication: prevApp,
+          removeCreatedTechId: approved ? 'tech_${app.id}' : null,
+        );
         if (mounted) setState(() {});
         widget.onNotifyFeedback?.call(
           res.errorMessage ?? 'Could not update onboarding application.',
@@ -303,6 +322,21 @@ class _ArtistsAuditionsViewState extends State<ArtistsAuditionsView> {
     LocationMoveRequest req, {
     required bool approved,
   }) async {
+    if (!approved) {
+      final confirmed = await AdminInspectorDrawer.confirmAction(
+        context: context,
+        title: 'Decline Location Move?',
+        message:
+            'Decline ${req.techName}\'s move request to ${req.toVenueName}?',
+        confirmLabel: 'Decline Move',
+        isDestructive: true,
+      );
+      if (!confirmed || !mounted) return;
+    }
+
+    final prevArtist = widget.adminService.artists
+        .where((a) => a.userId == req.techId)
+        .firstOrNull;
     try {
       final resolved = widget.adminService.resolveLocationMoveRequest(
         actorId: widget.actorId,
@@ -310,14 +344,37 @@ class _ArtistsAuditionsViewState extends State<ArtistsAuditionsView> {
         approved: approved,
       );
       setState(() {});
+      final msg =
+          '${approved ? 'Approved' : 'Declined'} location move to ${req.toVenueName} for ${req.techName}.';
+      void rollback() {
+        widget.adminService.restoreLocationMoveRequest(
+          previousRequest: req,
+          previousArtist: prevArtist,
+        );
+      }
+
       if (widget.onSyncWrite != null) {
         await widget.onSyncWrite!(
           persist: widget.onResolveLocationMove != null
               ? () => widget.onResolveLocationMove!(resolved)
               : null,
-          successMessage:
-              '${approved ? 'Approved' : 'Declined'} location move to ${req.toVenueName} for ${req.techName}.',
+          successMessage: msg,
+          onFailureRollback: rollback,
         );
+      } else if (widget.onResolveLocationMove != null) {
+        final res = await widget.onResolveLocationMove!(resolved);
+        if (!res.success) {
+          rollback();
+          if (mounted) setState(() {});
+          widget.onNotifyFeedback?.call(
+            res.errorMessage ?? 'Could not save location move decision.',
+            isError: true,
+          );
+          return;
+        }
+        widget.onNotifyFeedback?.call(msg);
+      } else {
+        widget.onNotifyFeedback?.call(msg);
       }
     } catch (e) {
       widget.onNotifyFeedback?.call(
@@ -381,7 +438,11 @@ class _ArtistsAuditionsViewState extends State<ArtistsAuditionsView> {
         )
         .toList();
 
-    final auditions = widget.adminService.auditions;
+    final auditions = widget.adminService.auditions.where((aud) {
+      if (widget.cityFilter == 'ALL') return true;
+      return widget.adminService.resolveCityForTech(aud.techId) ==
+          widget.cityFilter;
+    }).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -616,12 +677,39 @@ class _ArtistsAuditionsViewState extends State<ArtistsAuditionsView> {
                             key: Key('admin_suspend_artist_${artist.userId}'),
                             onPressed: () async {
                               final nextSuspended = !artist.isSuspended;
-                              final updated = widget.adminService.setArtistSuspended(
+                              final confirmed =
+                                  await AdminInspectorDrawer.confirmAction(
+                                context: context,
+                                title: nextSuspended
+                                    ? 'Suspend ${artist.displayName}?'
+                                    : 'Reactivate ${artist.displayName}?',
+                                message: nextSuspended
+                                    ? 'Suspending ${artist.displayName} pauses their bookings and removes their looks from client discovery.'
+                                    : 'Reactivating ${artist.displayName} restores their active artist access.',
+                                confirmLabel:
+                                    nextSuspended ? 'Suspend' : 'Reactivate',
+                                isDestructive: nextSuspended,
+                              );
+                              if (!confirmed || !mounted) return;
+
+                              final updated =
+                                  widget.adminService.setArtistSuspended(
                                 actorId: widget.actorId,
                                 techId: artist.userId,
                                 isSuspended: nextSuspended,
                               );
                               setState(() {});
+                              void rollback() {
+                                widget.adminService.setArtistSuspended(
+                                  actorId: widget.actorId,
+                                  techId: artist.userId,
+                                  isSuspended: !nextSuspended,
+                                );
+                              }
+
+                              final msg = nextSuspended
+                                  ? 'Suspended ${updated.displayName}.'
+                                  : 'Reactivated ${updated.displayName}.';
                               if (widget.onSyncWrite != null) {
                                 await widget.onSyncWrite!(
                                   persist: widget.onUpdateArtistSuspension != null
@@ -630,17 +718,28 @@ class _ArtistsAuditionsViewState extends State<ArtistsAuditionsView> {
                                             isSuspended: nextSuspended,
                                           )
                                       : null,
-                                  successMessage: nextSuspended
-                                      ? 'Suspended ${updated.displayName}.'
-                                      : 'Reactivated ${updated.displayName}.',
-                                  onFailureRollback: () {
-                                    widget.adminService.setArtistSuspended(
-                                      actorId: widget.actorId,
-                                      techId: artist.userId,
-                                      isSuspended: !nextSuspended,
-                                    );
-                                  },
+                                  successMessage: msg,
+                                  onFailureRollback: rollback,
                                 );
+                              } else if (widget.onUpdateArtistSuspension != null) {
+                                final res =
+                                    await widget.onUpdateArtistSuspension!(
+                                  userId: updated.userId,
+                                  isSuspended: nextSuspended,
+                                );
+                                if (!res.success) {
+                                  rollback();
+                                  if (mounted) setState(() {});
+                                  widget.onNotifyFeedback?.call(
+                                    res.errorMessage ??
+                                        'Could not update artist status.',
+                                    isError: true,
+                                  );
+                                  return;
+                                }
+                                widget.onNotifyFeedback?.call(msg);
+                              } else {
+                                widget.onNotifyFeedback?.call(msg);
                               }
                             },
                             child: Text(

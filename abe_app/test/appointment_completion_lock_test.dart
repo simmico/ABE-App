@@ -236,6 +236,93 @@ void main() {
       expect(find.text('Booking Completed'), findsOneWidget);
       expect(find.byKey(const Key('camera_only_badge')), findsOneWidget);
     });
+
+    testWidgets('supports tap-to-zoom lightbox, post-completion Done/View Earnings CTAs, and matches bookingId on offline flush', (tester) async {
+      final gateway = SimulatedCompletionPhotoUploadGateway(isOnline: false);
+      final service = AppointmentCompletionLockService(uploadGateway: gateway);
+      service.setBookingStatus('bk_other', 'in_progress', techId: 'tech_ui');
+      service.setBookingStatus('bk_target', 'in_progress', techId: 'tech_ui');
+
+      // Queue an earlier offline photo for a different booking.
+      final otherPhoto = await service.captureLiveCompletionPhoto(
+        bookingId: 'bk_other',
+        techId: 'tech_ui',
+      );
+      await service.submitLiveCompletionPhoto(
+        bookingId: 'bk_other',
+        techId: 'tech_ui',
+        photo: otherPhoto!,
+      );
+
+      var doneTapped = false;
+      var earningsTapped = false;
+      AppointmentCompletionOutcome? completedOutcome;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TechCompleteAppointmentScreen(
+            bookingId: 'bk_target',
+            techId: 'tech_ui',
+            clientName: 'Amahle D.',
+            lookTitle: 'Soft Gel Extensions + Soak-Off',
+            netEarningsZar: 476,
+            completionService: service,
+            onAppointmentCompleted: (outcome) => completedOutcome = outcome,
+            onDone: () => doneTapped = true,
+            onViewEarnings: () => earningsTapped = true,
+          ),
+        ),
+      );
+
+      final captureBtn = find.byKey(const Key('capture_live_photo_button'));
+      await tester.ensureVisible(captureBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(captureBtn);
+      await tester.pumpAndSettle();
+
+      // Tap photo preview to open zoomable lightbox and close it cleanly.
+      final previewTap = find.byKey(const Key('completion_photo_preview_tap'));
+      await tester.ensureVisible(previewTap);
+      await tester.pumpAndSettle();
+      await tester.tap(previewTap);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('completion_photo_lightbox')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('completion_photo_lightbox_close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('completion_photo_lightbox')), findsNothing);
+
+      // Submit offline -> queues bk_target alongside bk_other
+      final submitBtn = find.byKey(const Key('submit_completion_photo_button'));
+      await tester.ensureVisible(submitBtn);
+      await tester.tap(submitBtn);
+      await tester.pumpAndSettle();
+
+      // Flush offline queue -> must match bk_target's own synced record
+      gateway.isOnline = true;
+      final flushBtn = find.byKey(const Key('flush_offline_queue_button'));
+      await tester.ensureVisible(flushBtn);
+      await tester.tap(flushBtn);
+      await tester.pumpAndSettle();
+
+      expect(completedOutcome?.completed, isTrue);
+      expect(
+        completedOutcome?.completionPhotoUrl,
+        equals(service.completionPhotoUrlForBooking('bk_target')),
+      );
+
+      final doneBtn = find.byKey(const Key('complete_appointment_done_button'));
+      await tester.ensureVisible(doneBtn);
+      await tester.tap(doneBtn);
+      await tester.pumpAndSettle();
+      expect(doneTapped, isTrue);
+
+      final earningsBtn =
+          find.byKey(const Key('complete_appointment_view_earnings_button'));
+      await tester.ensureVisible(earningsBtn);
+      await tester.tap(earningsBtn);
+      await tester.pumpAndSettle();
+      expect(earningsTapped, isTrue);
+    });
   });
 
   group('Hardware Camera, Firebase Storage & Cloud Functions Completion Adapters (PB-M2)', () {

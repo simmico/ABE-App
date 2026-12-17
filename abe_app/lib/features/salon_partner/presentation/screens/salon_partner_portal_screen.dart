@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
+import '../../../../core/services/firebase_backend_service.dart';
+import '../../../venue/domain/models/commercial_venue.dart';
+import '../../../wallet/domain/models/wallet_ledger_models.dart';
+import '../../../wallet/domain/services/wallet_and_ledger_service.dart';
 import '../../domain/services/salon_partner_portal_service.dart';
 
 /// Daily operating hours for a Partner Salon.
@@ -17,6 +21,17 @@ class SalonDayHours {
   final String openTime;
   final String closeTime;
 
+  static int parseMinutes(String hhMm) {
+    final parts = hhMm.split(':');
+    if (parts.length != 2) return 0;
+    final h = int.tryParse(parts[0]) ?? 0;
+    final m = int.tryParse(parts[1]) ?? 0;
+    return h * 60 + m;
+  }
+
+  int get openMinutes => parseMinutes(openTime);
+  int get closeMinutes => parseMinutes(closeTime);
+
   SalonDayHours copyWith({
     bool? isOpen,
     String? openTime,
@@ -32,9 +47,10 @@ class SalonDayHours {
 }
 
 /// Shared state model for a Partner Salon's details, operating hours,
-/// chair capacity, settings, and bookings.
+/// chair capacity, hourly rate, verification status, and bookings.
 class SalonWorkspaceState {
   SalonWorkspaceState({
+    this.venueId = 'venue_cpt_claremont_02',
     this.salonName = 'Cavendish Lane Nail Bar',
     this.city = 'CPT',
     this.address = '14 Cavendish Street, Claremont, Cape Town',
@@ -42,14 +58,21 @@ class SalonWorkspaceState {
     this.email = 'owner@cavendishnails.co.za',
     this.totalChairs = 4,
     this.abeAllocatedChairs = 2,
-    this.flatChairFeeZar = 70,
+    this.hourlyChairRateCents = 8000,
+    this.isVerified = false,
+    this.addendumAccepted = true,
+    this.receptionCheckInReady = true,
+    this.bankDetailsVerified = false,
     this.houseNote = 'Check in at reception; free parking behind the building.',
     this.minimumTier = 'All Verified (Rising+)',
     List<SalonDayHours>? operatingHours,
     List<SalonCalendarBooking>? initialBookings,
-  })  : operatingHours = operatingHours ?? _defaultHours(),
-        bookings = initialBookings ?? _seedBookings();
+  })  : operatingHours = List<SalonDayHours>.from(operatingHours ?? _defaultHours()),
+        bookings = List<SalonCalendarBooking>.from(
+          initialBookings ?? _seedBookings(),
+        );
 
+  String venueId;
   String salonName;
   String city;
   String address;
@@ -57,7 +80,11 @@ class SalonWorkspaceState {
   String email;
   int totalChairs;
   int abeAllocatedChairs;
-  int flatChairFeeZar;
+  int hourlyChairRateCents;
+  bool isVerified;
+  bool addendumAccepted;
+  bool receptionCheckInReady;
+  bool bankDetailsVerified;
   String houseNote;
   String minimumTier;
   List<SalonDayHours> operatingHours;
@@ -67,6 +94,96 @@ class SalonWorkspaceState {
     'Reception Desk (desk@cavendishnails.co.za) • Calendar & Walk-Ins',
   ];
   final Set<String> restrictedArtists = <String>{};
+
+  int get hourlyChairRateZar => (hourlyChairRateCents / 100).round();
+  int get halfHourChairRateZar => (hourlyChairRateCents / 200).round();
+
+  void syncFromVenue(CommercialVenue venue) {
+    venueId = venue.id;
+    salonName = venue.name;
+    city = venue.city;
+    address = venue.address;
+    isVerified = venue.isVerified;
+    addendumAccepted = venue.addendumAccepted;
+    receptionCheckInReady = venue.receptionCheckInReady;
+    bankDetailsVerified = venue.bankDetailsVerified;
+    if (venue.hourlyChairRateCents > 0) {
+      hourlyChairRateCents = venue.hourlyChairRateCents;
+    }
+    if (venue.chairCount != null && venue.chairCount! > 0) {
+      totalChairs = venue.chairCount!;
+    }
+    if (venue.abeChairAllocation != null) {
+      abeAllocatedChairs = venue.abeChairAllocation!.clamp(0, totalChairs);
+    }
+  }
+
+  SalonWorkspaceState snapshot() {
+    return SalonWorkspaceState(
+      venueId: venueId,
+      salonName: salonName,
+      city: city,
+      address: address,
+      phone: phone,
+      email: email,
+      totalChairs: totalChairs,
+      abeAllocatedChairs: abeAllocatedChairs,
+      hourlyChairRateCents: hourlyChairRateCents,
+      isVerified: isVerified,
+      addendumAccepted: addendumAccepted,
+      receptionCheckInReady: receptionCheckInReady,
+      bankDetailsVerified: bankDetailsVerified,
+      houseNote: houseNote,
+      minimumTier: minimumTier,
+      operatingHours: List<SalonDayHours>.from(operatingHours),
+      initialBookings: List<SalonCalendarBooking>.from(bookings),
+    );
+  }
+
+  void restoreFromSnapshot(SalonWorkspaceState snap) {
+    venueId = snap.venueId;
+    salonName = snap.salonName;
+    city = snap.city;
+    address = snap.address;
+    phone = snap.phone;
+    email = snap.email;
+    totalChairs = snap.totalChairs;
+    abeAllocatedChairs = snap.abeAllocatedChairs;
+    hourlyChairRateCents = snap.hourlyChairRateCents;
+    isVerified = snap.isVerified;
+    addendumAccepted = snap.addendumAccepted;
+    receptionCheckInReady = snap.receptionCheckInReady;
+    bankDetailsVerified = snap.bankDetailsVerified;
+    houseNote = snap.houseNote;
+    minimumTier = snap.minimumTier;
+    operatingHours = List<SalonDayHours>.from(snap.operatingHours);
+  }
+
+  SalonDayHours? hoursForDate(DateTime date) {
+    final idx = date.weekday - 1;
+    if (idx >= 0 && idx < operatingHours.length) {
+      return operatingHours[idx];
+    }
+    return null;
+  }
+
+  String? validateWalkInWindow(
+    DateTime date,
+    int startMinutes,
+    int durationMinutes,
+  ) {
+    final dayHours = hoursForDate(date);
+    if (dayHours == null || !dayHours.isOpen) {
+      final label = dayHours?.dayLabel ?? 'that day';
+      return 'Salon is closed on $label. Choose an open operating day.';
+    }
+    final endMinutes = startMinutes + durationMinutes;
+    if (startMinutes < dayHours.openMinutes ||
+        endMinutes > dayHours.closeMinutes) {
+      return 'Walk-in must fit within ${dayHours.dayLabel} hours (${dayHours.openTime} - ${dayHours.closeTime}).';
+    }
+    return null;
+  }
 
   static List<SalonDayHours> _defaultHours() {
     return const <SalonDayHours>[
@@ -107,7 +224,7 @@ class SalonWorkspaceState {
         clientName: 'Zara Naidoo',
         artistName: 'Nadia Jacobs',
         isAbeBooking: true,
-        chairFeeZar: 70,
+        chairFeeZar: 120,
       ),
       SalonCalendarBooking(
         id: 'sb_02',
@@ -124,7 +241,7 @@ class SalonWorkspaceState {
   }
 }
 
-/// A single appointment (either ABE booking or Salon Walk-In) on a salon chair.
+/// A single appointment (either Glossit booking or Salon Walk-In) on a salon chair.
 class SalonCalendarBooking {
   const SalonCalendarBooking({
     required this.id,
@@ -154,6 +271,25 @@ class SalonCalendarBooking {
     return startMinutes < otherEnd && otherStart < endMinutes;
   }
 
+  SalonCalendarBooking copyWith({
+    int? chairNumber,
+    int? startMinutes,
+    int? durationMinutes,
+    String? clientName,
+  }) {
+    return SalonCalendarBooking(
+      id: id,
+      dateKey: dateKey,
+      chairNumber: chairNumber ?? this.chairNumber,
+      startMinutes: startMinutes ?? this.startMinutes,
+      durationMinutes: durationMinutes ?? this.durationMinutes,
+      clientName: clientName ?? this.clientName,
+      artistName: artistName,
+      isAbeBooking: isAbeBooking,
+      chairFeeZar: chairFeeZar,
+    );
+  }
+
   static String formatMinutes(int totalMinutes) {
     final h = (totalMinutes ~/ 60).toString().padLeft(2, '0');
     final m = (totalMinutes % 60).toString().padLeft(2, '0');
@@ -167,13 +303,14 @@ class SalonCalendarBooking {
 /// Integrated Partner Salon Calendar (Tab 1).
 ///
 /// Shows a scrollable 30-day strip + full date picker (jump weeks/months ahead),
-/// chair-by-chair availability synced with ABE artist bookings, and smart
-/// walk-in booking for either In-House Staff or a free ABE artist.
+/// chair-by-chair availability synced with Glossit artist bookings, and smart
+/// walk-in booking for In-House Staff or walk-in guests.
 class SalonPartnerPortalScreen extends StatefulWidget {
   const SalonPartnerPortalScreen({
     super.key,
     required this.portalService,
     this.workspace,
+    this.liveVenue,
     this.initialCity = 'CPT',
     this.onBack,
     this.appBarActions,
@@ -181,6 +318,7 @@ class SalonPartnerPortalScreen extends StatefulWidget {
 
   final SalonPartnerPortalService portalService;
   final SalonWorkspaceState? workspace;
+  final CommercialVenue? liveVenue;
   final String initialCity;
   final VoidCallback? onBack;
   final List<Widget>? appBarActions;
@@ -199,9 +337,20 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
   void initState() {
     super.initState();
     _workspace = widget.workspace ?? SalonWorkspaceState();
+    if (widget.liveVenue != null) {
+      _workspace.syncFromVenue(widget.liveVenue!);
+    }
     final now = DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
     _stripStartDate = _selectedDate;
+  }
+
+  @override
+  void didUpdateWidget(covariant SalonPartnerPortalScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.liveVenue != null && widget.liveVenue != oldWidget.liveVenue) {
+      _workspace.syncFromVenue(widget.liveVenue!);
+    }
   }
 
   static String _shortWeekday(int weekday) {
@@ -252,23 +401,22 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
     }
   }
 
-  Future<void> _openAddWalkInSheet() async {
-    final clientController = TextEditingController();
-    int startMinutes = 11 * 60;
-    int durationMinutes = 60;
+  Future<void> _openWalkInSheet({SalonCalendarBooking? existing}) async {
+    final clientController =
+        TextEditingController(text: existing?.clientName ?? '');
+    int startMinutes = existing?.startMinutes ?? 11 * 60;
+    int durationMinutes = existing?.durationMinutes ?? 60;
     String? errorText;
 
-    const startTimeOptions = <int>[
-      9 * 60,
-      10 * 60,
-      11 * 60,
-      12 * 60,
-      13 * 60,
-      14 * 60,
-      15 * 60,
-      16 * 60,
-    ];
-    const durationOptions = <int>[45, 60, 90, 120];
+    final startTimeOptions = List<int>.generate(
+      32,
+      (i) => (6 * 60) + (i * 30),
+    );
+    const durationOptions = <int>[30, 45, 60, 90, 120];
+    if (!startTimeOptions.contains(startMinutes)) {
+      startTimeOptions.add(startMinutes);
+      startTimeOptions.sort();
+    }
 
     await showModalBottomSheet<void>(
       context: context,
@@ -292,10 +440,15 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Text('Add Walk-In Booking', style: textTheme.headlineSmall),
+                  Text(
+                    existing == null
+                        ? 'Add Walk-In Booking'
+                        : 'Edit Walk-In Booking',
+                    style: textTheme.headlineSmall,
+                  ),
                   const SizedBox(height: 4),
                   Text(
-                    '${_shortWeekday(_selectedDate.weekday)}, ${_selectedDate.day} ${_shortMonth(_selectedDate.month)} • Automatically checks open chair capacity',
+                    '${_shortWeekday(_selectedDate.weekday)}, ${_selectedDate.day} ${_shortMonth(_selectedDate.month)} • Automatically checks operating hours & chair capacity',
                     style: textTheme.bodySmall?.copyWith(
                       color: BrandConfig.textMuted,
                     ),
@@ -315,7 +468,8 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
                       Expanded(
                         child: DropdownButtonFormField<int>(
                           initialValue: startMinutes,
-                          decoration: const InputDecoration(labelText: 'Start Time'),
+                          decoration:
+                              const InputDecoration(labelText: 'Start Time'),
                           items: startTimeOptions
                               .map(
                                 (m) => DropdownMenuItem<int>(
@@ -340,7 +494,8 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
                       Expanded(
                         child: DropdownButtonFormField<int>(
                           initialValue: durationMinutes,
-                          decoration: const InputDecoration(labelText: 'Duration'),
+                          decoration:
+                              const InputDecoration(labelText: 'Duration'),
                           items: durationOptions
                               .map(
                                 (d) => DropdownMenuItem<int>(
@@ -365,6 +520,7 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
                     const SizedBox(height: 10),
                     Text(
                       errorText!,
+                      key: const Key('salon_walkin_error_text'),
                       style: textTheme.bodySmall?.copyWith(
                         color: BrandConfig.errorTerracotta,
                         fontWeight: FontWeight.w700,
@@ -375,24 +531,51 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
                   ElevatedButton(
                     key: const Key('salon_walkin_save_button'),
                     onPressed: () {
+                      final hoursError = _workspace.validateWalkInWindow(
+                        _selectedDate,
+                        startMinutes,
+                        durationMinutes,
+                      );
+                      if (hoursError != null) {
+                        setSheetState(() => errorText = hoursError);
+                        return;
+                      }
+
                       final dayKey = SalonWorkspaceState.dateKey(_selectedDate);
                       final endMinutes = startMinutes + durationMinutes;
                       final dayBookings = _workspace.bookings
-                          .where((b) => b.dateKey == dayKey)
+                          .where(
+                            (b) =>
+                                b.dateKey == dayKey &&
+                                (existing == null || b.id != existing.id),
+                          )
                           .toList();
 
                       int? openChair;
-                      for (int chair = 1;
-                          chair <= _workspace.totalChairs;
-                          chair++) {
-                        final chairBusy = dayBookings.any(
+                      if (existing != null &&
+                          existing.chairNumber <= _workspace.totalChairs) {
+                        final preferredBusy = dayBookings.any(
                           (b) =>
-                              b.chairNumber == chair &&
+                              b.chairNumber == existing.chairNumber &&
                               b.overlaps(startMinutes, endMinutes),
                         );
-                        if (!chairBusy) {
-                          openChair = chair;
-                          break;
+                        if (!preferredBusy) {
+                          openChair = existing.chairNumber;
+                        }
+                      }
+                      if (openChair == null) {
+                        for (int chair = 1;
+                            chair <= _workspace.totalChairs;
+                            chair++) {
+                          final chairBusy = dayBookings.any(
+                            (b) =>
+                                b.chairNumber == chair &&
+                                b.overlaps(startMinutes, endMinutes),
+                          );
+                          if (!chairBusy) {
+                            openChair = chair;
+                            break;
+                          }
                         }
                       }
 
@@ -408,23 +591,38 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
                           ? 'Walk-In Guest'
                           : clientController.text.trim();
                       setState(() {
-                        _workspace.bookings.add(
-                          SalonCalendarBooking(
-                            id: 'sb_${DateTime.now().microsecondsSinceEpoch}',
-                            dateKey: dayKey,
-                            chairNumber: openChair!,
-                            startMinutes: startMinutes,
-                            durationMinutes: durationMinutes,
-                            clientName: guestName,
-                            artistName: 'Walk-In',
-                            isAbeBooking: false,
-                            chairFeeZar: 0,
-                          ),
-                        );
+                        if (existing != null) {
+                          final idx = _workspace.bookings
+                              .indexWhere((b) => b.id == existing.id);
+                          if (idx >= 0) {
+                            _workspace.bookings[idx] = existing.copyWith(
+                              chairNumber: openChair!,
+                              startMinutes: startMinutes,
+                              durationMinutes: durationMinutes,
+                              clientName: guestName,
+                            );
+                          }
+                        } else {
+                          _workspace.bookings.add(
+                            SalonCalendarBooking(
+                              id: 'sb_${DateTime.now().microsecondsSinceEpoch}',
+                              dateKey: dayKey,
+                              chairNumber: openChair!,
+                              startMinutes: startMinutes,
+                              durationMinutes: durationMinutes,
+                              clientName: guestName,
+                              artistName: 'Walk-In',
+                              isAbeBooking: false,
+                              chairFeeZar: 0,
+                            ),
+                          );
+                        }
                       });
                       Navigator.of(sheetContext).pop();
                     },
-                    child: const Text('Confirm Walk-In'),
+                    child: Text(
+                      existing == null ? 'Confirm Walk-In' : 'Save Walk-In',
+                    ),
                   ),
                 ],
               ),
@@ -435,10 +633,45 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
     );
   }
 
+  Future<void> _confirmDeleteWalkIn(SalonCalendarBooking booking) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: BrandConfig.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+          ),
+          title: const Text('Remove Walk-In?'),
+          content: Text(
+            'Remove ${booking.clientName} (${booking.timeRangeLabel}) from Chair ${booking.chairNumber}?',
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Keep'),
+            ),
+            ElevatedButton(
+              key: const Key('salon_walkin_delete_confirm_button'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Remove'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _workspace.bookings.removeWhere((b) => b.id == booking.id);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final selectedKey = SalonWorkspaceState.dateKey(_selectedDate);
+    final selectedDayHours = _workspace.hoursForDate(_selectedDate);
+    final bool isSelectedDayOpen = selectedDayHours?.isOpen ?? true;
     final dayBookings = _workspace.bookings
         .where((b) => b.dateKey == selectedKey)
         .toList()
@@ -479,7 +712,7 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${_workspace.totalChairs} total chairs • ${_workspace.abeAllocatedChairs} allocated to Glossit',
+                        '${_workspace.totalChairs} total chairs • ${_workspace.abeAllocatedChairs} allocated to Glossit • R${_workspace.halfHourChairRateZar}/30 min',
                         style: textTheme.bodySmall?.copyWith(
                           color: BrandConfig.textMuted,
                           fontWeight: FontWeight.w600,
@@ -571,12 +804,43 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
                 },
               ),
             ),
+            if (!isSelectedDayOpen) ...<Widget>[
+              const SizedBox(height: 12),
+              Container(
+                key: const Key('salon_closed_day_banner'),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: BrandConfig.champagneSoft,
+                  borderRadius: BorderRadius.circular(BrandConfig.inputRadius),
+                  border: Border.all(color: BrandConfig.champagne),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    const Icon(
+                      Icons.event_busy_outlined,
+                      size: 18,
+                      color: BrandConfig.espresso,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Closed on ${selectedDayHours?.dayLabel ?? 'this day'}. Update Operating Hours or select an open day to add walk-ins.',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: BrandConfig.espresso,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton.icon(
                 key: const Key('salon_add_walkin_button'),
-                onPressed: _openAddWalkInSheet,
+                onPressed: () => _openWalkInSheet(),
                 icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
                 label: const Text('Add Walk-In Booking'),
               ),
@@ -703,7 +967,25 @@ class _SalonPartnerPortalScreenState extends State<SalonPartnerPortalScreen> {
                           color: BrandConfig.sageSuccess,
                           fontWeight: FontWeight.w700,
                         ),
+                      )
+                    else if (!booking.isAbeBooking) ...<Widget>[
+                      IconButton(
+                        key: Key('salon_walkin_edit_${booking.id}'),
+                        tooltip: 'Edit walk-in',
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        onPressed: () => _openWalkInSheet(existing: booking),
                       ),
+                      IconButton(
+                        key: Key('salon_walkin_delete_${booking.id}'),
+                        tooltip: 'Remove walk-in',
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          size: 18,
+                          color: BrandConfig.errorTerracotta,
+                        ),
+                        onPressed: () => _confirmDeleteWalkIn(booking),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -719,20 +1001,52 @@ class SalonEarningsScreen extends StatelessWidget {
   const SalonEarningsScreen({
     super.key,
     required this.workspace,
+    this.walletService,
+    this.salonVenueId,
+    this.liveVenue,
     this.appBarActions,
   });
 
   final SalonWorkspaceState workspace;
+  final WalletAndLedgerService? walletService;
+  final String? salonVenueId;
+  final CommercialVenue? liveVenue;
   final List<Widget>? appBarActions;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final effectiveVenueId = salonVenueId ?? liveVenue?.id ?? workspace.venueId;
+    final ledgerEntries = walletService == null
+        ? const <FinancialLedgerEntry>[]
+        : walletService!.ledgerEntries
+            .where(
+              (e) =>
+                  e.userId == effectiveVenueId &&
+                  e.entryType == LedgerEntryType.salonChairFeeCredit,
+            )
+            .toList()
+            .reversed
+            .toList();
+
     final abeBookings =
         workspace.bookings.where((b) => b.isAbeBooking).toList();
-    final int earnedFromLive =
-        abeBookings.fold<int>(0, (sum, b) => sum + b.chairFeeZar);
-    final int thisMonthTotal = earnedFromLive + 980;
+    final double totalZar = ledgerEntries.isNotEmpty
+        ? ledgerEntries.fold<double>(0, (sum, e) => sum + e.amountZar)
+        : abeBookings.fold<double>(0, (sum, b) => sum + b.chairFeeZar);
+    final double pendingPayoutZar = walletService != null
+        ? walletService!.getSalonPendingPayoutCents(effectiveVenueId) / 100.0
+        : totalZar;
+
+    final int hourlyRateZar = liveVenue != null && liveVenue!.hourlyChairRateCents > 0
+        ? liveVenue!.emptyChairFeeZar
+        : workspace.hourlyChairRateZar;
+    final bool bankVerified =
+        liveVenue?.bankDetailsVerified ?? workspace.bankDetailsVerified;
+    final bool addendumAccepted =
+        liveVenue?.addendumAccepted ?? workspace.addendumAccepted;
+    final bool receptionReady =
+        liveVenue?.receptionCheckInReady ?? workspace.receptionCheckInReady;
 
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
@@ -757,7 +1071,7 @@ class SalonEarningsScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
-                    'Chair Fee Revenue (This Month)',
+                    'Chair Fee Revenue',
                     style: textTheme.labelMedium?.copyWith(
                       color: BrandConfig.textMuted,
                       fontWeight: FontWeight.w700,
@@ -765,7 +1079,8 @@ class SalonEarningsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'R$thisMonthTotal',
+                    'R${totalZar.toStringAsFixed(2)}',
+                    key: const Key('salon_total_revenue_value'),
                     style: textTheme.displayLarge?.copyWith(
                       fontFamily: BrandConfig.bodyFontFamily,
                       fontSize: 34,
@@ -773,7 +1088,68 @@ class SalonEarningsScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Flat chair fee: R${workspace.flatChairFeeZar} per Glossit booking • Paid weekly on Thursdays',
+                    'Chair-use rate: R${(hourlyRateZar / 2).round()} per 30 min (max ${BrandConfig.maxChairFeePercent}% of look price) • 100% direct upsell retention',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: BrandConfig.textMuted,
+                    ),
+                  ),
+                  const Divider(height: 22, color: BrandConfig.borderWarm),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: <Widget>[
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              'Pending Thursday Peach EFT',
+                              style: textTheme.bodySmall?.copyWith(
+                                color: BrandConfig.textMuted,
+                              ),
+                            ),
+                            Text(
+                              'R${pendingPayoutZar.toStringAsFixed(2)}',
+                              key: const Key('salon_pending_payout_value'),
+                              style: textTheme.titleMedium?.copyWith(
+                                color: BrandConfig.sageSuccess,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: bankVerified
+                              ? BrandConfig.sageSoft
+                              : BrandConfig.champagneSoft,
+                          borderRadius:
+                              BorderRadius.circular(BrandConfig.pillRadius),
+                          border: Border.all(
+                            color: bankVerified
+                                ? BrandConfig.sageSuccess
+                                : BrandConfig.champagne,
+                          ),
+                        ),
+                        child: Text(
+                          bankVerified ? 'Bank & FICA Verified' : 'FICA Pending',
+                          style: textTheme.labelSmall?.copyWith(
+                            color: bankVerified
+                                ? BrandConfig.sageSuccess
+                                : BrandConfig.espresso,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Addendum: ${addendumAccepted ? 'Signed' : 'Pending'} • Reception Check-In: ${receptionReady ? 'Ready' : 'Pending'}',
                     style: textTheme.bodySmall?.copyWith(
                       color: BrandConfig.textMuted,
                     ),
@@ -784,7 +1160,57 @@ class SalonEarningsScreen extends StatelessWidget {
             const SizedBox(height: 18),
             Text('Recent Glossit Chair Bookings', style: textTheme.titleLarge),
             const SizedBox(height: 10),
-            if (abeBookings.isEmpty)
+            if (ledgerEntries.isNotEmpty)
+              for (final entry in ledgerEntries) ...<Widget>[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: BrandConfig.surfaceCard,
+                    borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+                    border: Border.all(color: BrandConfig.borderWarm),
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      const Icon(
+                        Icons.event_seat_outlined,
+                        color: BrandConfig.sageSuccess,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              entry.bookingId != null &&
+                                      entry.bookingId!.isNotEmpty
+                                  ? 'Booking ${entry.bookingId}'
+                                  : entry.entryType.label,
+                              style: textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              entry.description,
+                              style: textTheme.bodySmall?.copyWith(
+                                color: BrandConfig.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Text(
+                        '+R${entry.amountZar.toStringAsFixed(2)}',
+                        style: textTheme.titleSmall?.copyWith(
+                          color: BrandConfig.sageSuccess,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ]
+            else if (abeBookings.isEmpty)
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
@@ -855,19 +1281,26 @@ class SalonEarningsScreen extends StatelessWidget {
 ///
 /// Menu-driven profile matching Client & Tech: each section opens its own
 /// dedicated edit page with an explicit Save button (Salon Details, Operating
-/// Hours, Chair Capacity & ABE Allocation).
+/// Hours, Chair Capacity & Glossit Allocation).
 class SalonSettingsScreen extends StatefulWidget {
   const SalonSettingsScreen({
     super.key,
     required this.workspace,
     required this.onWorkspaceChanged,
     required this.onOpenAuth,
+    this.portalService,
+    this.liveVenue,
+    this.onPersistVenue,
     this.appBarActions,
   });
 
   final SalonWorkspaceState workspace;
   final VoidCallback onWorkspaceChanged;
   final VoidCallback onOpenAuth;
+  final SalonPartnerPortalService? portalService;
+  final CommercialVenue? liveVenue;
+  final Future<FirebaseWriteResult> Function(CommercialVenue venue)?
+      onPersistVenue;
   final List<Widget>? appBarActions;
 
   @override
@@ -875,15 +1308,94 @@ class SalonSettingsScreen extends StatefulWidget {
 }
 
 class _SalonSettingsScreenState extends State<SalonSettingsScreen> {
+  late final SalonPartnerPortalService _portalService;
+
+  @override
+  void initState() {
+    super.initState();
+    _portalService = widget.portalService ?? SalonPartnerPortalService();
+    if (widget.liveVenue != null) {
+      widget.workspace.syncFromVenue(widget.liveVenue!);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant SalonSettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.liveVenue != null && widget.liveVenue != oldWidget.liveVenue) {
+      widget.workspace.syncFromVenue(widget.liveVenue!);
+    }
+  }
+
+  Future<bool> _persistWorkspaceUpdate(SalonWorkspaceState previous) async {
+    final ws = widget.workspace;
+    _portalService.syncVenueSlots(
+      venueId: ws.venueId,
+      venueName: ws.salonName,
+      city: ws.city,
+      address: ws.address,
+      hourlyChairRateCents: ws.hourlyChairRateCents,
+      windowLabel: ws.hoursSummary,
+    );
+
+    final persist = widget.onPersistVenue;
+    if (persist == null) {
+      setState(() {});
+      widget.onWorkspaceChanged();
+      return true;
+    }
+
+    final baseVenue = widget.liveVenue ??
+        CommercialVenue(
+          id: ws.venueId,
+          name: previous.salonName,
+          city: previous.city,
+          suburb: previous.city == 'JHB' ? 'Bryanston' : 'Claremont',
+          address: previous.address,
+          type: CommercialVenueType.partnerSalon,
+          isVerified: previous.isVerified,
+          hourlyChairRateCents: previous.hourlyChairRateCents,
+          addendumAccepted: previous.addendumAccepted,
+          receptionCheckInReady: previous.receptionCheckInReady,
+          bankDetailsVerified: previous.bankDetailsVerified,
+          operatingHours: previous.hoursSummary,
+          chairCount: previous.totalChairs,
+          abeChairAllocation: previous.abeAllocatedChairs,
+        );
+
+    final updatedVenue = _portalService.buildWhitelistedVenueUpdate(
+      baseVenue: baseVenue,
+      name: ws.salonName,
+      city: ws.city,
+      address: ws.address,
+      hourlyChairRateCents: ws.hourlyChairRateCents,
+      operatingHours: ws.hoursSummary,
+      chairCount: ws.totalChairs,
+      abeChairAllocation: ws.abeAllocatedChairs,
+    );
+
+    final result = await persist(updatedVenue);
+    if (!result.success) {
+      ws.restoreFromSnapshot(previous);
+      if (mounted) {
+        setState(() {});
+      }
+      return false;
+    }
+
+    if (mounted) {
+      setState(() {});
+    }
+    widget.onWorkspaceChanged();
+    return true;
+  }
+
   void _openSalonDetailsPage() {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (context) => _SalonDetailsEditPage(
           workspace: widget.workspace,
-          onSaved: () {
-            setState(() {});
-            widget.onWorkspaceChanged();
-          },
+          onSaveAndPersist: _persistWorkspaceUpdate,
         ),
       ),
     );
@@ -894,10 +1406,7 @@ class _SalonSettingsScreenState extends State<SalonSettingsScreen> {
       MaterialPageRoute<void>(
         builder: (context) => _SalonHoursEditPage(
           workspace: widget.workspace,
-          onSaved: () {
-            setState(() {});
-            widget.onWorkspaceChanged();
-          },
+          onSaveAndPersist: _persistWorkspaceUpdate,
         ),
       ),
     );
@@ -908,10 +1417,8 @@ class _SalonSettingsScreenState extends State<SalonSettingsScreen> {
       MaterialPageRoute<void>(
         builder: (context) => _SalonChairsEditPage(
           workspace: widget.workspace,
-          onSaved: () {
-            setState(() {});
-            widget.onWorkspaceChanged();
-          },
+          portalService: _portalService,
+          onSaveAndPersist: _persistWorkspaceUpdate,
         ),
       ),
     );
@@ -973,6 +1480,44 @@ class _SalonSettingsScreenState extends State<SalonSettingsScreen> {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              key: const Key('salon_payout_addendum_card'),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: BrandConfig.surfaceCard,
+                borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+                border: Border.all(color: BrandConfig.borderWarm),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Payouts & Compliance',
+                    style: textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Thursday Peach EFT: ${ws.bankDetailsVerified ? 'Bank & FICA Verified' : 'FICA Verification Pending'}',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: ws.bankDetailsVerified
+                          ? BrandConfig.sageSuccess
+                          : BrandConfig.textMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '1-Page Addendum: ${ws.addendumAccepted ? 'Signed' : 'Pending'} • Reception Check-In: ${ws.receptionCheckInReady ? 'Ready' : 'Pending'}',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: BrandConfig.textMuted,
                     ),
                   ),
                 ],
@@ -1056,7 +1601,7 @@ class _SalonSettingsScreenState extends State<SalonSettingsScreen> {
                         ),
                       ),
                       subtitle: Text(
-                        '${ws.totalChairs} total chairs • ${ws.abeAllocatedChairs} for Glossit • R${ws.flatChairFeeZar} fee',
+                        '${ws.totalChairs} total chairs • ${ws.abeAllocatedChairs} for Glossit • R${ws.halfHourChairRateZar}/30 min',
                         style: textTheme.bodySmall?.copyWith(
                           color: BrandConfig.textMuted,
                         ),
@@ -1087,11 +1632,11 @@ class _SalonSettingsScreenState extends State<SalonSettingsScreen> {
 class _SalonDetailsEditPage extends StatefulWidget {
   const _SalonDetailsEditPage({
     required this.workspace,
-    required this.onSaved,
+    required this.onSaveAndPersist,
   });
 
   final SalonWorkspaceState workspace;
-  final VoidCallback onSaved;
+  final Future<bool> Function(SalonWorkspaceState previous) onSaveAndPersist;
 
   @override
   State<_SalonDetailsEditPage> createState() => _SalonDetailsEditPageState();
@@ -1103,6 +1648,7 @@ class _SalonDetailsEditPageState extends State<_SalonDetailsEditPage> {
   late final TextEditingController _phoneController;
   late final TextEditingController _emailController;
   late String _city;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -1123,7 +1669,7 @@ class _SalonDetailsEditPageState extends State<_SalonDetailsEditPage> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
     final name = _nameController.text.trim();
     final address = _addressController.text.trim();
     final phone = _phoneController.text.trim();
@@ -1136,12 +1682,29 @@ class _SalonDetailsEditPageState extends State<_SalonDetailsEditPage> {
       );
       return;
     }
-    widget.workspace.salonName = name;
-    widget.workspace.address = address;
+
+    final previous = widget.workspace.snapshot();
+    setState(() => _isSaving = true);
+    if (!widget.workspace.isVerified) {
+      widget.workspace.salonName = name;
+      widget.workspace.address = address;
+      widget.workspace.city = _city;
+    }
     widget.workspace.phone = phone;
     widget.workspace.email = email.isEmpty ? widget.workspace.email : email;
-    widget.workspace.city = _city;
-    widget.onSaved();
+
+    final ok = await widget.onSaveAndPersist(previous);
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save salon details right now. Changes reverted.'),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Salon details saved.')),
@@ -1151,6 +1714,7 @@ class _SalonDetailsEditPageState extends State<_SalonDetailsEditPage> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final isVerified = widget.workspace.isVerified;
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
       appBar: AppBar(title: const Text('Salon Details')),
@@ -1158,6 +1722,25 @@ class _SalonDetailsEditPageState extends State<_SalonDetailsEditPage> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
           children: <Widget>[
+            if (isVerified) ...<Widget>[
+              Container(
+                key: const Key('salon_verified_locked_banner'),
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: BrandConfig.champagneSoft,
+                  borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+                  border: Border.all(color: BrandConfig.champagne),
+                ),
+                child: Text(
+                  'This salon is verified. Name, street address, and city are locked for client safety. Contact Glossit Admin to request identity changes.',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: BrandConfig.espresso,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
             Container(
               padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
@@ -1174,12 +1757,14 @@ class _SalonDetailsEditPageState extends State<_SalonDetailsEditPage> {
                   TextField(
                     key: const Key('salon_edit_name_input'),
                     controller: _nameController,
+                    enabled: !isVerified,
                     decoration: const InputDecoration(labelText: 'Salon Name'),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     key: const Key('salon_edit_address_input'),
                     controller: _addressController,
+                    enabled: !isVerified,
                     decoration: const InputDecoration(
                       labelText: 'Street Address / Location',
                     ),
@@ -1191,12 +1776,16 @@ class _SalonDetailsEditPageState extends State<_SalonDetailsEditPage> {
                       ChoiceChip(
                         label: const Text('Cape Town'),
                         selected: _city == 'CPT',
-                        onSelected: (_) => setState(() => _city = 'CPT'),
+                        onSelected: isVerified
+                            ? null
+                            : (_) => setState(() => _city = 'CPT'),
                       ),
                       ChoiceChip(
                         label: const Text('Johannesburg'),
                         selected: _city == 'JHB',
-                        onSelected: (_) => setState(() => _city = 'JHB'),
+                        onSelected: isVerified
+                            ? null
+                            : (_) => setState(() => _city = 'JHB'),
                       ),
                     ],
                   ),
@@ -1217,8 +1806,8 @@ class _SalonDetailsEditPageState extends State<_SalonDetailsEditPage> {
                   const SizedBox(height: 18),
                   ElevatedButton(
                     key: const Key('salon_save_details_button'),
-                    onPressed: _save,
-                    child: const Text('Save Changes'),
+                    onPressed: _isSaving ? null : _save,
+                    child: Text(_isSaving ? 'Saving...' : 'Save Changes'),
                   ),
                 ],
               ),
@@ -1233,11 +1822,11 @@ class _SalonDetailsEditPageState extends State<_SalonDetailsEditPage> {
 class _SalonHoursEditPage extends StatefulWidget {
   const _SalonHoursEditPage({
     required this.workspace,
-    required this.onSaved,
+    required this.onSaveAndPersist,
   });
 
   final SalonWorkspaceState workspace;
-  final VoidCallback onSaved;
+  final Future<bool> Function(SalonWorkspaceState previous) onSaveAndPersist;
 
   @override
   State<_SalonHoursEditPage> createState() => _SalonHoursEditPageState();
@@ -1245,6 +1834,8 @@ class _SalonHoursEditPage extends StatefulWidget {
 
 class _SalonHoursEditPageState extends State<_SalonHoursEditPage> {
   static const List<String> _times = <String>[
+    '06:00',
+    '06:30',
     '07:00',
     '07:30',
     '08:00',
@@ -1252,18 +1843,35 @@ class _SalonHoursEditPageState extends State<_SalonHoursEditPage> {
     '09:00',
     '09:30',
     '10:00',
+    '10:30',
+    '11:00',
+    '11:30',
+    '12:00',
+    '12:30',
     '13:00',
+    '13:30',
     '14:00',
+    '14:30',
     '15:00',
+    '15:30',
     '16:00',
+    '16:30',
     '17:00',
     '17:30',
     '18:00',
+    '18:30',
     '19:00',
+    '19:30',
     '20:00',
+    '20:30',
+    '21:00',
+    '21:30',
+    '22:00',
   ];
 
   late List<SalonDayHours> _draftHours;
+  String? _validationError;
+  bool _isSaving = false;
 
   @override
   void initState() {
@@ -1271,9 +1879,36 @@ class _SalonHoursEditPageState extends State<_SalonHoursEditPage> {
     _draftHours = List<SalonDayHours>.from(widget.workspace.operatingHours);
   }
 
-  void _save() {
+  Future<void> _save() async {
+    for (final day in _draftHours) {
+      if (day.isOpen && day.openMinutes >= day.closeMinutes) {
+        setState(() {
+          _validationError =
+              '${day.dayLabel}: opening time (${day.openTime}) must be earlier than closing time (${day.closeTime}).';
+        });
+        return;
+      }
+    }
+
+    final previous = widget.workspace.snapshot();
+    setState(() {
+      _validationError = null;
+      _isSaving = true;
+    });
     widget.workspace.operatingHours = _draftHours;
-    widget.onSaved();
+
+    final ok = await widget.onSaveAndPersist(previous);
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save operating hours right now. Changes reverted.'),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Operating hours saved.')),
@@ -1315,6 +1950,7 @@ class _SalonHoursEditPageState extends State<_SalonHoursEditPage> {
                           value: _draftHours[i].isOpen,
                           onChanged: (open) {
                             setState(() {
+                              _validationError = null;
                               _draftHours[i] =
                                   _draftHours[i].copyWith(isOpen: open);
                             });
@@ -1328,7 +1964,10 @@ class _SalonHoursEditPageState extends State<_SalonHoursEditPage> {
                         children: <Widget>[
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              initialValue: _draftHours[i].openTime,
+                              key: Key('salon_hours_open_$i'),
+                              initialValue: _times.contains(_draftHours[i].openTime)
+                                  ? _draftHours[i].openTime
+                                  : _times.first,
                               decoration:
                                   const InputDecoration(labelText: 'Opens'),
                               items: _times
@@ -1342,6 +1981,7 @@ class _SalonHoursEditPageState extends State<_SalonHoursEditPage> {
                               onChanged: (v) {
                                 if (v != null) {
                                   setState(() {
+                                    _validationError = null;
                                     _draftHours[i] =
                                         _draftHours[i].copyWith(openTime: v);
                                   });
@@ -1352,7 +1992,11 @@ class _SalonHoursEditPageState extends State<_SalonHoursEditPage> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              initialValue: _draftHours[i].closeTime,
+                              key: Key('salon_hours_close_$i'),
+                              initialValue:
+                                  _times.contains(_draftHours[i].closeTime)
+                                      ? _draftHours[i].closeTime
+                                      : _times.last,
                               decoration:
                                   const InputDecoration(labelText: 'Closes'),
                               items: _times
@@ -1366,6 +2010,7 @@ class _SalonHoursEditPageState extends State<_SalonHoursEditPage> {
                               onChanged: (v) {
                                 if (v != null) {
                                   setState(() {
+                                    _validationError = null;
                                     _draftHours[i] =
                                         _draftHours[i].copyWith(closeTime: v);
                                   });
@@ -1389,11 +2034,22 @@ class _SalonHoursEditPageState extends State<_SalonHoursEditPage> {
                 ),
               ),
             ],
+            if (_validationError != null) ...<Widget>[
+              const SizedBox(height: 6),
+              Text(
+                _validationError!,
+                key: const Key('salon_hours_error_text'),
+                style: textTheme.bodySmall?.copyWith(
+                  color: BrandConfig.errorTerracotta,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
             const SizedBox(height: 10),
             ElevatedButton(
               key: const Key('salon_save_hours_button'),
-              onPressed: _save,
-              child: const Text('Save Operating Hours'),
+              onPressed: _isSaving ? null : _save,
+              child: Text(_isSaving ? 'Saving...' : 'Save Operating Hours'),
             ),
           ],
         ),
@@ -1405,11 +2061,13 @@ class _SalonHoursEditPageState extends State<_SalonHoursEditPage> {
 class _SalonChairsEditPage extends StatefulWidget {
   const _SalonChairsEditPage({
     required this.workspace,
-    required this.onSaved,
+    required this.portalService,
+    required this.onSaveAndPersist,
   });
 
   final SalonWorkspaceState workspace;
-  final VoidCallback onSaved;
+  final SalonPartnerPortalService portalService;
+  final Future<bool> Function(SalonWorkspaceState previous) onSaveAndPersist;
 
   @override
   State<_SalonChairsEditPage> createState() => _SalonChairsEditPageState();
@@ -1418,35 +2076,71 @@ class _SalonChairsEditPage extends StatefulWidget {
 class _SalonChairsEditPageState extends State<_SalonChairsEditPage> {
   late int _totalChairs;
   late int _abeChairs;
-  late final TextEditingController _feeController;
+  late final TextEditingController _rateController;
   late final TextEditingController _houseNoteController;
+  bool _isSaving = false;
 
   @override
   void initState() {
     super.initState();
     _totalChairs = widget.workspace.totalChairs;
     _abeChairs = widget.workspace.abeAllocatedChairs;
-    _feeController =
-        TextEditingController(text: '${widget.workspace.flatChairFeeZar}');
+    _rateController = TextEditingController(
+      text: '${widget.workspace.halfHourChairRateZar}',
+    );
     _houseNoteController =
         TextEditingController(text: widget.workspace.houseNote);
   }
 
   @override
   void dispose() {
-    _feeController.dispose();
+    _rateController.dispose();
     _houseNoteController.dispose();
     super.dispose();
   }
 
-  void _save() {
-    final parsedFee = int.tryParse(_feeController.text.trim()) ??
-        widget.workspace.flatChairFeeZar;
+  int get _previewHourlyCents {
+    final parsedHalfHourZar = int.tryParse(_rateController.text.trim()) ??
+        widget.workspace.halfHourChairRateZar;
+    return (parsedHalfHourZar * 200).clamp(0, BrandConfig.maxHourlyChairRateCents);
+  }
+
+  Future<void> _save() async {
+    final parsedHalfHourZar = int.tryParse(_rateController.text.trim());
+    if (parsedHalfHourZar == null ||
+        parsedHalfHourZar < 0 ||
+        parsedHalfHourZar * 200 > BrandConfig.maxHourlyChairRateCents) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Enter a valid chair rate between R0 and R${BrandConfig.maxHourlyChairRateCents ~/ 200} per 30 min.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final previous = widget.workspace.snapshot();
+    setState(() => _isSaving = true);
     widget.workspace.totalChairs = _totalChairs;
     widget.workspace.abeAllocatedChairs = _abeChairs;
-    widget.workspace.flatChairFeeZar = parsedFee < 0 ? 0 : parsedFee;
+    if (!widget.workspace.isVerified) {
+      widget.workspace.hourlyChairRateCents = parsedHalfHourZar * 200;
+    }
     widget.workspace.houseNote = _houseNoteController.text.trim();
-    widget.onSaved();
+
+    final ok = await widget.onSaveAndPersist(previous);
+    if (!mounted) return;
+    setState(() => _isSaving = false);
+
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save chair settings right now. Changes reverted.'),
+        ),
+      );
+      return;
+    }
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Chair settings saved.')),
@@ -1456,6 +2150,17 @@ class _SalonChairsEditPageState extends State<_SalonChairsEditPage> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final isVerified = widget.workspace.isVerified;
+    final previewCents = _previewHourlyCents;
+    final fee90Cents = widget.portalService.calculateProRatedChairFeeCents(
+      hourlyChairRateCents: previewCents,
+      durationMinutes: 90,
+    );
+    final minLook90Zar = widget.portalService.minimumCompliantLookPriceZar(
+      hourlyChairRateCents: previewCents,
+      durationMinutes: 90,
+    );
+
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
       appBar: AppBar(title: const Text('Chairs & Glossit Allocation')),
@@ -1512,11 +2217,46 @@ class _SalonChairsEditPageState extends State<_SalonChairsEditPage> {
                   const Divider(height: 24, color: BrandConfig.borderWarm),
                   TextField(
                     key: const Key('salon_chair_fee_input'),
-                    controller: _feeController,
+                    controller: _rateController,
+                    enabled: !isVerified,
                     keyboardType: TextInputType.number,
+                    onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
-                      labelText: 'Flat Chair Fee per Glossit Booking',
+                      labelText: 'Chair-Use Rate (ZAR per 30 min)',
                       prefixText: 'R ',
+                      suffixText: '/30 min',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    key: const Key('salon_chair_cap_preview'),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: BrandConfig.blushSoft,
+                      borderRadius:
+                          BorderRadius.circular(BrandConfig.inputRadius),
+                      border: Border.all(color: BrandConfig.borderWarm),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          isVerified
+                              ? 'Verified chair rate is locked (contact Glossit Admin to request changes).'
+                              : 'Recommended guide: R30 - R48 per 30 min (e.g. 90-min slot = 3 blocks).',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: BrandConfig.espresso,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '90-min slot fee: R${(fee90Cents / 100).toStringAsFixed(0)} • 35% cap requires looks >= R$minLook90Zar • Host salons keep 100% of direct upsells.',
+                          style: textTheme.bodySmall?.copyWith(
+                            color: BrandConfig.textMuted,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -1532,8 +2272,8 @@ class _SalonChairsEditPageState extends State<_SalonChairsEditPage> {
                   const SizedBox(height: 18),
                   ElevatedButton(
                     key: const Key('salon_save_chairs_button'),
-                    onPressed: _save,
-                    child: const Text('Save Changes'),
+                    onPressed: _isSaving ? null : _save,
+                    child: Text(_isSaving ? 'Saving...' : 'Save Changes'),
                   ),
                 ],
               ),

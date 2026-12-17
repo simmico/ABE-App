@@ -1,4 +1,5 @@
 import '../../../../core/utils/input_sanitiser.dart';
+import '../../../calendar/domain/models/calendar_models.dart';
 
 /// Merit tier badges for Nail Technicians on ABE.
 enum TechTierBadge {
@@ -93,6 +94,7 @@ class TechProfile {
     String? adminTierOverrideReason,
     this.isApproved = true,
     this.isSuspended = false,
+    Map<String, List<TimeRange>>? blockedWindowsByDate,
   })  : userId = InputSanitiser.sanitiseText(userId, maxLength: 128),
         displayName = InputSanitiser.sanitiseText(displayName, maxLength: 120),
         verifiedStudioId =
@@ -131,7 +133,19 @@ class TechProfile {
         ),
         defaultExtras = List<TechExtraOption>.unmodifiable(
           defaultExtras ?? const <TechExtraOption>[],
-        ) {
+        ),
+        blockedWindowsByDate = blockedWindowsByDate == null
+            ? null
+            : Map<String, List<TimeRange>>.unmodifiable(
+                <String, List<TimeRange>>{
+                  for (final entry in blockedWindowsByDate.entries.take(60))
+                    if (RegExp(r'^\d{4}-\d{2}-\d{2}$')
+                        .hasMatch(entry.key.trim()))
+                      entry.key.trim(): List<TimeRange>.unmodifiable(
+                        entry.value.take(8),
+                      ),
+                },
+              ) {
     if (this.userId.isEmpty) {
       throw ArgumentError('TechProfile.userId cannot be empty.');
     }
@@ -174,6 +188,9 @@ class TechProfile {
   final bool isApproved;
   final bool isSuspended;
 
+  /// Optional date-specific availability blockouts (`YYYY-MM-DD -> [TimeRange]`).
+  final Map<String, List<TimeRange>>? blockedWindowsByDate;
+
   TechProfile copyWith({
     String? displayName,
     TechTierBadge? tierBadge,
@@ -190,6 +207,7 @@ class TechProfile {
     String? adminTierOverrideReason,
     bool? isApproved,
     bool? isSuspended,
+    Map<String, List<TimeRange>>? blockedWindowsByDate,
   }) {
     return TechProfile(
       userId: userId,
@@ -212,6 +230,7 @@ class TechProfile {
           adminTierOverrideReason ?? this.adminTierOverrideReason,
       isApproved: isApproved ?? this.isApproved,
       isSuspended: isSuspended ?? this.isSuspended,
+      blockedWindowsByDate: blockedWindowsByDate ?? this.blockedWindowsByDate,
     );
   }
 
@@ -228,6 +247,30 @@ class TechProfile {
             .toList()
         : const <TechExtraOption>[];
     final overrideRaw = json['adminTierOverride']?.toString();
+    final rawBlocked = json['blockedWindowsByDate'];
+    Map<String, List<TimeRange>>? parsedBlocked;
+    if (rawBlocked is Map) {
+      parsedBlocked = <String, List<TimeRange>>{};
+      for (final entry in rawBlocked.entries) {
+        final key = entry.key.toString().trim();
+        if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(key)) continue;
+        final rawList = entry.value;
+        if (rawList is! List) continue;
+        final ranges = <TimeRange>[];
+        for (final item in rawList) {
+          if (item is Map) {
+            try {
+              ranges.add(
+                TimeRange.fromJson(Map<String, dynamic>.from(item)),
+              );
+            } catch (_) {
+              // Skip invalid range entries without failing profile hydration.
+            }
+          }
+        }
+        parsedBlocked[key] = ranges;
+      }
+    }
 
     return TechProfile(
       userId: (json['userId'] ?? '').toString(),
@@ -249,6 +292,7 @@ class TechProfile {
       adminTierOverrideReason: json['adminTierOverrideReason']?.toString(),
       isApproved: json['isApproved'] as bool? ?? true,
       isSuspended: json['isSuspended'] as bool? ?? false,
+      blockedWindowsByDate: parsedBlocked,
     );
   }
 
@@ -272,6 +316,13 @@ class TechProfile {
         'adminTierOverrideReason': adminTierOverrideReason,
       'isApproved': isApproved,
       'isSuspended': isSuspended,
+      if (blockedWindowsByDate != null)
+        'blockedWindowsByDate': blockedWindowsByDate!.map(
+          (key, ranges) => MapEntry<String, dynamic>(
+            key,
+            ranges.map((r) => r.toJson()).toList(),
+          ),
+        ),
     };
   }
 }

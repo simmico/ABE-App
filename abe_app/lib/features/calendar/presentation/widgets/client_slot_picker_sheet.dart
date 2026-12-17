@@ -5,7 +5,7 @@ import '../../domain/models/calendar_models.dart';
 import '../../domain/services/slot_generator_service.dart';
 
 /// Bottom-sheet / modal picker allowing clients to select an open date and
-/// duration-aware appointment slot for their chosen Visual Contract.
+/// duration-aware appointment slot for their chosen booked nail look.
 class ClientSlotPickerSheet extends StatefulWidget {
   const ClientSlotPickerSheet({
     super.key,
@@ -87,19 +87,6 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
     return null;
   }
 
-  double _estimatedDistanceKm(String venueName) {
-    final explicit = widget.venueDistancesKm[venueName];
-    if (explicit != null) return explicit;
-    final lower = venueName.toLowerCase();
-    if (lower.contains('sea point')) return 2.1;
-    if (lower.contains('claremont') || lower.contains('cavendish')) return 7.2;
-    if (lower.contains('century')) return 9.4;
-    if (lower.contains('rosebank')) return 1.8;
-    if (lower.contains('sandton')) return 4.3;
-    if (lower.contains('melville')) return 5.1;
-    return 3.5;
-  }
-
   static String _shortWeekday(int weekday) {
     const names = <int, String>{
       DateTime.monday: 'Mon',
@@ -133,12 +120,7 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
 
   List<String> _openVenuesForSlot(AppointmentSlot slot) {
     if (widget.availableVenues.isEmpty) return const <String>[];
-    if (widget.availableVenues.length == 1) return widget.availableVenues;
-    // Simulate per-slot chair availability: afternoon slots rotate backup venues cleanly.
-    if (slot.startTime.hour >= 14 && widget.availableVenues.length > 1) {
-      return widget.availableVenues.sublist(1);
-    }
-    return widget.availableVenues;
+    return List<String>.unmodifiable(widget.availableVenues);
   }
 
   @override
@@ -147,15 +129,17 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
     final openVenues = _selectedSlot == null
         ? const <String>[]
         : _openVenuesForSlot(_selectedSlot!);
+    final maxSheetHeight = MediaQuery.sizeOf(context).height * 0.88;
 
     return Container(
+      constraints: BoxConstraints(maxHeight: maxSheetHeight),
       decoration: const BoxDecoration(
         color: BrandConfig.bgCream,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -325,10 +309,16 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
                   runSpacing: 8,
                   children: openVenues.map((venue) {
                     final selected = _selectedVenue == venue;
-                    final distKm = _estimatedDistanceKm(venue);
-                    final distLabel = distKm < 10
-                        ? '~${distKm.toStringAsFixed(1)} km'
-                        : '~${distKm.round()} km';
+                    final distKm = widget.venueDistancesKm[venue];
+                    final String venueLabel;
+                    if (distKm != null) {
+                      final distLabel = distKm < 10
+                          ? '~${distKm.toStringAsFixed(1)} km'
+                          : '~${distKm.round()} km';
+                      venueLabel = '$venue ($distLabel)';
+                    } else {
+                      venueLabel = venue;
+                    }
                     return ChoiceChip(
                       key: Key('slot_venue_${venue.hashCode}'),
                       avatar: Icon(
@@ -338,7 +328,7 @@ class _ClientSlotPickerSheetState extends State<ClientSlotPickerSheet> {
                             ? BrandConfig.surfaceCard
                             : BrandConfig.sageSuccess,
                       ),
-                      label: Text('$venue ($distLabel)'),
+                      label: Text(venueLabel),
                       selected: selected,
                       selectedColor: BrandConfig.espresso,
                       backgroundColor: BrandConfig.surfaceCard,

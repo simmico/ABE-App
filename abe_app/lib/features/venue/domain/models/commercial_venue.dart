@@ -199,6 +199,9 @@ class CommercialVenue {
   /// Backwards-compatible hourly chair fee in whole ZAR rounded from [hourlyChairRateCents].
   int get emptyChairFeeZar => (hourlyChairRateCents / 100).round();
 
+  /// User-facing chair-use rate in whole ZAR per 30-minute block.
+  int get halfHourChairRateZar => (hourlyChairRateCents / 200).round();
+
   final bool addendumAccepted;
   final String? addendumAcceptedAtIso;
   final String? addendumVersion;

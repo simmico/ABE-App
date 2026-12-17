@@ -7,6 +7,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:local_auth/local_auth.dart';
 
+import '../../../../core/config/app_environment.dart';
 import '../../../../core/utils/input_sanitiser.dart';
 import '../domain/models/appointment_lock_models.dart';
 import '../domain/services/appointment_completion_lock_service.dart';
@@ -230,10 +231,12 @@ class FirebaseStorageCompletionPhotoUploadGateway
   FirebaseStorageCompletionPhotoUploadGateway({
     this.storage,
     this.uploadTransport,
+    this.allowEmulatorUrls = false,
   });
 
   final FirebaseStorage? storage;
   final StorageBytesUploadTransport? uploadTransport;
+  final bool allowEmulatorUrls;
 
   @override
   Future<String> uploadLivePhoto({
@@ -280,7 +283,10 @@ class FirebaseStorageCompletionPhotoUploadGateway
         bytes: bytes,
         metadata: metadata,
       );
-      if (!url.startsWith('https://')) {
+      if (!AbeEnvironmentConfig.isAllowedStorageUrl(
+        url,
+        allowEmulatorUrls: allowEmulatorUrls,
+      )) {
         throw StateError('Completion photo upload must return an HTTPS URL.');
       }
       return url;
@@ -296,7 +302,10 @@ class FirebaseStorageCompletionPhotoUploadGateway
     final ref = resolvedStorage.ref(storagePath);
     await ref.putData(bytes, metadata);
     final downloadUrl = await ref.getDownloadURL();
-    if (!downloadUrl.startsWith('https://')) {
+    if (!AbeEnvironmentConfig.isAllowedStorageUrl(
+      downloadUrl,
+      allowEmulatorUrls: allowEmulatorUrls,
+    )) {
       throw StateError('Firebase Storage returned a non-HTTPS URL.');
     }
     return downloadUrl;
@@ -309,12 +318,14 @@ class CloudFunctionsService {
   CloudFunctionsService({
     this.functions,
     this.callableTransport,
+    this.allowEmulatorUrls = false,
   });
 
   static const String region = 'africa-south1';
 
   final FirebaseFunctions? functions;
   final CloudCallableTransport? callableTransport;
+  final bool allowEmulatorUrls;
 
   bool get isAvailable =>
       callableTransport != null || Firebase.apps.isNotEmpty;
@@ -400,7 +411,11 @@ class CloudFunctionsService {
         InputSanitiser.sanitiseText(bookingId, maxLength: 128);
     final cleanUrl =
         InputSanitiser.sanitiseText(liveCompletionPhotoUrl, maxLength: 500);
-    if (cleanUrl.isEmpty || !cleanUrl.startsWith('https://')) {
+    if (cleanUrl.isEmpty ||
+        !AbeEnvironmentConfig.isAllowedStorageUrl(
+          cleanUrl,
+          allowEmulatorUrls: allowEmulatorUrls,
+        )) {
       throw ArgumentError(
         'A verified HTTPS liveCompletionPhotoUrl is required.',
       );

@@ -11,11 +11,13 @@ class NailTechDashboardScreen extends StatelessWidget {
   const NailTechDashboardScreen({
     super.key,
     required this.snapshot,
+    this.onAppointmentTap,
     this.onBack,
     this.appBarActions,
   });
 
   final TechDashboardSnapshot snapshot;
+  final ValueChanged<TechAppointmentSummary>? onAppointmentTap;
   final VoidCallback? onBack;
   final List<Widget>? appBarActions;
 
@@ -51,6 +53,8 @@ class NailTechDashboardScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           _buildMetricsRow(context),
+          const SizedBox(height: 12),
+          _buildFoundingArtistCard(context),
           const SizedBox(height: 22),
           Text(
             "Today's Appointments",
@@ -248,28 +252,118 @@ class NailTechDashboardScreen extends StatelessWidget {
   }
 
   Widget _buildMetricsRow(BuildContext context) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    return Column(
+      children: <Widget>[
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: _StatTile(
+                  tileKey: const Key('earned_this_week_tile'),
+                  label: 'Earned This Week',
+                  value: 'R${snapshot.earnedThisWeekZar}',
+                  subtitle: 'Net after fees',
+                  accentColor: BrandConfig.rosePrimary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _StatTile(
+                  tileKey: const Key('earned_this_month_tile'),
+                  label: 'Earned This Month',
+                  value: 'R${snapshot.earnedThisMonthZar}',
+                  subtitle: '${snapshot.chairTurnoverCountToday} bookings today',
+                  accentColor: BrandConfig.sageSuccess,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        _StatTile(
+          tileKey: const Key('pending_payout_tile'),
+          label: 'Pending Payout',
+          value: 'R${snapshot.pendingPayoutZar}',
+          subtitle: 'Paid every Thursday via Peach EFT',
+          accentColor: BrandConfig.champagne,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFoundingArtistCard(BuildContext context) {
+    final limit = snapshot.foundingLimit <= 0 ? 3 : snapshot.foundingLimit;
+    final used = snapshot.foundingUsedCount;
+    final remaining = (limit - used).clamp(0, limit);
+    final progress = (used / limit).clamp(0.0, 1.0);
+    final isActive = snapshot.isFoundingZeroFeeActive;
+
+    return Container(
+      key: const Key('founding_artist_progress_card'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: BrandConfig.surfaceCard,
+        borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+        border: Border.all(
+          color: isActive ? BrandConfig.champagne : BrandConfig.borderWarm,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Expanded(
-            child: _StatTile(
-              tileKey: const Key('earned_this_week_tile'),
-              label: 'Earned This Week',
-              value: 'R${snapshot.earnedThisWeekZar}',
-              subtitle: 'Net after fees',
-              accentColor: BrandConfig.rosePrimary,
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  'Founding Artist 0%-Fee Promo',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isActive
+                      ? BrandConfig.sageSoft
+                      : BrandConfig.blushSoft,
+                  borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
+                ),
+                child: Text(
+                  '$used / $limit used',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: isActive
+                            ? BrandConfig.sageSuccess
+                            : BrandConfig.espresso,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              key: const Key('founding_artist_progress_bar'),
+              value: progress,
+              minHeight: 7,
+              backgroundColor: BrandConfig.blushSoft,
+              valueColor: AlwaysStoppedAnimation<Color>(
+                isActive ? BrandConfig.sageSuccess : BrandConfig.champagne,
+              ),
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _StatTile(
-              tileKey: const Key('earned_this_month_tile'),
-              label: 'Earned This Month',
-              value: 'R${snapshot.earnedThisMonthZar}',
-              subtitle: '${snapshot.chairTurnoverCountToday} bookings today',
-              accentColor: BrandConfig.sageSuccess,
-            ),
+          const SizedBox(height: 8),
+          Text(
+            isActive
+                ? '$remaining zero-fee ${remaining == 1 ? 'booking' : 'bookings'} remaining (0% platform fee, then 15%).'
+                : 'Founding 0%-fee promo completed ($used / $limit bookings used). Standard 15% platform fee applies.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: BrandConfig.textMuted,
+                ),
           ),
         ],
       ),
@@ -281,88 +375,115 @@ class NailTechDashboardScreen extends StatelessWidget {
     TechAppointmentSummary appt,
   ) {
     final isCompleted = appt.status == 'completed';
+    final isInProgress = appt.status == 'in_progress';
+    final statusLabel = isCompleted
+        ? 'Completed'
+        : isInProgress
+            ? 'In Progress'
+            : 'Confirmed';
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: BrandConfig.surfaceCard,
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: Key('dashboard_appt_${appt.bookingId}'),
         borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
-        border: Border.all(color: BrandConfig.borderWarm),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: BrandConfig.blushSoft,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              appt.startTimeLabel,
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: BrandConfig.roseDark,
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
+        onTap: onAppointmentTap != null ? () => onAppointmentTap!(appt) : null,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: BrandConfig.surfaceCard,
+            borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+            border: Border.all(color: BrandConfig.borderWarm),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  appt.lookTitle,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: BrandConfig.blushSoft,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  appt.startTimeLabel,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: BrandConfig.roseDark,
                         fontWeight: FontWeight.w700,
                       ),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  '${appt.clientName} • ${BrandConfig.formatDuration(appt.durationMinutes)} • ${appt.venueName}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: BrandConfig.textMuted,
-                      ),
-                ),
-                const SizedBox(height: 6),
-                Row(
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      'R${appt.priceZar}',
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      appt.lookTitle,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,
-                            color: BrandConfig.espresso,
                           ),
                     ),
-                    const SizedBox(width: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isCompleted
-                            ? const Color(0xFFEAF2EE)
-                            : BrandConfig.bgCream,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: BrandConfig.borderWarm),
-                      ),
-                      child: Text(
-                        isCompleted ? 'Completed' : 'Confirmed',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                              color: isCompleted
-                                  ? BrandConfig.sageSuccess
-                                  : BrandConfig.espresso,
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${appt.clientName} • ${BrandConfig.formatDuration(appt.durationMinutes)} • ${appt.venueName}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: BrandConfig.textMuted,
+                          ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: <Widget>[
+                        Text(
+                          'R${appt.priceZar}',
+                          style:
+                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: BrandConfig.espresso,
+                                  ),
+                        ),
+                        const SizedBox(width: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isCompleted
+                                ? const Color(0xFFEAF2EE)
+                                : BrandConfig.bgCream,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: BrandConfig.borderWarm),
+                          ),
+                          child: Text(
+                            statusLabel,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  color: isCompleted
+                                      ? BrandConfig.sageSuccess
+                                      : BrandConfig.espresso,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+              if (onAppointmentTap != null)
+                const Padding(
+                  padding: EdgeInsets.only(left: 8, top: 4),
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    color: BrandConfig.textMuted,
+                  ),
+                ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

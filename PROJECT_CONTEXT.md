@@ -17,7 +17,7 @@
 - **Modifiers and Add-ons:** The base photo price covers the exact look shown, with optional toggle modifiers configured by the tech (such as *Own Soak-Off*, *Foreign Soak-Off*, *Extra Length*, *Nail Repair*, *Accent Art*, and *Full-Set French/Chrome*) that automatically add to the total price and duration.
 - **Strict Venue-Only Policy (No House Calls):** For client and technician safety, **no house calls or home visits are permitted**. Every appointment must take place at either:
   1. **A Verified Salon or Commercial Studio** (where the tech already works or rents a station), OR
-  2. **An "Empty Chair" Partner Salon** (independent salons and nail bars with a signed 1-page addendum that list their idle chairs during quiet hours in exchange for an **hourly chair-use fee, pro-rated in 30-minute blocks**, capped at `<= 35%` of the look price; host salons keep **100%** of any direct retail or extra service upsells).
+  2. **An "Empty Chair" Partner Salon** (independent salons and nail bars with a signed 1-page addendum that list their idle chairs during quiet hours in exchange for a **chair-use fee priced per 30 minutes**, capped at `<= 35%` of the look price; host salons keep **100%** of any direct retail or extra service upsells).
 
 ---
 

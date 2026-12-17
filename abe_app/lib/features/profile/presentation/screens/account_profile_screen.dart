@@ -1,4 +1,4 @@
-﻿import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
 import '../../../../core/services/firebase_backend_service.dart';
@@ -44,6 +44,7 @@ class AccountProfileScreen extends StatefulWidget {
     this.initialBookingRemindersEnabled = true,
     this.onBookingRemindersChanged,
     this.verifiedVenues,
+    this.salonVenue,
     this.onSubmitLocationMoveRequest,
     this.appBarActions,
   });
@@ -76,6 +77,7 @@ class AccountProfileScreen extends StatefulWidget {
   final bool initialBookingRemindersEnabled;
   final ValueChanged<bool>? onBookingRemindersChanged;
   final List<CommercialVenue>? verifiedVenues;
+  final CommercialVenue? salonVenue;
   final Future<bool> Function({
     required String toVenueId,
     required String toVenueName,
@@ -89,8 +91,6 @@ class AccountProfileScreen extends StatefulWidget {
 }
 
 class _AccountProfileScreenState extends State<AccountProfileScreen> {
-  static const String _defaultPhone = '+27 82 456 7890';
-
   late bool _bookingRemindersEnabled;
   bool _autoDetectCity = false;
   late String _phoneNumber;
@@ -107,11 +107,15 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
       (id: 'venue_cpt_seapoint_01', name: 'Atelier Rose Studio, Sea Point'),
       (id: 'venue_cpt_claremont_02', name: 'Cavendish Lane Nail Bar, Claremont'),
       (id: 'venue_cpt_century_03', name: 'Canal Walk Partner Salon, Century City'),
+      (id: 'venue_cpt_gardens_04', name: 'Kloof Botanica Nail Bar, Gardens'),
+      (id: 'venue_cpt_greenpoint_05', name: 'Somerset Silk Studio, Green Point'),
     ],
     'JHB': <({String id, String name})>[
       (id: 'venue_jhb_rosebank_01', name: 'House of Alabaster, Rosebank'),
       (id: 'venue_jhb_sandton_02', name: 'Sandton Square Studio, Sandton'),
       (id: 'venue_jhb_melville_03', name: '7th Street Beauty Collective, Melville'),
+      (id: 'venue_jhb_parkhurst_04', name: '4th Avenue Gloss Lounge, Parkhurst'),
+      (id: 'venue_jhb_fourways_05', name: 'Pineslopes Beauty Collective, Fourways'),
     ],
   };
 
@@ -185,8 +189,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
     super.initState();
     _bookingRemindersEnabled = widget.initialBookingRemindersEnabled;
     final cleanPhone = widget.initialPhone?.trim();
-    _phoneNumber =
-        cleanPhone != null && cleanPhone.isNotEmpty ? cleanPhone : _defaultPhone;
+    _phoneNumber = cleanPhone ?? '';
     _bio = widget.initialBio;
     _globalExtras = _buildInitialExtras();
     _initPreferredVenues(_effectiveCity);
@@ -203,10 +206,8 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
         widget.initialBookingRemindersEnabled) {
       _bookingRemindersEnabled = widget.initialBookingRemindersEnabled;
     }
-    if (oldWidget.initialPhone != widget.initialPhone &&
-        widget.initialPhone != null &&
-        widget.initialPhone!.trim().isNotEmpty) {
-      _phoneNumber = widget.initialPhone!.trim();
+    if (oldWidget.initialPhone != widget.initialPhone) {
+      _phoneNumber = widget.initialPhone?.trim() ?? '';
     }
     if (oldWidget.initialBio != widget.initialBio) {
       _bio = widget.initialBio;
@@ -650,6 +651,7 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
   void _openSavedCardsSheet() {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: BrandConfig.bgCream,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -657,16 +659,16 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
       builder: (sheetContext) {
         final textTheme = Theme.of(sheetContext).textTheme;
         return SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Text('Saved Payment Methods', style: textTheme.headlineSmall),
+                Text('Payment Methods', style: textTheme.headlineSmall),
                 const SizedBox(height: 8),
                 Text(
-                  'Your card details are encrypted and kept safe by our payment partner.',
+                  'Payments are processed securely via Peach Payments (Growth Plan). No card numbers are stored locally on your device.',
                   style: textTheme.bodySmall?.copyWith(
                     color: BrandConfig.textMuted,
                   ),
@@ -682,8 +684,8 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                   child: Row(
                     children: <Widget>[
                       const Icon(
-                        Icons.credit_card_rounded,
-                        color: BrandConfig.roseDark,
+                        Icons.lock_outline_rounded,
+                        color: BrandConfig.sageSuccess,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -691,13 +693,13 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             Text(
-                              'Visa •••• 4242',
+                              'Peach Payments Tokenised Checkout',
                               style: textTheme.titleSmall?.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             Text(
-                              'Default card • Expires 08/28',
+                              'Card, Instant EFT, Apple Pay, Google Pay, and Capitec Pay are selected securely at checkout.',
                               style: textTheme.bodySmall?.copyWith(
                                 color: BrandConfig.textMuted,
                               ),
@@ -718,6 +720,119 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
           ),
         );
       },
+    );
+  }
+
+  String get _salonStatusSubtitle {
+    final venue = widget.salonVenue;
+    if (venue == null) {
+      return 'Thursday Peach EFT • 1-page Addendum';
+    }
+    final bankLabel = venue.bankDetailsVerified ? 'FICA/Bank Verified' : 'Bank Verification Pending';
+    final addendumLabel = venue.addendumAccepted ? 'Addendum Signed' : 'Addendum Pending';
+    return '$bankLabel • $addendumLabel';
+  }
+
+  void _openSalonPayoutAndAddendumSheet() {
+    final venue = widget.salonVenue;
+    final bool bankVerified = venue?.bankDetailsVerified ?? false;
+    final bool addendumAccepted = venue?.addendumAccepted ?? false;
+    final bool receptionReady = venue?.receptionCheckInReady ?? false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: BrandConfig.bgCream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        final textTheme = Theme.of(sheetContext).textTheme;
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text('Payout & Addendum Status', style: textTheme.headlineSmall),
+                const SizedBox(height: 8),
+                Text(
+                  'Empty Chair fees settle via Peach Payments Growth Plan weekly Thursday realtime-eft batches. Host salons retain 100% of direct upsells.',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: BrandConfig.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: BrandConfig.surfaceCard,
+                    borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+                    border: Border.all(color: BrandConfig.borderWarm),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      _salonStatusRow(
+                        textTheme,
+                        label: 'Thursday Peach EFT Payouts',
+                        value: bankVerified ? 'FICA & Bank Verified' : 'Pending FICA & Bank Check',
+                        positive: bankVerified,
+                      ),
+                      const Divider(height: 18, color: BrandConfig.borderWarm),
+                      _salonStatusRow(
+                        textTheme,
+                        label: '1-Page Partner Salon Addendum',
+                        value: addendumAccepted ? 'Signed & Accepted' : 'Pending Signature',
+                        positive: addendumAccepted,
+                      ),
+                      const Divider(height: 18, color: BrandConfig.borderWarm),
+                      _salonStatusRow(
+                        textTheme,
+                        label: 'Reception Check-In Readiness',
+                        value: receptionReady ? 'Ready' : 'Pending Confirmation',
+                        positive: receptionReady,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                OutlinedButton(
+                  onPressed: () => Navigator.of(sheetContext).pop(),
+                  child: const Text('Done'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _salonStatusRow(
+    TextTheme textTheme, {
+    required String label,
+    required String value,
+    required bool positive,
+  }) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: <Widget>[
+        Expanded(
+          child: Text(
+            label,
+            style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+        Text(
+          value,
+          style: textTheme.labelMedium?.copyWith(
+            color: positive ? BrandConfig.sageSuccess : BrandConfig.champagne,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
     );
   }
 
@@ -850,7 +965,9 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          _phoneNumber,
+                          _phoneNumber.isNotEmpty
+                              ? _phoneNumber
+                              : 'Add mobile number in Personal Details',
                           style: textTheme.bodySmall?.copyWith(
                             color: BrandConfig.textMuted,
                           ),
@@ -902,12 +1019,21 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                         onTap: _openGlobalExtrasSheet,
                       ),
                       const Divider(height: 1, color: BrandConfig.borderWarm),
-                    ] else if (widget.activeRole != AbeAppRole.admin) ...<Widget>[
+                    ] else if (widget.activeRole == AbeAppRole.salonPartner) ...<Widget>[
+                      _ProfileMenuTile(
+                        key: const Key('profile_menu_salon_payout_addendum'),
+                        icon: Icons.account_balance_outlined,
+                        title: 'Payout & Addendum Status',
+                        subtitle: _salonStatusSubtitle,
+                        onTap: _openSalonPayoutAndAddendumSheet,
+                      ),
+                      const Divider(height: 1, color: BrandConfig.borderWarm),
+                    ] else if (widget.activeRole == AbeAppRole.client) ...<Widget>[
                       _ProfileMenuTile(
                         key: const Key('profile_menu_cards'),
                         icon: Icons.credit_card_outlined,
                         title: 'Saved Cards',
-                        subtitle: 'Manage your payment methods',
+                        subtitle: 'Peach Payments tokenised checkout',
                         onTap: _openSavedCardsSheet,
                       ),
                       const Divider(height: 1, color: BrandConfig.borderWarm),
@@ -1345,7 +1471,7 @@ class _PersonalDetailsPageState extends State<_PersonalDetailsPage> {
     widget.onSave(
       fullName: fullName,
       email: email,
-      phone: phone.isEmpty ? widget.initialPhone : phone,
+      phone: phone,
       bio: bio,
     );
     Navigator.of(context).pop();
@@ -1482,7 +1608,7 @@ class _PersonalDetailsPageState extends State<_PersonalDetailsPage> {
                     keyboardType: TextInputType.phone,
                     decoration: const InputDecoration(
                       labelText: 'Phone Number',
-                      hintText: '+27 82 456 7890',
+                      hintText: 'e.g. +27 82 000 0000',
                     ),
                   ),
                   if (widget.showBioField) ...<Widget>[

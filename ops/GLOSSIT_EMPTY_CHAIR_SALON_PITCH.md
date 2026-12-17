@@ -19,7 +19,7 @@ Instead of letting vetted independent nail artists work from home, we match thei
 ## How It Works (3 Simple Steps)
 1. **You Control the Diary:** Tell us which days and hours you have spare nail stations available (for example, Tue to Thu, 10:00 to 15:00, with a built-in 15 to 30-minute buffer before your peak afternoon bookings). You can pause or adjust availability at any time.
 2. **We Bring Pre-Vetted Artists & Pre-Paid Clients:** Only vetted Glossit artists (ID-verified, portfolio-approved, and rated) can reserve your open chair slots. Clients pay **100% upfront** before arriving.
-3. **You Set Your Own Hourly Chair Rate & Earn Automatically:** **You choose the exact hourly chair-use rate (in ZAR, pro-rated in 30-minute blocks)** for your spare stations. Visiting artists see your exact rate upfront before reserving your chair. Your salon never pays the visiting artist: Glossit handles 100% of the nail booking payment, deducts your chair fee from the artist's share upon completion, and pays your salon weekly into your SA bank account with **zero marketing spend** and **zero billing admin**. Your front desk receives a lightweight read-only check-in alert (artist name, client first name, station, and slot time) so reception always knows who is arriving.
+3. **You Set Your Own 30-Minute Chair Rate & Earn Automatically:** **You choose the exact chair-use rate per 30 minutes (in ZAR, e.g. R30 to R48 per 30 min)** for your spare stations. Visiting artists see your exact rate upfront before reserving your chair. Your salon never pays the visiting artist: Glossit handles 100% of the nail booking payment, deducts your chair fee from the artist's share upon completion, and pays your salon weekly into your SA bank account with **zero marketing spend** and **zero billing admin**. Your front desk receives a lightweight read-only check-in alert (artist name, client first name, station, and slot time) so reception always knows who is arriving.
 
 ---
 
@@ -39,7 +39,7 @@ Instead of letting vetted independent nail artists work from home, we match thei
 ---
 
 ## Quick 2-Minute Walk-In / Call Script (For Founders)
-> "Hi, I'm [Rio / Aqeelah], co-founder of Glossit. You have a lovely space here. We are launching a nail booking app in [Cape Town / Johannesburg] that bans house calls for safety, so every booking has to happen inside a verified commercial salon. We partner with independent salons so our vetted artists can use your spare nail stations during your quieter mid-week hours, and you earn an hourly chair-use fee, pro-rated in 30-minute blocks, per completed booking with zero marketing cost. Can I leave this 1-page summary with you and grab your WhatsApp or email to follow up in a couple of days?"
+> "Hi, I'm [Rio / Aqeelah], co-founder of Glossit. You have a lovely space here. We are launching a nail booking app in [Cape Town / Johannesburg] that bans house calls for safety, so every booking has to happen inside a verified commercial salon. We partner with independent salons so our vetted artists can use your spare nail stations during your quieter mid-week hours, and you earn a chair-use fee priced per 30 minutes per completed booking with zero marketing cost. Can I leave this 1-page summary with you and grab your WhatsApp or email to follow up in a couple of days?"
 
 ---
 

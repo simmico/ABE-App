@@ -4,11 +4,39 @@ import 'package:material_ui/material_ui.dart';
 import 'package:abe_app/core/theme/abe_theme.dart';
 import 'package:abe_app/features/auth/domain/models/tech_profile.dart';
 import 'package:abe_app/features/auth/presentation/screens/welcome_auth_screen.dart';
+import 'package:abe_app/features/legal/data/legal_documents_copy.dart';
 import 'package:abe_app/features/legal/presentation/screens/legal_document_screen.dart';
 import 'package:abe_app/features/profile/presentation/screens/account_profile_screen.dart';
 
 void main() {
   group('POPIA Legal Placeholders & Account Deletion (Milestone A4)', () {
+    test('LegalDocumentsCopy isolates draft POPIA and Terms copy cleanly for 1-file swap', () {
+      expect(LegalDocumentsCopy.isDraftPendingLegalReview, isTrue);
+      expect(LegalDocumentsCopy.draftNoticeBanner.trim(), isNotEmpty);
+      expect(LegalDocumentsCopy.jurisdictionNotice.trim(), isNotEmpty);
+      expect(LegalDocumentsCopy.privacyPolicySections, isNotEmpty);
+      expect(LegalDocumentsCopy.termsOfServiceSections, isNotEmpty);
+
+      final allCopy = <String>[
+        LegalDocumentsCopy.draftNoticeBanner,
+        LegalDocumentsCopy.jurisdictionNotice,
+        for (final s in LegalDocumentsCopy.privacyPolicySections) ...<String>[
+          s.$1,
+          s.$2,
+        ],
+        for (final s in LegalDocumentsCopy.termsOfServiceSections) ...<String>[
+          s.$1,
+          s.$2,
+        ],
+      ].join('\n');
+
+      expect(allCopy.contains('\u2014'), isFalse);
+      expect(allCopy.toLowerCase().contains('visual contract'), isFalse);
+      expect(allCopy.toLowerCase().contains('@abe.co.za'), isFalse);
+      expect(allCopy.contains('tokenisation'), isTrue);
+      expect(allCopy.contains('randomised'), isTrue);
+    });
+
     testWidgets('LegalDocumentScreen renders draft banner for Privacy & Terms',
         (tester) async {
       await tester.pumpWidget(

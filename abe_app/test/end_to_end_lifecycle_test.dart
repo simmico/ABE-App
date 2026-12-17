@@ -8,6 +8,7 @@ import 'package:abe_app/features/booking/domain/services/booking_calculator_serv
 import 'package:abe_app/features/booking/domain/services/venue_selection_service.dart';
 import 'package:abe_app/features/booking/presentation/screens/tech_start_appointment_screen.dart';
 import 'package:abe_app/features/booking/presentation/screens/visual_contract_detail_screen.dart';
+import 'package:abe_app/features/calendar/presentation/widgets/client_slot_picker_sheet.dart';
 import 'package:abe_app/features/payment/domain/models/payment_models.dart';
 import 'package:abe_app/features/payment/domain/services/checkout_payment_service.dart';
 import 'package:abe_app/features/payment/presentation/screens/checkout_payment_screen.dart';
@@ -16,6 +17,7 @@ import 'package:abe_app/features/portfolio/presentation/screens/discovery_feed_s
 import 'package:abe_app/features/store/domain/services/hybrid_inventory_and_store_service.dart';
 import 'package:abe_app/features/venue/domain/models/commercial_venue.dart';
 import 'package:abe_app/features/wallet/domain/services/wallet_and_ledger_service.dart';
+import 'package:abe_app/main.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -350,6 +352,89 @@ void registerAbeLifecycleE2eTests() {
           ),
           throwsUnsupportedError,
         );
+      },
+    );
+
+    testWidgets(
+      'AbeApp M6 shell keeps checkout confirmation PIN visible until View My Bookings and routes dashboard appointment tap to Start Lock',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          const AbeApp(previewMode: false, allowDevSwitcher: true),
+        );
+        await tester.pumpAndSettle();
+
+        // Tap first nearby artist card -> VisualContractDetailScreen
+        final artistCard = find.byKey(const Key('artist_card_tech_cpt_01'));
+        await tester.ensureVisible(artistCard);
+        await tester.pumpAndSettle();
+        await tester.tap(artistCard);
+        await tester.pumpAndSettle();
+
+        // Confirm booking -> opens ClientSlotPickerSheet
+        final confirmBtn = find.byKey(const Key('booking_confirm_button'));
+        await tester.ensureVisible(confirmBtn);
+        await tester.tap(confirmBtn);
+        await tester.pumpAndSettle();
+
+        // Select first available slot chip and tap confirm_slot_button -> CheckoutPaymentScreen
+        final slotPicker = find.byType(ClientSlotPickerSheet);
+        expect(slotPicker, findsOneWidget);
+        final firstSlotChip = find.descendant(
+          of: slotPicker,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w.key is ValueKey<String> &&
+                (w.key as ValueKey<String>).value.startsWith('slot_chip_'),
+          ),
+        );
+        if (firstSlotChip.evaluate().isNotEmpty) {
+          await tester.ensureVisible(firstSlotChip.first);
+          await tester.tap(firstSlotChip.first);
+          await tester.pumpAndSettle();
+          final slotConfirmBtn = find.byKey(const Key('confirm_slot_button'));
+          await tester.ensureVisible(slotConfirmBtn);
+          await tester.tap(slotConfirmBtn);
+          await tester.pumpAndSettle();
+        }
+
+        // Complete payment -> must stay on Booking Confirmed with PIN & View My Bookings CTA
+        final payBtn = find.byKey(const Key('checkout_pay_button'));
+        await tester.ensureVisible(payBtn);
+        await tester.tap(payBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Booking Confirmed'), findsOneWidget);
+        expect(
+          find.byKey(const Key('checkout_confirmed_pin_card')),
+          findsOneWidget,
+        );
+        final doneBtn = find.byKey(const Key('checkout_done_button'));
+        expect(doneBtn, findsOneWidget);
+
+        await tester.ensureVisible(doneBtn);
+        await tester.tap(doneBtn);
+        await tester.pumpAndSettle();
+
+        // Closes overlay and lands on Client Bookings tab with new booking
+        expect(find.text('My Bookings'), findsOneWidget);
+        expect(find.byKey(const Key('client_pin_box_bk_demo_02')), findsOneWidget);
+
+        // Switch to Nail Tech role via Dev Role Switcher
+        await tester.tap(find.byKey(const Key('dev_switch_view_button')));
+        await tester.pumpAndSettle();
+        final techRole = find.byKey(const Key('role_switch_tech'));
+        await tester.ensureVisible(techRole);
+        await tester.tap(techRole);
+        await tester.pumpAndSettle();
+
+        // Dashboard appointment card tap routes straight to TechStartAppointmentScreen
+        final apptCard = find.byKey(const Key('dashboard_appt_bk_demo_01'));
+        if (apptCard.evaluate().isNotEmpty) {
+          await tester.ensureVisible(apptCard);
+          await tester.tap(apptCard);
+          await tester.pumpAndSettle();
+          expect(find.text('Start Appointment'), findsOneWidget);
+        }
       },
     );
   });

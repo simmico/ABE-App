@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
+
 import '../../core/utils/input_sanitiser.dart';
 
 /// Build flavours for Glossit (unified Firebase project `abe-beauty-sa-6cc5a`).
@@ -71,7 +74,9 @@ class AbeEnvironmentConfig {
     required this.appCheckAppleProvider,
     required this.appCheckWebProvider,
     required this.remoteConfigMinimumFetchInterval,
-  })  : peachEntityId =
+    this.useFirebaseEmulators = false,
+    this.allowDevSwitcher = false,
+  }) : peachEntityId =
             InputSanitiser.sanitiseText(peachEntityId, maxLength: 128),
         functionsBaseUrl =
             InputSanitiser.sanitiseText(functionsBaseUrl, maxLength: 240),
@@ -82,6 +87,16 @@ class AbeEnvironmentConfig {
       throw ArgumentError('functionsBaseUrl must use HTTPS.');
     }
     if (flavor == AbeBuildFlavor.prod) {
+      if (allowDevSwitcher) {
+        throw StateError(
+          'ALLOW_DEV_SWITCHER is prohibited in production builds.',
+        );
+      }
+      if (useFirebaseEmulators) {
+        throw StateError(
+          'Firebase Emulators are prohibited in production builds.',
+        );
+      }
       if (!appCheckEnabled) {
         throw StateError(
           'Production builds must enable Firebase App Check attestation.',
@@ -135,8 +150,18 @@ class AbeEnvironmentConfig {
     String? peachWebhookSecretOverride,
     String? peachAccessTokenOverride,
     String? paystackSecretOverride,
+    bool? useFirebaseEmulatorsOverride,
+    bool? allowDevSwitcherOverride,
   }) {
     const rawEnv = String.fromEnvironment('ABE_ENV', defaultValue: 'dev');
+    const rawUseEmulators = bool.fromEnvironment(
+      'USE_FIREBASE_EMULATORS',
+      defaultValue: false,
+    );
+    const rawAllowDevSwitcher = bool.fromEnvironment(
+      'ALLOW_DEV_SWITCHER',
+      defaultValue: false,
+    );
     const rawPeach = String.fromEnvironment(
       'PEACH_ENTITY_ID',
       defaultValue: '8ac7a4ca_abe_sandbox_entity',
@@ -194,7 +219,39 @@ class AbeEnvironmentConfig {
           : AbeAppCheckWebProvider.reCaptchaV3,
       remoteConfigMinimumFetchInterval:
           isProd ? const Duration(hours: 12) : const Duration(minutes: 1),
+      useFirebaseEmulators: useFirebaseEmulatorsOverride ?? rawUseEmulators,
+      allowDevSwitcher: allowDevSwitcherOverride ?? rawAllowDevSwitcher,
     );
+  }
+
+  static const int authEmulatorPort = 9099;
+  static const int firestoreEmulatorPort = 8080;
+  static const int storageEmulatorPort = 9199;
+  static const int functionsEmulatorPort = 5001;
+
+  /// Resolves the local Firebase Emulator Suite host for the active platform.
+  static String resolveEmulatorHost({
+    bool? isWebOverride,
+    TargetPlatform? platformOverride,
+  }) {
+    final isWeb = isWebOverride ?? kIsWeb;
+    final platform = platformOverride ?? defaultTargetPlatform;
+    if (!isWeb && platform == TargetPlatform.android) {
+      return '10.0.2.2';
+    }
+    return 'localhost';
+  }
+
+  /// Validates a Firebase Storage download URL, permitting local emulator HTTP
+  /// URLs only when [allowEmulatorUrls] is explicitly enabled.
+  static bool isAllowedStorageUrl(
+    String url, {
+    bool allowEmulatorUrls = false,
+  }) {
+    if (url.startsWith('https://')) return true;
+    if (!allowEmulatorUrls) return false;
+    return url.startsWith('http://localhost:$storageEmulatorPort/') ||
+        url.startsWith('http://10.0.2.2:$storageEmulatorPort/');
   }
 
   final AbeBuildFlavor flavor;
@@ -206,6 +263,12 @@ class AbeEnvironmentConfig {
   final AbeAppCheckAppleProvider appCheckAppleProvider;
   final AbeAppCheckWebProvider appCheckWebProvider;
   final Duration remoteConfigMinimumFetchInterval;
+  final bool useFirebaseEmulators;
+  final bool allowDevSwitcher;
 
   bool get isProduction => flavor == AbeBuildFlavor.prod;
+
+  bool get isDevSwitcherAllowed => !isProduction && allowDevSwitcher;
+
+  String get emulatorHost => resolveEmulatorHost();
 }

@@ -28,14 +28,14 @@
 ### Mandatory Pre-Flight Skill & Plugin Routing Table
 Before editing files or producing architecture/UI/ops deliverables, read and invoke all matching skills, subagents, and MCP servers:
 - **Any Code Change / Bugfix / Refactor:** `.agents/skills/ponytail/SKILL.md` (`full` default) + `.agents/skills/ponytail-review/SKILL.md` on multi-file or risky diffs.
-- **Flutter UI / Widgets / Admin / Copy:** `abe-anti-ai-design`, `ui-ux-pro-max`, `flutter-apply-architecture-best-practices`, `flutter-build-responsive-layout`, `flutter-fix-layout-issues`, `dart-run-static-analysis`, `flutter-add-widget-test`, `flutter_dart-mcp-server` (`analyze_files`, `widget_inspector`), and accessibility checks.
+- **Flutter UI / Widgets / Admin / Copy:** `abe-anti-ai-design`, `flutter-apply-architecture-best-practices`, `flutter-build-responsive-layout`, `flutter-fix-layout-issues`, `dart-run-static-analysis`, `flutter-add-widget-test`, `flutter_dart-mcp-server` (`analyze_files`, `widget_inspector`), and accessibility checks.
 - **Dart Domain Logic / Tests:** `dart-add-unit-test`, `dart-use-pattern-matching`, `dart-use-path-package`, `dart-generate-test-mocks`.
 - **Android Emulator / Physical Device QA:** `android-cli`, `android-device-hub`.
 - **Firebase Auth / Firestore / Hosting / Storage / Remote Config / Crashlytics:** `abe-security-auditor`, `firebase-firestore`, `firebase-auth-basics`, `firebase-hosting-basics`, `firebase-crashlytics`, `firebase-remote-config-basics`, `firebase-ai-logic-basics`. Always invoke Firebase CLI via `npx -y firebase-tools@latest`.
 - **Any `firestore.rules` or `storage.rules` Edit:** `abe-security-auditor` + **mandatory delegation** to `firestore-rules-author` subagent + audit via `firebase-security-rules-auditor`.
 - **GPS / Maps / Venue Coordinates / Distance:** `google-maps-platform`.
-- **Public Site / Founder Hub (HTML, CSS, JS):** `abe-anti-ai-design` + `modern-web-guidance` (FIRST), `ui-styling`, `a11y-debugging`, `debug-optimize-lcp`, `chrome-devtools`.
-- **Brand Assets / Flyers / Social / Pitch Decks:** `brand`, `design`, `banner-design`, `slides`, `canva-agent-guide` -> `canva-create-flyer` / `canva-instagram-post` / `canva-brand-check` / `canva_canva` MCP.
+- **Public Site / Founder Hub (HTML, CSS, JS):** `abe-anti-ai-design` + `modern-web-guidance` (FIRST), `a11y-debugging`, `debug-optimize-lcp`, `chrome-devtools`.
+- **Brand Assets / Flyers / Social / Pitch Decks:** `brand/BRAND_GUIDELINES.md`, `canva-agent-guide` -> `canva-create-flyer` / `canva-instagram-post` / `canva-brand-check` / `canva_canva` MCP.
 - **Ops Sheets, Docs, Drive, Founder Comms:** `gsheets`, `gdocs`, `gdrive`, `gmail`.
 - **AI Features / Gemini SDK:** `gemini-api-dev` + `gemini-api_gemini-api-docs` MCP.
 - **Design Docs, Audits, Drift Checks, Roadmaps, Pre-Launch Reviews:** `.agents/skills/glossit-egm-gate/SKILL.md` (spawns isolated read-only Goldfish personas via `invoke_subagent`).
@@ -63,7 +63,7 @@ Every feature, API endpoint, and database security rule must enforce these invar
    - Every booking record must reference either:
      - `verifiedStudioId`: A verified commercial salon/studio where the tech works, OR
      - `partnerSalonChairSlotId`: An "Empty Chair" partner salon slot reserved during off-peak hours (with a signed 1-page Partner Salon Addendum).
-   - **Hourly Chair-Use Fee & 35% Guard:** Partner Salons set an **hourly chair-use rate (ZAR, pro-rated in 30-minute blocks)**. Every Partner Salon booking must enforce `Chair Fee <= 35% of Look Price` (preserving at least 50% artist take-home after the 15% platform fee). Host salons keep **100%** of any direct upsells charged to visiting clients.
+   - **Chair-Use Fee (Per 30 Min) & 35% Guard:** Partner Salons set a **chair-use rate per 30 minutes (ZAR, e.g. R30 to R48 per 30 min; stored internally as `hourlyChairRateCents = halfHourRate * 200`)**. Every Partner Salon booking must enforce `Chair Fee <= 35% of Look Price` (preserving at least 50% artist take-home after the 15% platform fee). Host salons keep **100%** of any direct upsells charged to visiting clients.
    - Any booking payload missing a valid commercial venue reference must be rejected by backend validation and database rules.
 3. **Appointment Start Lock (Biometric + Randomised 4-Digit Client PIN):**
    - Each confirmed booking generates a randomised 4-digit PIN visible only to the client.

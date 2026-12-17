@@ -1,9 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
 import '../../../../core/uac/uac_permission_matrix.dart';
 import '../../data/admin_firestore_repository.dart';
 import '../../domain/services/admin_command_service.dart';
+import '../widgets/admin_inspector_drawer.dart';
 import '../widgets/warm_metric_card.dart';
 
 /// Workspace 1: Overview & Finance
@@ -42,23 +44,78 @@ class OverviewFinanceView extends StatefulWidget {
 
 class _OverviewFinanceViewState extends State<OverviewFinanceView> {
   bool _runningBatch = false;
+  bool _lastBatchWasDryRun = false;
 
   bool _can(String key) =>
       widget.adminService.hasActivePermission(widget.actorId, key);
 
+  Future<void> _confirmAndToggleDemoMode(bool next) async {
+    final confirmed = await AdminInspectorDrawer.confirmAction(
+      context: context,
+      title: next ? 'Enable Global Demo Mode?' : 'Disable Global Demo Mode?',
+      message: next
+          ? 'Empty live Firestore collections will display staging demo CPT & JHB seed data.'
+          : 'Demo seed data will be hidden so only live CPT & JHB Firestore records appear.',
+      confirmLabel: next ? 'Enable Demo' : 'Disable Demo',
+      isDestructive: !next,
+    );
+    if (!confirmed || !mounted) return;
+    await widget.onToggleGlobalDemoMode?.call(next);
+  }
+
   Future<void> _triggerPayoutBatch() async {
+    final demoModeOn = widget.adminService.globalDemoModeEnabled;
+    final confirmed = await AdminInspectorDrawer.confirmAction(
+      context: context,
+      title: demoModeOn
+          ? 'Demo Mode Active: Run Staging Batch Check?'
+          : 'Submit Thursday Peach EFT Batch?',
+      message: demoModeOn
+          ? 'Global Demo Mode is currently ON. Live Peach Payments EFT transfers should only run against live Firestore data. Proceed with a staging/dry-run check?'
+          : 'This will submit the weekly Peach Payments realtime-eft payout batch for all artists and partner salons with unpaid earnings.',
+      confirmLabel: demoModeOn ? 'Run Staging Check' : 'Submit Thursday Batch',
+      isDestructive: !demoModeOn,
+    );
+    if (!confirmed || !mounted) return;
+
     setState(() => _runningBatch = true);
     try {
-      await widget.repository?.runWeeklyPayoutBatchViaFunction();
-      widget.adminService.recordAuditLog(
-        actorId: widget.actorId,
-        action: 'ledger.run_payout_batch',
-        targetId: 'payout_batches',
-        notes: 'Triggered Thursday Peach EFT payout batch run',
-      );
-      widget.onNotifyFeedback?.call(
-        'Weekly Thursday Peach EFT payout batch submitted.',
-      );
+      final result = await widget.repository?.runWeeklyPayoutBatchViaFunction();
+      if (!mounted) return;
+      if (result != null && result['ok'] == false) {
+        widget.onNotifyFeedback?.call(
+          result['error']?.toString() ??
+              'Thursday payout batch returned an error.',
+          isError: true,
+        );
+        return;
+      }
+
+      final isLocalDryRun = result == null || result['mode'] == 'local_domain';
+      if (isLocalDryRun) {
+        widget.adminService.recordAuditLog(
+          actorId: widget.actorId,
+          action: 'ledger.payout_batch_dry_run',
+          targetId: 'payout_batches',
+          notes:
+              'Checked Thursday Peach EFT payout batch in local/demo dry-run mode',
+        );
+        setState(() => _lastBatchWasDryRun = true);
+        widget.onNotifyFeedback?.call(
+          'Local/demo dry-run only: Cloud Functions offline, so no live Peach EFT payout was submitted.',
+        );
+      } else {
+        widget.adminService.recordAuditLog(
+          actorId: widget.actorId,
+          action: 'ledger.run_payout_batch',
+          targetId: 'payout_batches',
+          notes: 'Triggered Thursday Peach EFT payout batch run',
+        );
+        setState(() => _lastBatchWasDryRun = false);
+        widget.onNotifyFeedback?.call(
+          'Weekly Thursday Peach EFT payout batch submitted.',
+        );
+      }
     } catch (e) {
       widget.onNotifyFeedback?.call(
         'Could not trigger payout batch: $e',
@@ -74,6 +131,7 @@ class _OverviewFinanceViewState extends State<OverviewFinanceView> {
     final textTheme = Theme.of(context).textTheme;
     final telemetry = widget.adminService.buildTelemetrySnapshot(
       openDisputesCount: widget.openDisputesCount,
+      cityFilter: widget.cityFilter,
     );
     final canToggleDemo =
         _can(AbePermissions.uacManageRoles) || _can(AbePermissions.techsApprove);
@@ -81,15 +139,16 @@ class _OverviewFinanceViewState extends State<OverviewFinanceView> {
     final demoEnabled = widget.adminService.globalDemoModeEnabled;
     final query = widget.searchQuery.trim().toLowerCase();
     final ledgerGroups = widget.adminService
-        .buildBookingLedgerGroups()
+        .buildBookingLedgerGroups(cityFilter: widget.cityFilter)
         .where((g) => query.isEmpty || g.bookingId.toLowerCase().contains(query))
         .toList();
     final batches = widget.adminService.payoutBatches
         .where(
           (b) =>
-              query.isEmpty ||
-              b.id.toLowerCase().contains(query) ||
-              b.peachBatchReference.toLowerCase().contains(query),
+              widget.adminService.batchMatchesCity(b, widget.cityFilter) &&
+              (query.isEmpty ||
+                  b.id.toLowerCase().contains(query) ||
+                  b.peachBatchReference.toLowerCase().contains(query)),
         )
         .toList();
 
@@ -107,7 +166,9 @@ class _OverviewFinanceViewState extends State<OverviewFinanceView> {
         const SizedBox(height: 12),
         LayoutBuilder(
           builder: (context, constraints) {
-            final columns = constraints.maxWidth >= 760 ? 3 : (constraints.maxWidth >= 420 ? 2 : 1);
+            final columns = constraints.maxWidth >= 760
+                ? 3
+                : (constraints.maxWidth >= 420 ? 2 : 1);
             final spacing = 12.0;
             final cardWidth =
                 (constraints.maxWidth - (spacing * (columns - 1))) / columns;
@@ -115,13 +176,17 @@ class _OverviewFinanceViewState extends State<OverviewFinanceView> {
               WarmMetricCard(
                 label: 'Total Float Held',
                 value: 'R${telemetry.totalFloatZar.toStringAsFixed(2)}',
-                caption: 'Client wallets + unpaid tech & salon earnings',
+                caption: widget.cityFilter == 'ALL'
+                    ? 'Client wallets + unpaid tech & salon earnings'
+                    : '${widget.cityFilter} unpaid artist & salon earnings',
                 icon: Icons.account_balance_wallet_outlined,
               ),
               WarmMetricCard(
                 label: 'Total GMV',
                 value: 'R${telemetry.totalGmvZar.toStringAsFixed(2)}',
-                caption: 'Pre-voucher gross completed bookings',
+                caption: widget.cityFilter == 'ALL'
+                    ? 'Pre-voucher gross completed bookings'
+                    : '${widget.cityFilter} gross completed bookings',
                 icon: Icons.payments_outlined,
               ),
               WarmMetricCard(
@@ -134,7 +199,7 @@ class _OverviewFinanceViewState extends State<OverviewFinanceView> {
               WarmMetricCard(
                 label: 'Salon Payouts Pending',
                 value: 'R${telemetry.salonPayoutsPendingZar.toStringAsFixed(2)}',
-                caption: 'Hourly chair-use credits (30-min blocks)',
+                caption: 'Partner Salon chair credits (per 30 min)',
                 icon: Icons.chair_outlined,
               ),
               WarmMetricCard(
@@ -187,9 +252,7 @@ class _OverviewFinanceViewState extends State<OverviewFinanceView> {
                       textTheme.bodySmall?.copyWith(color: BrandConfig.textMuted),
                 ),
                 value: demoEnabled,
-                onChanged: canToggleDemo
-                    ? (val) => widget.onToggleGlobalDemoMode?.call(val)
-                    : null,
+                onChanged: canToggleDemo ? _confirmAndToggleDemoMode : null,
               ),
             ),
           ),
@@ -273,9 +336,28 @@ class _OverviewFinanceViewState extends State<OverviewFinanceView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text(
-                  'SARS / Accountant CSV Export Preview',
-                  style: textTheme.titleSmall,
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        'SARS / Accountant CSV Export Preview',
+                        style: textTheme.titleSmall,
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      key: const Key('admin_copy_csv_button'),
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(text: widget.exportedCsvPreview!),
+                        );
+                        widget.onNotifyFeedback?.call(
+                          'SARS CSV copied to clipboard.',
+                        );
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 16),
+                      label: const Text('Copy CSV'),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 SelectableText(
@@ -304,6 +386,26 @@ class _OverviewFinanceViewState extends State<OverviewFinanceView> {
               ),
           ],
         ),
+        if (_lastBatchWasDryRun) ...<Widget>[
+          const SizedBox(height: 8),
+          Container(
+            key: const Key('admin_payout_dry_run_notice'),
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: BrandConfig.champagneSoft,
+              borderRadius: BorderRadius.circular(BrandConfig.inputRadius),
+              border: Border.all(color: BrandConfig.champagne),
+            ),
+            child: Text(
+              'Local/Demo Dry-Run Indicator: Cloud Functions transport is offline. No live Peach Payments EFT transfer was executed.',
+              style: textTheme.bodySmall?.copyWith(
+                color: BrandConfig.espresso,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
         if (batches.isEmpty)
           AdminSurfaceCard(

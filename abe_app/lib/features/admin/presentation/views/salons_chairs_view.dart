@@ -7,6 +7,7 @@ import '../../../venue/domain/models/commercial_venue.dart';
 import '../../data/admin_firestore_repository.dart';
 import '../../domain/models/salon_addendum_model.dart';
 import '../../domain/services/admin_command_service.dart';
+import '../widgets/admin_inspector_drawer.dart';
 import '../widgets/warm_metric_card.dart';
 import 'artists_auditions_view.dart';
 
@@ -53,7 +54,7 @@ class SalonsChairsView extends StatefulWidget {
 
 class _SalonsChairsViewState extends State<SalonsChairsView> {
   String _venueFilter = 'all';
-  int _simHourlyZar = 85;
+  int _simHourlyZar = 70;
   int _simDurationMins = 90;
   int _simLookPriceZar = 350;
 
@@ -126,6 +127,20 @@ class _SalonsChairsViewState extends State<SalonsChairsView> {
     SalonPartnerApplicationRecord app, {
     required bool approved,
   }) async {
+    final confirmed = await AdminInspectorDrawer.confirmAction(
+      context: context,
+      title: approved
+          ? 'Onboard Partner Salon?'
+          : 'Decline Salon Application?',
+      message: approved
+          ? 'Onboard ${app.salonName} (${app.city}) into pending compliance verification (1-page Addendum + Reception Check-In required)?'
+          : 'Decline partner salon application for ${app.salonName} (${app.city})?',
+      confirmLabel: approved ? 'Onboard Salon' : 'Decline',
+      isDestructive: !approved,
+    );
+    if (!confirmed || !mounted) return;
+
+    final prevApp = app;
     try {
       final resolved = widget.adminService.resolveSalonApplication(
         actorId: widget.actorId,
@@ -137,6 +152,10 @@ class _SalonsChairsViewState extends State<SalonsChairsView> {
         status: resolved.status,
       );
       if (appRes != null && !appRes.success) {
+        widget.adminService.rollbackSalonApplication(
+          previousApplication: prevApp,
+          removeCreatedVenueId: approved ? 'venue_${app.id}' : null,
+        );
         if (mounted) setState(() {});
         widget.onNotifyFeedback?.call(
           appRes.errorMessage ?? 'Could not update salon partner application.',
@@ -151,6 +170,10 @@ class _SalonsChairsViewState extends State<SalonsChairsView> {
         if (createdVenue != null && widget.onSaveVenue != null) {
           final venueRes = await widget.onSaveVenue!(createdVenue);
           if (!venueRes.success) {
+            widget.adminService.rollbackSalonApplication(
+              previousApplication: prevApp,
+              removeCreatedVenueId: 'venue_${app.id}',
+            );
             if (mounted) setState(() {});
             widget.onNotifyFeedback?.call(
               venueRes.errorMessage ?? 'Could not save onboarded salon venue.',
@@ -259,7 +282,7 @@ class _SalonsChairsViewState extends State<SalonsChairsView> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Owner: ${app.ownerName} • ${app.suburb} • ${app.availableChairs} chairs • R${app.suggestedChairFeeZar}/hr • ${app.quietDaysWindow}',
+                      'Owner: ${app.ownerName} • ${app.suburb} • ${app.availableChairs} chairs • R${app.suggestedChairFeeZar}/30 min • ${app.quietDaysWindow}',
                       style: textTheme.bodySmall,
                     ),
                     if (app.status == 'pending_verification') ...<Widget>[
@@ -354,7 +377,7 @@ class _SalonsChairsViewState extends State<SalonsChairsView> {
             children: <Widget>[
               Expanded(
                 child: Text(
-                  'Hourly Chair-Use Rate & 35% Guard Simulator',
+                  'Chair-Use Rate (per 30 min) & 35% Guard Simulator',
                   style: textTheme.titleMedium,
                 ),
               ),
@@ -368,7 +391,7 @@ class _SalonsChairsViewState extends State<SalonsChairsView> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Pro-rated in 30-minute blocks. Recommended: R60 to R95/hr (R105/hr practical ceiling).',
+            'Priced per 30-minute block. Recommended: R30 to R48 per 30 min (R50/30 min practical ceiling).',
             style: textTheme.bodySmall,
           ),
           const SizedBox(height: 10),
@@ -376,12 +399,13 @@ class _SalonsChairsViewState extends State<SalonsChairsView> {
             spacing: 8,
             runSpacing: 8,
             children: <Widget>[
-              for (final rate in const <int>[65, 85, 95, 105, 130])
+              for (final halfHour in const <int>[30, 35, 40, 50, 65])
                 ChoiceChip(
-                  key: Key('sim_rate_$rate'),
-                  label: Text('R$rate/hr'),
-                  selected: _simHourlyZar == rate,
-                  onSelected: (_) => setState(() => _simHourlyZar = rate),
+                  key: Key('sim_rate_${halfHour * 2}'),
+                  label: Text('R$halfHour/30m'),
+                  selected: _simHourlyZar == halfHour * 2,
+                  onSelected: (_) =>
+                      setState(() => _simHourlyZar = halfHour * 2),
                 ),
               for (final mins in const <int>[60, 90, 120])
                 ChoiceChip(
@@ -458,7 +482,7 @@ class _SalonsChairsViewState extends State<SalonsChairsView> {
               'GPS: ${venue.latitude != null && venue.longitude != null ? '${venue.latitude!.toStringAsFixed(4)}, ${venue.longitude!.toStringAsFixed(4)}' : 'Not set'}'
               '${venue.operatingHours != null ? ' • ${venue.operatingHours}' : ''}'
               '${venue.chairCount != null ? ' • Chairs: ${venue.abeChairAllocation ?? 0}/${venue.chairCount} Glossit' : ''}'
-              '${venue.hourlyChairRateCents > 0 ? ' • R${(venue.hourlyChairRateCents / 100).toStringAsFixed(0)}/hr (30-min blocks)' : ''}',
+              '${venue.hourlyChairRateCents > 0 ? ' • R${venue.halfHourChairRateZar}/30 min' : ''}',
               style: textTheme.bodySmall,
             ),
             if (isPartner) ...<Widget>[
@@ -498,7 +522,8 @@ class _SalonsChairsViewState extends State<SalonsChairsView> {
                   onPressed: () => _openVenueInspector(existing: venue),
                   child: const Text('Edit'),
                 ),
-                if (isPartner && !venue.addendumAccepted)
+                if (isPartner &&
+                    (!venue.addendumAccepted || !venue.receptionCheckInReady))
                   OutlinedButton(
                     key: Key('admin_mark_addendum_${venue.id}'),
                     onPressed: () async {
@@ -510,23 +535,39 @@ class _SalonsChairsViewState extends State<SalonsChairsView> {
                         receptionCheckInReady: true,
                       );
                       setState(() {});
+                      void rollback() {
+                        widget.adminService.updatePartnerSalonCompliance(
+                          actorId: widget.actorId,
+                          venueId: venue.id,
+                          addendumAccepted: venue.addendumAccepted,
+                          receptionCheckInReady: venue.receptionCheckInReady,
+                        );
+                      }
+
+                      final msg =
+                          'Confirmed 1-page Addendum & Reception Check-In for ${updated.name}.';
                       if (widget.onSyncWrite != null) {
                         await widget.onSyncWrite!(
                           persist: widget.onSaveVenue != null
                               ? () => widget.onSaveVenue!(updated)
                               : null,
-                          successMessage:
-                              'Confirmed 1-page Addendum & Reception Check-In for ${updated.name}.',
-                          onFailureRollback: () {
-                            widget.adminService.updatePartnerSalonCompliance(
-                              actorId: widget.actorId,
-                              venueId: venue.id,
-                              addendumAccepted: venue.addendumAccepted,
-                              receptionCheckInReady:
-                                  venue.receptionCheckInReady,
-                            );
-                          },
+                          successMessage: msg,
+                          onFailureRollback: rollback,
                         );
+                      } else if (widget.onSaveVenue != null) {
+                        final res = await widget.onSaveVenue!(updated);
+                        if (!res.success) {
+                          rollback();
+                          if (mounted) setState(() {});
+                          widget.onNotifyFeedback?.call(
+                            res.errorMessage ?? 'Could not save salon compliance.',
+                            isError: true,
+                          );
+                          return;
+                        }
+                        widget.onNotifyFeedback?.call(msg);
+                      } else {
+                        widget.onNotifyFeedback?.call(msg);
                       }
                     },
                     child: const Text('Confirm Addendum & Reception'),
@@ -537,6 +578,18 @@ class _SalonsChairsViewState extends State<SalonsChairsView> {
                       ? null
                       : () async {
                           final nextVerified = !venue.isVerified;
+                          if (!nextVerified) {
+                            final confirmed =
+                                await AdminInspectorDrawer.confirmAction(
+                              context: context,
+                              title: 'Unverify Commercial Venue?',
+                              message:
+                                  'Unverifying ${venue.name} hides it from active client discovery and artist slot selection.',
+                              confirmLabel: 'Unverify',
+                              isDestructive: true,
+                            );
+                            if (!confirmed || !mounted) return;
+                          }
                           try {
                             final updated = widget.adminService.setVenueVerified(
                               actorId: widget.actorId,
@@ -544,22 +597,40 @@ class _SalonsChairsViewState extends State<SalonsChairsView> {
                               isVerified: nextVerified,
                             );
                             setState(() {});
+                            void rollback() {
+                              widget.adminService.setVenueVerified(
+                                actorId: widget.actorId,
+                                venueId: venue.id,
+                                isVerified: !nextVerified,
+                              );
+                            }
+
+                            final msg = nextVerified
+                                ? 'Verified ${updated.name}.'
+                                : 'Marked ${updated.name} pending verification.';
                             if (widget.onSyncWrite != null) {
                               await widget.onSyncWrite!(
                                 persist: widget.onSaveVenue != null
                                     ? () => widget.onSaveVenue!(updated)
                                     : null,
-                                successMessage: nextVerified
-                                    ? 'Verified ${updated.name}.'
-                                    : 'Marked ${updated.name} pending verification.',
-                                onFailureRollback: () {
-                                  widget.adminService.setVenueVerified(
-                                    actorId: widget.actorId,
-                                    venueId: venue.id,
-                                    isVerified: !nextVerified,
-                                  );
-                                },
+                                successMessage: msg,
+                                onFailureRollback: rollback,
                               );
+                            } else if (widget.onSaveVenue != null) {
+                              final res = await widget.onSaveVenue!(updated);
+                              if (!res.success) {
+                                rollback();
+                                if (mounted) setState(() {});
+                                widget.onNotifyFeedback?.call(
+                                  res.errorMessage ??
+                                      'Could not update venue verification.',
+                                  isError: true,
+                                );
+                                return;
+                              }
+                              widget.onNotifyFeedback?.call(msg);
+                            } else {
+                              widget.onNotifyFeedback?.call(msg);
                             }
                           } catch (e) {
                             widget.onNotifyFeedback?.call(
@@ -637,7 +708,7 @@ class _VenueInspectorFormState extends State<_VenueInspectorForm> {
       text: existing?.abeChairAllocation?.toString() ?? '',
     );
     _feeCtrl = TextEditingController(
-      text: (existing?.emptyChairFeeZar ?? 0).toString(),
+      text: (existing?.halfHourChairRateZar ?? 0).toString(),
     );
     _isVerified = existing?.isVerified ??
         (_venueType == CommercialVenueType.verifiedStudio);
@@ -799,7 +870,7 @@ class _VenueInspectorFormState extends State<_VenueInspectorForm> {
           controller: _feeCtrl,
           keyboardType: TextInputType.number,
           decoration: const InputDecoration(
-            labelText: 'Hourly Chair-Use Rate (ZAR/hr, 30-min blocks)',
+            labelText: 'Chair-Use Rate (ZAR per 30 min)',
           ),
         ),
         if (isPartner) ...<Widget>[
@@ -917,7 +988,7 @@ class _VenueInspectorFormState extends State<_VenueInspectorForm> {
                   if (fee == null) {
                     setState(() {
                       _inlineError =
-                          'Hourly chair rate must be a whole number in Rands.';
+                          'Chair rate must be a whole number in Rands (per 30 min).';
                     });
                     return;
                   }
@@ -939,7 +1010,7 @@ class _VenueInspectorFormState extends State<_VenueInspectorForm> {
                       address: _addressCtrl.text.trim(),
                       type: _venueType,
                       isVerified: _isVerified,
-                      hourlyChairRateCents: fee * 100,
+                      hourlyChairRateCents: fee * 200,
                       addendumAccepted: _addendumAccepted,
                       addendumAcceptedAtIso: _addendumAccepted
                           ? (widget.existing?.addendumAcceptedAtIso ??

@@ -15,7 +15,7 @@ Glossit launches with **one** South African payment gateway: **Peach Payments (G
    - Closed-Loop Glossit Wallet & single-use Vouchers (auto-applied server-side before gateway charge)
 2. **Single Merchant Account & Weekly Thursday Batch Payouts:**
    - Clients pay 100% upfront into Glossit's single Peach merchant account.
-   - Upon live in-app completion photo (`completeAppointmentAndSettle`), Cloud Functions write an immutable **3-line ledger** (`platform_commission_15pct` [0% on a Founding Artist's first 3 completed bookings], `salon_chair_fee_credit` [hourly rate pro-rated in 30-minute blocks, capped at `<= 35%` of look price], and `tech_net_earning`).
+   - Upon live in-app completion photo (`completeAppointmentAndSettle`), Cloud Functions write an immutable **3-line ledger** (`platform_commission_15pct` [0% on a Founding Artist's first 3 completed bookings], `salon_chair_fee_credit` [priced per 30-minute block, capped at `<= 35%` of look price], and `tech_net_earning`).
    - Every Thursday at 08:00 SAST, `runWeeklyPayoutBatch` executes a single-call Peach `realtime-eft` batch payout to verified tech and Partner Salon SA bank accounts (excluding Capitec Live Better / GoTyme SME `53*` accounts that fail BANV, routing them to Admin retry).
 3. **Phase 1 Cancellation & No-Show Policy:**
    - **Client Cancellation (before 15-minute no-show cutoff):** **100%** credited automatically to the client's closed-loop Glossit Wallet (0% client fee; serial cancellations and same-pair loops tracked quietly for Admin).

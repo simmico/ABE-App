@@ -1,3 +1,4 @@
+import '../../../../core/config/brand_config.dart';
 import '../../../auth/domain/models/tech_profile.dart';
 import '../../../profile/domain/services/tier_progression_service.dart';
 
@@ -39,6 +40,8 @@ class TechDashboardSnapshot {
     required this.tierEvaluation,
     this.earnedThisWeekZar = 1890,
     this.earnedThisMonthZar = 7420,
+    this.foundingCompletedCount,
+    this.foundingLimit = BrandConfig.foundingArtistFreeBookingsLimit,
   });
 
   final TechProfile techProfile;
@@ -51,6 +54,17 @@ class TechDashboardSnapshot {
   final TierEvaluationResult tierEvaluation;
   final int earnedThisWeekZar;
   final int earnedThisMonthZar;
+  final int? foundingCompletedCount;
+  final int foundingLimit;
+
+  int get resolvedFoundingCompletedCount =>
+      foundingCompletedCount ?? techProfile.completedBookingsCount;
+
+  int get foundingUsedCount =>
+      resolvedFoundingCompletedCount.clamp(0, foundingLimit);
+
+  bool get isFoundingZeroFeeActive =>
+      resolvedFoundingCompletedCount < foundingLimit;
 
   /// Creates a realistic Cape Town / Johannesburg demo snapshot for prototype review.
   factory TechDashboardSnapshot.demo({
@@ -123,6 +137,8 @@ class TechDashboardSnapshot {
       pendingPayoutZar: 2450,
       stockUpStoreCreditZar: tech.pendingStoreCreditZar.round(),
       tierEvaluation: evaluation,
+      foundingCompletedCount: tech.completedBookingsCount,
+      foundingLimit: BrandConfig.foundingArtistFreeBookingsLimit,
     );
   }
 }

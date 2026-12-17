@@ -4,6 +4,7 @@ import '../../../../core/config/brand_config.dart';
 import '../../../booking/domain/models/booking_modifier.dart';
 import '../../../booking/domain/models/booking_venue_models.dart';
 import '../../../portfolio/domain/models/visual_contract_item.dart';
+import '../../../wallet/domain/models/wallet_ledger_models.dart';
 import '../../domain/models/payment_models.dart';
 import '../../domain/services/checkout_payment_service.dart';
 
@@ -25,6 +26,7 @@ class CheckoutPaymentScreen extends StatefulWidget {
     this.scheduledAt,
     this.onBack,
     this.onCheckoutConfirmed,
+    this.onViewBookings,
   });
 
   final String bookingId;
@@ -37,6 +39,7 @@ class CheckoutPaymentScreen extends StatefulWidget {
   final DateTime? scheduledAt;
   final VoidCallback? onBack;
   final void Function(PaymentCheckoutReceipt receipt)? onCheckoutConfirmed;
+  final VoidCallback? onViewBookings;
 
   @override
   State<CheckoutPaymentScreen> createState() => _CheckoutPaymentScreenState();
@@ -128,8 +131,43 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
       _attemptNonce++;
       _appliedVoucherCode = _voucherController.text.trim().isEmpty
           ? null
-          : _voucherController.text.trim();
+          : _voucherController.text.trim().toUpperCase();
     });
+  }
+
+  void _toggleAvailableVoucher(String code) {
+    final normalized = code.trim().toUpperCase();
+    setState(() {
+      _errorBanner = null;
+      _attemptNonce++;
+      if (_appliedVoucherCode?.toUpperCase() == normalized) {
+        _appliedVoucherCode = null;
+        _voucherController.clear();
+      } else {
+        _appliedVoucherCode = normalized;
+        _voucherController.text = normalized;
+      }
+    });
+  }
+
+  String _formatVoucherExpiry(DateTime? expiresAtUtc) {
+    if (expiresAtUtc == null) return 'No expiry';
+    const months = <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final local = expiresAtUtc.toLocal();
+    return 'Expires ${local.day} ${months[local.month - 1]}';
   }
 
   Future<void> _submitPayment() async {
@@ -187,33 +225,69 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
     }
   }
 
+  String _formatScheduledDateTime(DateTime? dt) {
+    if (dt == null) return 'Next available studio slot';
+    const weekdays = <String>[
+      'Mon',
+      'Tue',
+      'Wed',
+      'Thu',
+      'Fri',
+      'Sat',
+      'Sun',
+    ];
+    const months = <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final local = dt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '${weekdays[local.weekday - 1]}, ${local.day} ${months[local.month - 1]} ${local.year} at $hh:$mm';
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final preview = _preview;
+    final bool lockNavigation = _isProcessing || _confirmedReceipt != null;
 
-    return Scaffold(
-      backgroundColor: BrandConfig.bgCream,
-      appBar: AppBar(
+    return PopScope(
+      canPop: !lockNavigation,
+      child: Scaffold(
         backgroundColor: BrandConfig.bgCream,
-        surfaceTintColor: Colors.transparent,
-        leading: widget.onBack != null
-            ? IconButton(
-                key: const Key('checkout_back_button'),
-                tooltip: 'Back to booking summary',
-                icon: const Icon(Icons.arrow_back_rounded),
-                onPressed: widget.onBack,
-              )
-            : null,
-        title: Text(
-          'Secure ZAR Checkout',
-          style: textTheme.headlineMedium,
+        appBar: AppBar(
+          backgroundColor: BrandConfig.bgCream,
+          surfaceTintColor: Colors.transparent,
+          automaticallyImplyLeading: !lockNavigation,
+          leading: widget.onBack != null
+              ? IconButton(
+                  key: const Key('checkout_back_button'),
+                  tooltip: 'Back to booking summary',
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  onPressed: lockNavigation ? null : widget.onBack,
+                )
+              : null,
+          title: Text(
+            'Secure ZAR Checkout',
+            style: textTheme.headlineMedium,
+          ),
         ),
-      ),
-      body: SafeArea(
-        child: _confirmedReceipt != null
-            ? _buildConfirmationView(textTheme, _confirmedReceipt!)
-            : _buildCheckoutForm(textTheme, preview),
+        body: SafeArea(
+          child: _confirmedReceipt != null
+              ? _buildConfirmationView(textTheme, _confirmedReceipt!)
+              : _buildCheckoutForm(textTheme, preview),
+        ),
       ),
     );
   }
@@ -322,6 +396,27 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
             'With ${widget.contract.techDisplayName} • Est. ${BrandConfig.formatDuration(widget.quote.totalDurationMinutes)}',
             style: textTheme.bodyMedium?.copyWith(color: BrandConfig.textMuted),
           ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              const Icon(
+                Icons.event_outlined,
+                size: 16,
+                color: BrandConfig.roseDark,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  _formatScheduledDateTime(widget.scheduledAt),
+                  key: const Key('checkout_scheduled_datetime_label'),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: BrandConfig.espresso,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -359,6 +454,9 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
     TextTheme textTheme,
     CheckoutBreakdownPreview preview,
   ) {
+    final availableVouchers = widget.paymentService.walletService.voucherService
+        .availableVouchersForUser(widget.clientId);
+
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -420,6 +518,94 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                 ),
               ),
             ),
+          ],
+          if (availableVouchers.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 14),
+            Text(
+              'Or select 1 available voucher (soonest expiry first)',
+              style: textTheme.bodySmall?.copyWith(
+                color: BrandConfig.textMuted,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final v in availableVouchers) ...<Widget>[
+              Builder(
+                builder: (context) {
+                  final isSelected =
+                      _appliedVoucherCode?.toUpperCase() == v.code.toUpperCase();
+                  final meetsMinSpend =
+                      widget.quote.subtotalPriceZar >= v.minSpendZar;
+                  final discountLabel =
+                      v.discountType == VoucherDiscountType.fixedZar
+                          ? 'R${v.discountValue} off'
+                          : '${v.discountValue}% off';
+                  return InkWell(
+                    key: Key('checkout_voucher_option_${v.code}'),
+                    borderRadius:
+                        BorderRadius.circular(BrandConfig.inputRadius),
+                    onTap: () => _toggleAvailableVoucher(v.code),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? BrandConfig.blushSoft
+                            : BrandConfig.bgCream,
+                        borderRadius:
+                            BorderRadius.circular(BrandConfig.inputRadius),
+                        border: Border.all(
+                          color: isSelected
+                              ? BrandConfig.rosePrimary
+                              : BrandConfig.borderWarm,
+                          width: isSelected ? 1.5 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Icon(
+                            isSelected
+                                ? Icons.radio_button_checked_rounded
+                                : Icons.radio_button_off_rounded,
+                            size: 20,
+                            color: isSelected
+                                ? BrandConfig.roseDark
+                                : BrandConfig.textMuted,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(
+                                  '${v.code} \u2022 $discountLabel',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: BrandConfig.espresso,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${_formatVoucherExpiry(v.expiresAtUtc)} \u2022 Min R${v.minSpendZar}${meetsMinSpend ? '' : ' (subtotal too low)'}',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: meetsMinSpend
+                                        ? BrandConfig.textMuted
+                                        : BrandConfig.errorTerracotta,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
           ],
           const Divider(height: 24, color: BrandConfig.borderWarm),
           if (preview.walletAvailableZarCents > 0) ...<Widget>[
@@ -754,6 +940,29 @@ class _CheckoutPaymentScreenState extends State<CheckoutPaymentScreen> {
                   ],
                 ),
               ),
+            const SizedBox(height: 20),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: ElevatedButton(
+                key: const Key('checkout_done_button'),
+                onPressed: widget.onViewBookings ??
+                    () => Navigator.of(context).maybePop(),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: BrandConfig.roseDark,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
+                  ),
+                ),
+                child: Text(
+                  widget.onViewBookings != null ? 'View My Bookings' : 'Done',
+                  style: textTheme.titleMedium?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),

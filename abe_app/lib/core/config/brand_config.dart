@@ -115,4 +115,33 @@ abstract final class BrandConfig {
     if (mins == 0) return '${hours}h';
     return '${hours}h ${mins}m';
   }
+
+  /// Maps demo/seed `assets.glossit.co.za` URLs to bundled local sample photos
+  /// so portfolio cards render real photography at R0 on Spark without Blaze Storage.
+  static String? localSampleAssetForUrl(String rawUrl) {
+    final url = rawUrl.trim();
+    if (url.startsWith('assets/')) return url;
+    const sampleMap = <String, String>{
+      'nadia_biab_french.jpg': 'assets/sample_looks/nadia_biab_french.jpg',
+      'almond_biab_french_4x5.jpg': 'assets/sample_looks/nadia_biab_french.jpg',
+      'nadia_sheer_rose.jpg': 'assets/sample_looks/nadia_sheer_rose.jpg',
+      'chloe_clean_cuticle.jpg': 'assets/sample_looks/nadia_sheer_rose.jpg',
+      'nadia_chrome_stiletto.jpg': 'assets/sample_looks/nadia_chrome_stiletto.jpg',
+      'lerato_glazed_gelx.jpg': 'assets/sample_looks/nadia_chrome_stiletto.jpg',
+      'champagne_gelx_4x5.jpg': 'assets/sample_looks/nadia_chrome_stiletto.jpg',
+      'lerato_milky_biab.jpg': 'assets/sample_looks/nadia_biab_french.jpg',
+      'amina_blush_ombre.jpg': 'assets/sample_looks/amina_blush_ombre.jpg',
+      'zinhle_velvet_cateye.jpg': 'assets/sample_looks/amina_blush_ombre.jpg',
+      'dusty_rose_cateye_4x5.jpg': 'assets/sample_looks/amina_blush_ombre.jpg',
+      'amina_gold_foil.jpg': 'assets/sample_looks/amina_gold_foil.jpg',
+      'espresso_gold_art_4x5.jpg': 'assets/sample_looks/amina_gold_foil.jpg',
+      'thando_tortoiseshell.jpg': 'assets/sample_looks/thando_tortoiseshell.jpg',
+    };
+    for (final entry in sampleMap.entries) {
+      if (url.endsWith('/${entry.key}') || url == entry.key) {
+        return entry.value;
+      }
+    }
+    return null;
+  }
 }

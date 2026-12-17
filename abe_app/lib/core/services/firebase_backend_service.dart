@@ -1,12 +1,17 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+
+import '../config/app_environment.dart';
 
 import '../../features/admin/domain/services/admin_command_service.dart';
 import '../../features/auth/domain/models/tech_profile.dart';
 import '../../features/booking/domain/models/booking_venue_models.dart';
 import '../../features/booking/presentation/screens/client_bookings_screen.dart';
+import '../../features/calendar/domain/models/calendar_models.dart';
 import '../../features/disputes/domain/models/dispute_and_audit_models.dart';
 import '../../features/portfolio/domain/models/visual_contract_item.dart';
 import '../../features/venue/domain/models/commercial_venue.dart';
@@ -22,6 +27,7 @@ class FirebaseAuthResult {
     this.displayName,
     this.email,
     this.errorMessage,
+    this.isNewUser = false,
   });
 
   final bool success;
@@ -29,6 +35,7 @@ class FirebaseAuthResult {
   final String? displayName;
   final String? email;
   final String? errorMessage;
+  final bool isNewUser;
 }
 
 /// Result returned when permanently deleting the signed-in account.
@@ -65,8 +72,10 @@ class FirebaseBackendService {
   static final FirebaseBackendService instance = FirebaseBackendService._();
 
   bool _initialised = false;
+  bool _emulatorsConnected = false;
 
   bool get isReady => _initialised && Firebase.apps.isNotEmpty;
+  bool get emulatorsConnected => _emulatorsConnected;
 
   FirebaseAuth? get _auth => isReady ? FirebaseAuth.instance : null;
   FirebaseFirestore? get _db => isReady ? FirebaseFirestore.instance : null;
@@ -74,18 +83,46 @@ class FirebaseBackendService {
   User? get currentUser => _auth?.currentUser;
 
   /// Initialises Firebase for Web/Android/iOS. Safe to call multiple times.
-  Future<bool> initialise() async {
-    if (_initialised && Firebase.apps.isNotEmpty) return true;
-    try {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
-      _initialised = true;
-      return true;
-    } catch (_) {
-      _initialised = false;
-      return false;
+  Future<bool> initialise({AbeEnvironmentConfig? environment}) async {
+    if (!(_initialised && Firebase.apps.isNotEmpty)) {
+      try {
+        await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+        _initialised = true;
+      } catch (_) {
+        _initialised = false;
+        return false;
+      }
     }
+    if (environment != null && environment.useFirebaseEmulators) {
+      await _connectEmulators(environment);
+    }
+    return true;
+  }
+
+  Future<void> _connectEmulators(AbeEnvironmentConfig environment) async {
+    if (_emulatorsConnected || !isReady || !environment.useFirebaseEmulators) {
+      return;
+    }
+    final host = environment.emulatorHost;
+    await FirebaseAuth.instance.useAuthEmulator(
+      host,
+      AbeEnvironmentConfig.authEmulatorPort,
+    );
+    FirebaseFirestore.instance.useFirestoreEmulator(
+      host,
+      AbeEnvironmentConfig.firestoreEmulatorPort,
+    );
+    await FirebaseStorage.instance.useStorageEmulator(
+      host,
+      AbeEnvironmentConfig.storageEmulatorPort,
+    );
+    FirebaseFunctions.instanceFor(region: 'africa-south1').useFunctionsEmulator(
+      host,
+      AbeEnvironmentConfig.functionsEmulatorPort,
+    );
+    _emulatorsConnected = true;
   }
 
   /// Signs in an existing user with Email + Password.
@@ -174,6 +211,145 @@ class FirebaseBackendService {
       return const FirebaseAuthResult(
         success: false,
         errorMessage: 'Could not create account right now. Please try again.',
+      );
+    }
+  }
+
+  /// Signs in or registers via Google OAuth (`GoogleAuthProvider`).
+  Future<FirebaseAuthResult> signInWithGoogle({
+    required String roleCode,
+    String city = 'CPT',
+    @visibleForTesting
+    Future<FirebaseAuthResult> Function(AuthProvider provider)?
+        providerExecutorOverride,
+  }) async {
+    final provider = GoogleAuthProvider()
+      ..addScope('email')
+      ..addScope('profile');
+    return _signInWithOAuthProvider(
+      provider: provider,
+      roleCode: roleCode,
+      city: city,
+      providerLabel: 'Google',
+      providerExecutorOverride: providerExecutorOverride,
+    );
+  }
+
+  /// Signs in or registers via Apple OAuth (`AppleAuthProvider`), guarded by [enabled].
+  Future<FirebaseAuthResult> signInWithApple({
+    required String roleCode,
+    String city = 'CPT',
+    bool enabled = const bool.fromEnvironment(
+      'ENABLE_APPLE_SSO',
+      defaultValue: false,
+    ),
+    @visibleForTesting
+    Future<FirebaseAuthResult> Function(AuthProvider provider)?
+        providerExecutorOverride,
+  }) async {
+    if (!enabled) {
+      return const FirebaseAuthResult(
+        success: false,
+        errorMessage: 'Sign in with Apple is not enabled yet.',
+      );
+    }
+    final provider = AppleAuthProvider()
+      ..addScope('email')
+      ..addScope('name');
+    return _signInWithOAuthProvider(
+      provider: provider,
+      roleCode: roleCode,
+      city: city,
+      providerLabel: 'Apple',
+      providerExecutorOverride: providerExecutorOverride,
+    );
+  }
+
+  Future<FirebaseAuthResult> _signInWithOAuthProvider({
+    required AuthProvider provider,
+    required String roleCode,
+    required String city,
+    required String providerLabel,
+    Future<FirebaseAuthResult> Function(AuthProvider provider)?
+        providerExecutorOverride,
+  }) async {
+    try {
+      if (providerExecutorOverride != null) {
+        return await providerExecutorOverride(provider);
+      }
+      final auth = _auth;
+      if (auth == null) {
+        return const FirebaseAuthResult(
+          success: true,
+          uid: 'demo_local_user',
+          displayName: 'Glossit Member',
+          email: 'member@glossit.co.za',
+          isNewUser: false,
+        );
+      }
+      final cred = kIsWeb
+          ? await auth.signInWithPopup(provider)
+          : await auth.signInWithProvider(provider);
+      final user = cred.user;
+      if (user == null) {
+        return FirebaseAuthResult(
+          success: false,
+          errorMessage:
+              'Could not complete $providerLabel sign-in. Please try again.',
+        );
+      }
+      final cleanName = InputSanitiser.sanitiseText(
+        user.displayName ?? '',
+        maxLength: 120,
+      );
+      final resolvedName = cleanName.isEmpty ? 'Glossit Member' : cleanName;
+      final cleanEmail = InputSanitiser.sanitiseText(
+        user.email ?? '',
+        maxLength: 160,
+      );
+
+      var isNewUser = cred.additionalUserInfo?.isNewUser ?? false;
+      if (!isNewUser) {
+        final db = _db;
+        if (db != null) {
+          try {
+            final snap = await db.collection('users').doc(user.uid).get();
+            if (!snap.exists) {
+              isNewUser = true;
+            }
+          } catch (_) {
+            // Proceed with sign-in if profile existence check fails transiently.
+          }
+        }
+      }
+
+      if (isNewUser) {
+        await createUserProfile(
+          uid: user.uid,
+          fullName: resolvedName,
+          email: cleanEmail,
+          roleCode: roleCode,
+          city: city,
+        );
+      }
+
+      return FirebaseAuthResult(
+        success: true,
+        uid: user.uid,
+        displayName: resolvedName,
+        email: cleanEmail.isEmpty ? null : cleanEmail,
+        isNewUser: isNewUser,
+      );
+    } on FirebaseAuthException catch (e) {
+      return FirebaseAuthResult(
+        success: false,
+        errorMessage: _friendlyAuthError(e.code),
+      );
+    } catch (_) {
+      return FirebaseAuthResult(
+        success: false,
+        errorMessage:
+            'Could not sign in with $providerLabel right now. Please try again.',
       );
     }
   }
@@ -516,6 +692,66 @@ class FirebaseBackendService {
     );
   }
 
+  /// Builds a `firestore.rules`-compliant update map for tech-mutable fields on
+  /// `visual_contract_items/{id}` (omits immutable fields such as `id`, `techId`,
+  /// `techTierBadge`, `moderationStatus`, `moderationReason`, `seededBy`, `createdAtIso`).
+  static Map<String, dynamic> buildUpdatePublishedLookPayload(
+    VisualContractItem look,
+  ) {
+    return <String, dynamic>{
+      'title': look.title,
+      'photoUrl': look.photoUrl,
+      'basePriceZar': look.basePriceZar,
+      'baseDurationMinutes': look.baseDurationMinutes,
+      'venueId': look.venueId,
+      'venueName': look.venueName,
+      'venueType': look.venueType.code,
+      'city': look.city,
+      'styleCategory': look.styleCategory,
+      'allowedModifiers': look.allowedModifiers.map((m) => m.toJson()).toList(),
+    };
+  }
+
+  /// Updates an existing published nail look in `visual_contract_items/{id}`
+  /// without mutating protected tier or moderation fields.
+  Future<FirebaseWriteResult> updatePublishedLook(
+    VisualContractItem look,
+  ) async {
+    final cleanId = look.id.trim();
+    if (cleanId.isEmpty) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Look ID cannot be empty.',
+      );
+    }
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    return runFirestoreWrite(
+      () => db
+          .collection('visual_contract_items')
+          .doc(cleanId)
+          .update(buildUpdatePublishedLookPayload(look)),
+      fallbackErrorMessage: 'Could not update nail look in Firestore.',
+    );
+  }
+
+  /// Deletes a published nail look from `visual_contract_items/{lookId}`.
+  Future<FirebaseWriteResult> deletePublishedLook(String lookId) async {
+    final cleanId = lookId.trim();
+    if (cleanId.isEmpty) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Look ID cannot be empty.',
+      );
+    }
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    return runFirestoreWrite(
+      () => db.collection('visual_contract_items').doc(cleanId).delete(),
+      fallbackErrorMessage: 'Could not delete nail look from Firestore.',
+    );
+  }
+
   /// Loads published nail looks from `visual_contract_items` in Cloud Firestore.
   Future<List<VisualContractItem>> loadPublishedLooks() async {
     final db = _db;
@@ -678,12 +914,22 @@ class FirebaseBackendService {
     final isPartner = rawVenueType == 'partner_salon' ||
         rawVenueType == 'partner_salon_chair';
     final scheduledIso = (data['scheduledAtIso'] ?? '').toString().trim();
+    final scheduledAtUtc = scheduledIso.isNotEmpty
+        ? DateTime.tryParse(scheduledIso)?.toUtc()
+        : null;
     final scheduledLabel = _formatScheduledIso(scheduledIso);
 
     final chairFeeCents = (data['chairFeeCents'] as num?)?.round();
     final chairFeeZar = chairFeeCents != null
         ? (chairFeeCents / 100).round()
         : (matchedVenue?.emptyChairFeeZar ?? 0);
+    final rawVenueAddress = (data['venueAddress'] as String?)?.trim();
+    final resolvedVenueAddress =
+        (rawVenueAddress != null && rawVenueAddress.isNotEmpty)
+            ? rawVenueAddress
+            : matchedVenue?.address;
+    final resolvedVenueId =
+        venueId.isNotEmpty ? venueId : matchedVenue?.id;
 
     return ActiveBookingSummary(
       bookingId: bookingId,
@@ -705,6 +951,9 @@ class FirebaseBackendService {
           : null,
       isPartnerChair: isPartner,
       chairFeeZar: chairFeeZar,
+      scheduledAtUtc: scheduledAtUtc,
+      venueId: resolvedVenueId,
+      venueAddress: resolvedVenueAddress,
     );
   }
 
@@ -762,14 +1011,82 @@ class FirebaseBackendService {
     );
   }
 
+  /// Normalises date-keyed blocked windows for `tech_profiles/{userId}`.
+  static Map<String, dynamic> serialiseBlockedWindowsByDate(
+    Map<String, List<TimeRange>> blockedWindowsByDate,
+  ) {
+    final result = <String, dynamic>{};
+    for (final entry in blockedWindowsByDate.entries.take(60)) {
+      final cleanKey = entry.key.trim();
+      if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(cleanKey)) continue;
+      if (entry.value.isEmpty) continue;
+      result[cleanKey] =
+          entry.value.take(8).map((r) => r.toJson()).toList();
+    }
+    return result;
+  }
+
+  /// Builds a `firestore.rules`-compliant create payload for a newly onboarded
+  /// artist in `tech_profiles/{userId}` with all 10 required fields.
+  static Map<String, dynamic> buildCreateTechProfilePayload({
+    required String userId,
+    required String displayName,
+    required String verifiedStudioId,
+    required String city,
+    List<String>? preferredVenueIds,
+    List<TechExtraOption>? defaultExtras,
+    String bio = '',
+    Map<String, List<TimeRange>>? blockedWindowsByDate,
+  }) {
+    final cleanUid = InputSanitiser.sanitiseText(userId, maxLength: 128);
+    final cleanName = InputSanitiser.sanitiseText(displayName, maxLength: 120);
+    final cleanStudioId =
+        InputSanitiser.sanitiseText(verifiedStudioId, maxLength: 128);
+    final cleanCity = city.trim().toUpperCase() == 'JHB' ? 'JHB' : 'CPT';
+    final cleanBio = InputSanitiser.sanitiseText(bio, maxLength: 500);
+    final cleanPreferred = (preferredVenueIds ?? <String>[cleanStudioId])
+        .map((v) => InputSanitiser.sanitiseText(v, maxLength: 128))
+        .where((v) => v.isNotEmpty)
+        .take(TechProfile.maxPreferredVenues)
+        .toList();
+
+    return <String, dynamic>{
+      'userId': cleanUid,
+      'displayName': cleanName.isNotEmpty ? cleanName : 'Glossit Artist',
+      'tierBadge': 'rising',
+      'verifiedStudioId': cleanStudioId,
+      'city': cleanCity,
+      'bio': cleanBio,
+      'pendingStoreCreditZar': 0,
+      'rating': 5.0,
+      'completedBookingsCount': 0,
+      'isApproved': false,
+      if (cleanPreferred.isNotEmpty) 'preferredVenueIds': cleanPreferred,
+      if (defaultExtras != null && defaultExtras.isNotEmpty)
+        'defaultExtras':
+            defaultExtras.take(15).map((e) => e.toJson()).toList(),
+      if (blockedWindowsByDate != null)
+        'blockedWindowsByDate':
+            serialiseBlockedWindowsByDate(blockedWindowsByDate),
+    };
+  }
+
   /// Builds a `firestore.rules`-compliant update map for artist settings on
-  /// `tech_profiles/{userId}` (`preferredVenueIds`, `defaultExtras`, `bio`).
+  /// `tech_profiles/{userId}` (`displayName`, `preferredVenueIds`,
+  /// `defaultExtras`, `bio`, `blockedWindowsByDate`).
   static Map<String, dynamic> buildTechProfileSettingsPayload({
+    String? displayName,
     List<String>? preferredVenueIds,
     List<TechExtraOption>? defaultExtras,
     String? bio,
+    Map<String, List<TimeRange>>? blockedWindowsByDate,
   }) {
     final payload = <String, dynamic>{};
+    if (displayName != null) {
+      final cleanName =
+          InputSanitiser.sanitiseText(displayName, maxLength: 120);
+      if (cleanName.isNotEmpty) payload['displayName'] = cleanName;
+    }
     if (preferredVenueIds != null) {
       final cleanVenues = preferredVenueIds
           .map((v) => InputSanitiser.sanitiseText(v, maxLength: 128))
@@ -785,16 +1102,84 @@ class FirebaseBackendService {
     if (bio != null) {
       payload['bio'] = InputSanitiser.sanitiseText(bio, maxLength: 500);
     }
+    if (blockedWindowsByDate != null) {
+      payload['blockedWindowsByDate'] =
+          serialiseBlockedWindowsByDate(blockedWindowsByDate);
+    }
     return payload;
   }
 
-  /// Persists artist studio preferences, global optional extras, and bio on
-  /// `tech_profiles/{userId}` without overwriting protected tier/rating fields.
+  /// Safely creates `tech_profiles/{userId}` with all 10 required
+  /// `firestore.rules` fields when absent, or updates owner-mutable fields
+  /// when the document already exists.
+  Future<FirebaseWriteResult> upsertTechOnboardingProfile({
+    required String userId,
+    required String displayName,
+    required String verifiedStudioId,
+    required String city,
+    List<String>? preferredVenueIds,
+    List<TechExtraOption>? defaultExtras,
+    String bio = '',
+    Map<String, List<TimeRange>>? blockedWindowsByDate,
+  }) async {
+    final cleanUid = userId.trim();
+    final cleanStudio = verifiedStudioId.trim();
+    if (cleanUid.isEmpty || cleanStudio.isEmpty) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Artist ID and verified studio are required.',
+      );
+    }
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+
+    return runFirestoreWrite(
+      () async {
+        final docRef = db.collection('tech_profiles').doc(cleanUid);
+        final snap = await docRef.get();
+        if (!snap.exists) {
+          await docRef.set(
+            buildCreateTechProfilePayload(
+              userId: cleanUid,
+              displayName: displayName,
+              verifiedStudioId: cleanStudio,
+              city: city,
+              preferredVenueIds: preferredVenueIds,
+              defaultExtras: defaultExtras,
+              bio: bio,
+              blockedWindowsByDate: blockedWindowsByDate,
+            ),
+          );
+          return;
+        }
+        final updatePayload = buildTechProfileSettingsPayload(
+          displayName: displayName,
+          preferredVenueIds: preferredVenueIds ?? <String>[cleanStudio],
+          defaultExtras: defaultExtras,
+          bio: bio.isNotEmpty ? bio : null,
+          blockedWindowsByDate: blockedWindowsByDate,
+        );
+        if (updatePayload.isNotEmpty) {
+          await docRef.update(updatePayload);
+        }
+      },
+      fallbackErrorMessage: 'Could not save artist onboarding profile.',
+    );
+  }
+
+  /// Persists artist studio preferences, global optional extras, bio, and
+  /// blocked calendar windows on `tech_profiles/{userId}` without overwriting
+  /// protected tier/rating fields. Creates the profile if absent and
+  /// [verifiedStudioId] (or a preferred venue) is supplied.
   Future<FirebaseWriteResult> saveTechProfileSettings({
     required String userId,
+    String? displayName,
+    String? verifiedStudioId,
+    String? city,
     List<String>? preferredVenueIds,
     List<TechExtraOption>? defaultExtras,
     String? bio,
+    Map<String, List<TimeRange>>? blockedWindowsByDate,
   }) async {
     final cleanUid = userId.trim();
     if (cleanUid.isEmpty) {
@@ -804,9 +1189,11 @@ class FirebaseBackendService {
       );
     }
     final payload = buildTechProfileSettingsPayload(
+      displayName: displayName,
       preferredVenueIds: preferredVenueIds,
       defaultExtras: defaultExtras,
       bio: bio,
+      blockedWindowsByDate: blockedWindowsByDate,
     );
     if (payload.isEmpty) {
       return const FirebaseWriteResult(
@@ -816,8 +1203,41 @@ class FirebaseBackendService {
     }
     final db = _db;
     if (db == null) return const FirebaseWriteResult(success: true);
+
+    final fallbackStudio = (verifiedStudioId ?? '').trim().isNotEmpty
+        ? verifiedStudioId!.trim()
+        : (preferredVenueIds != null && preferredVenueIds.isNotEmpty
+            ? preferredVenueIds.first.trim()
+            : '');
+
     return runFirestoreWrite(
-      () => db.collection('tech_profiles').doc(cleanUid).update(payload),
+      () async {
+        final docRef = db.collection('tech_profiles').doc(cleanUid);
+        final snap = await docRef.get();
+        if (!snap.exists) {
+          if (fallbackStudio.isEmpty) {
+            throw FirebaseException(
+              plugin: 'cloud_firestore',
+              code: 'not-found',
+              message: 'Artist profile does not exist yet.',
+            );
+          }
+          await docRef.set(
+            buildCreateTechProfilePayload(
+              userId: cleanUid,
+              displayName: displayName ?? 'Glossit Artist',
+              verifiedStudioId: fallbackStudio,
+              city: city ?? 'CPT',
+              preferredVenueIds: preferredVenueIds,
+              defaultExtras: defaultExtras,
+              bio: bio ?? '',
+              blockedWindowsByDate: blockedWindowsByDate,
+            ),
+          );
+          return;
+        }
+        await docRef.update(payload);
+      },
       fallbackErrorMessage: 'Could not save artist settings to Firestore.',
     );
   }
@@ -839,6 +1259,9 @@ class FirebaseBackendService {
       'isApproved': profile.isApproved,
       if (profile.preferredVenueIds.isNotEmpty)
         'preferredVenueIds': profile.preferredVenueIds,
+      if (profile.defaultExtras.isNotEmpty)
+        'defaultExtras':
+            profile.defaultExtras.take(15).map((e) => e.toJson()).toList(),
       'cancellationsLast90Days': profile.cancellationsLast90Days,
       if (profile.adminTierOverride != null)
         'adminTierOverride': profile.adminTierOverride!.code,
@@ -846,6 +1269,9 @@ class FirebaseBackendService {
           profile.adminTierOverrideReason!.isNotEmpty)
         'adminTierOverrideReason': profile.adminTierOverrideReason,
       'isSuspended': profile.isSuspended,
+      if (profile.blockedWindowsByDate != null)
+        'blockedWindowsByDate':
+            serialiseBlockedWindowsByDate(profile.blockedWindowsByDate!),
     };
   }
 
@@ -1139,6 +1565,128 @@ class FirebaseBackendService {
     );
   }
 
+  /// Builds a `firestore.rules`-compliant update map for `commercial_venues/{venueId}`
+  /// strictly respecting the `commercial_venues` whitelist and `isVerified` locks.
+  static Map<String, dynamic> buildPartnerVenueOperatingPayload({
+    required bool isVerified,
+    String? operatingHours,
+    int? chairCount,
+    int? abeChairAllocation,
+    String? name,
+    String? city,
+    String? suburb,
+    String? address,
+    int? hourlyChairRateCents,
+    bool? addendumAccepted,
+    String? addendumAcceptedAtIso,
+    String? addendumVersion,
+  }) {
+    final payload = <String, dynamic>{};
+    if (operatingHours != null) {
+      final cleanHours =
+          InputSanitiser.sanitiseText(operatingHours, maxLength: 140);
+      if (cleanHours.isNotEmpty) {
+        payload['operatingHours'] = cleanHours;
+      }
+    }
+    if (chairCount != null) {
+      payload['chairCount'] = chairCount.clamp(0, 200);
+    }
+    if (abeChairAllocation != null) {
+      final maxAlloc = chairCount != null ? chairCount.clamp(0, 200) : 200;
+      payload['abeChairAllocation'] = abeChairAllocation.clamp(0, maxAlloc);
+    }
+    if (!isVerified) {
+      if (name != null) {
+        final cleanName = InputSanitiser.sanitiseText(name, maxLength: 140);
+        if (cleanName.isNotEmpty) payload['name'] = cleanName;
+      }
+      if (city != null) {
+        payload['city'] = city.trim().toUpperCase() == 'JHB' ? 'JHB' : 'CPT';
+      }
+      if (suburb != null) {
+        final cleanSuburb =
+            InputSanitiser.sanitiseText(suburb, maxLength: 100);
+        if (cleanSuburb.isNotEmpty) payload['suburb'] = cleanSuburb;
+      }
+      if (address != null) {
+        final cleanAddress =
+            InputSanitiser.sanitiseText(address, maxLength: 240);
+        if (cleanAddress.isNotEmpty) payload['address'] = cleanAddress;
+      }
+      if (hourlyChairRateCents != null) {
+        final clampedCents = hourlyChairRateCents.clamp(0, 100000);
+        payload['hourlyChairRateCents'] = clampedCents;
+        payload['emptyChairFeeZar'] = (clampedCents / 100).round();
+      }
+      if (addendumAccepted != null) {
+        payload['addendumAccepted'] = addendumAccepted;
+      }
+      if (addendumAcceptedAtIso != null &&
+          addendumAcceptedAtIso.trim().isNotEmpty) {
+        payload['addendumAcceptedAtIso'] = addendumAcceptedAtIso.trim();
+      }
+      if (addendumVersion != null && addendumVersion.trim().isNotEmpty) {
+        payload['addendumVersion'] =
+            InputSanitiser.sanitiseText(addendumVersion, maxLength: 40);
+      }
+    }
+    return payload;
+  }
+
+  /// Updates owner-editable operating fields (`operatingHours`, `chairCount`,
+  /// `abeChairAllocation`, and unverified-only details when `isVerified == false`)
+  /// on `commercial_venues/{venueId}` without triggering `permission-denied`.
+  Future<FirebaseWriteResult> updatePartnerVenueOperatingFields({
+    required String venueId,
+    required bool isVerified,
+    String? operatingHours,
+    int? chairCount,
+    int? abeChairAllocation,
+    String? name,
+    String? city,
+    String? suburb,
+    String? address,
+    int? hourlyChairRateCents,
+    bool? addendumAccepted,
+    String? addendumAcceptedAtIso,
+    String? addendumVersion,
+  }) async {
+    final cleanId = venueId.trim();
+    if (cleanId.isEmpty) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'Venue ID cannot be empty.',
+      );
+    }
+    final payload = buildPartnerVenueOperatingPayload(
+      isVerified: isVerified,
+      operatingHours: operatingHours,
+      chairCount: chairCount,
+      abeChairAllocation: abeChairAllocation,
+      name: name,
+      city: city,
+      suburb: suburb,
+      address: address,
+      hourlyChairRateCents: hourlyChairRateCents,
+      addendumAccepted: addendumAccepted,
+      addendumAcceptedAtIso: addendumAcceptedAtIso,
+      addendumVersion: addendumVersion,
+    );
+    if (payload.isEmpty) {
+      return const FirebaseWriteResult(
+        success: false,
+        errorMessage: 'No venue operating fields provided to update.',
+      );
+    }
+    final db = _db;
+    if (db == null) return const FirebaseWriteResult(success: true);
+    return runFirestoreWrite(
+      () => db.collection('commercial_venues').doc(cleanId).update(payload),
+      fallbackErrorMessage: 'Could not update partner salon operating details.',
+    );
+  }
+
   /// Loads promo vouchers from `vouchers` (for staff with `vouchers.manage`).
   Future<List<PromoCouponRecord>> loadVouchers() async {
     final db = _db;
@@ -1352,8 +1900,27 @@ class FirebaseBackendService {
         return 'Please choose a stronger password (at least 6 characters).';
       case 'too-many-requests':
         return 'Too many attempts. Please wait a minute and try again.';
+      case 'account-exists-with-different-credential':
+        return 'An account already exists with this email using a different sign-in method. Please sign in with your original method.';
+      case 'popup-closed-by-user':
+      case 'cancelled-popup-request':
+      case 'web-context-cancelled':
+      case 'user-cancelled':
+        return 'Sign-in was cancelled before completion. Please try again when ready.';
+      case 'popup-blocked':
+        return 'Your browser blocked the sign-in window. Please allow pop-ups for Glossit and try again.';
+      case 'operation-not-allowed':
+        return 'This sign-in method is not enabled yet. Please use email and password or another option.';
+      case 'unauthorized-domain':
+        return 'This domain is not yet authorised for sign-in. Please contact Glossit support.';
+      case 'network-request-failed':
+        return 'Network error during sign-in. Please check your connection and try again.';
       default:
         return 'Authentication failed ($code). Please try again.';
     }
   }
+
+  /// Exposes [_friendlyAuthError] for deterministic unit tests.
+  @visibleForTesting
+  static String friendlyAuthError(String code) => _friendlyAuthError(code);
 }

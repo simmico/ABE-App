@@ -5,10 +5,11 @@
   "type": "module",
   "main": "src/index.js",
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "test:emulator": "node --test test/emulator.integration.test.js"
   },
   "dependencies": {
     "firebase-admin": "^13.0.0",

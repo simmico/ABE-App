@@ -21,6 +21,7 @@ class FeatureFlagsService extends ChangeNotifier {
   static const String closedLoopWallet = 'mvp.closed_loop_wallet';
   static const String emptyChairSalonPartner = 'mvp.empty_chair_salon_partner';
   static const String payJustNowBnpl = 'mvp.payjustnow_bnpl';
+  static const String appleSso = 'auth.apple_sso';
 
   // Phase 2 Expansion Feature Keys (Deferred from MVP by default)
   static const String stockUpSupplyStore = 'phase2.stock_up_supply_store';
@@ -38,6 +39,7 @@ class FeatureFlagsService extends ChangeNotifier {
     closedLoopWallet: true,
     emptyChairSalonPartner: true,
     payJustNowBnpl: false,
+    appleSso: false,
     stockUpSupplyStore: false,
     monthlyBeautyBox: false,
     squadAndBridalPackages: false,

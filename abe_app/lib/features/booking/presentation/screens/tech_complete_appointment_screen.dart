@@ -22,6 +22,8 @@ class TechCompleteAppointmentScreen extends StatefulWidget {
     required this.netEarningsZar,
     required this.completionService,
     this.onAppointmentCompleted,
+    this.onDone,
+    this.onViewEarnings,
     this.onBack,
   });
 
@@ -33,6 +35,8 @@ class TechCompleteAppointmentScreen extends StatefulWidget {
   final AppointmentCompletionLockService completionService;
   final void Function(AppointmentCompletionOutcome outcome)?
       onAppointmentCompleted;
+  final VoidCallback? onDone;
+  final VoidCallback? onViewEarnings;
   final VoidCallback? onBack;
 
   @override
@@ -129,21 +133,61 @@ class _TechCompleteAppointmentScreenState
     });
 
     try {
+      final pendingQueueIdsForBooking = widget
+          .completionService.offlineQueue.pendingItems
+          .where((record) => record.bookingId == widget.bookingId)
+          .map((record) => record.queueId)
+          .toSet();
+
       final outcomes = await widget.completionService.flushOfflineQueue();
       if (!mounted) return;
 
-      final matching = outcomes.where(
-        (o) =>
-            o.bookingStatus == 'completed' ||
-            widget.completionService.statusForBooking(widget.bookingId) ==
-                'completed',
-      );
-      final selected = matching.isNotEmpty
-          ? matching.first
-          : (outcomes.isNotEmpty ? outcomes.last : null);
+      final matchingRecords = widget.completionService.offlineQueue.items
+          .where((record) => record.bookingId == widget.bookingId)
+          .toList();
+      final syncedRecord = matchingRecords
+          .where((record) => record.isSynced)
+          .lastOrNull;
+
+      AppointmentCompletionOutcome? selected;
+      if (syncedRecord != null &&
+          widget.completionService.statusForBooking(widget.bookingId) ==
+              'completed') {
+        selected = outcomes
+            .where(
+              (o) =>
+                  o.completed &&
+                  o.completionPhotoUrl == syncedRecord.uploadedPhotoUrl,
+            )
+            .firstOrNull;
+        selected ??= AppointmentCompletionOutcome(
+          completed: true,
+          queuedOffline: false,
+          bookingStatus: 'completed',
+          payoutMovedToPendingLedger: widget.completionService
+              .isPayoutMovedToPendingLedger(widget.bookingId),
+          completionPhotoUrl: syncedRecord.uploadedPhotoUrl ??
+              widget.completionService
+                  .completionPhotoUrlForBooking(widget.bookingId),
+          message:
+              'Live completion photo verified. Appointment completed and earnings moved to pending payout ledger.',
+        );
+      } else if (pendingQueueIdsForBooking.isNotEmpty) {
+        selected = outcomes
+            .where(
+              (o) =>
+                  o.offlineQueueId != null &&
+                  pendingQueueIdsForBooking.contains(o.offlineQueueId),
+            )
+            .firstOrNull;
+      }
+
       setState(() {
         if (selected != null) {
           _lastOutcome = selected;
+        } else if (pendingQueueIdsForBooking.isEmpty) {
+          _errorMessage =
+              'No queued live photo found for this booking.';
         }
       });
 
@@ -223,9 +267,40 @@ class _TechCompleteAppointmentScreenState
               const SizedBox(height: 14),
               _buildOutcomeBanner(textTheme, _lastOutcome!),
             ],
+            if (isCompleted) ...<Widget>[
+              const SizedBox(height: 16),
+              _buildPostCompletionActions(context),
+            ],
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildPostCompletionActions(BuildContext context) {
+    final doneCallback =
+        widget.onDone ?? widget.onBack ?? () => Navigator.of(context).maybePop();
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: OutlinedButton(
+            key: const Key('complete_appointment_done_button'),
+            onPressed: doneCallback,
+            child: const Text('Done'),
+          ),
+        ),
+        if (widget.onViewEarnings != null) ...<Widget>[
+          const SizedBox(width: 12),
+          Expanded(
+            child: ElevatedButton.icon(
+              key: const Key('complete_appointment_view_earnings_button'),
+              onPressed: widget.onViewEarnings,
+              icon: const Icon(Icons.account_balance_wallet_outlined, size: 18),
+              label: const Text('View Earnings'),
+            ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -435,15 +510,103 @@ class _TechCompleteAppointmentScreenState
       return fallback;
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: Image.memory(
-        imageBytes,
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: double.infinity,
-        errorBuilder: (_, _, _) => fallback,
+    return GestureDetector(
+      key: const Key('completion_photo_preview_tap'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _openPhotoLightbox(imageBytes!, fallback),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Image.memory(
+              imageBytes,
+              fit: BoxFit.cover,
+              width: double.infinity,
+              height: double.infinity,
+              errorBuilder: (_, _, _) => fallback,
+            ),
+            Positioned(
+              right: 10,
+              bottom: 10,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xD92B2123),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(Icons.zoom_in_rounded, color: Colors.white, size: 14),
+                    SizedBox(width: 4),
+                    Text(
+                      'Tap to zoom',
+                      style: TextStyle(
+                        fontFamily: BrandConfig.bodyFontFamily,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+
+  void _openPhotoLightbox(Uint8List imageBytes, Widget fallback) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return Dialog.fullscreen(
+          key: const Key('completion_photo_lightbox'),
+          backgroundColor: BrandConfig.espresso,
+          child: SafeArea(
+            child: Stack(
+              children: <Widget>[
+                Center(
+                  child: InteractiveViewer(
+                    minScale: 1.0,
+                    maxScale: 4.0,
+                    child: Image.memory(
+                      imageBytes,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: BrandConfig.surfaceCard,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: fallback,
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: IconButton(
+                    key: const Key('completion_photo_lightbox_close'),
+                    tooltip: 'Close preview',
+                    style: IconButton.styleFrom(
+                      backgroundColor: BrandConfig.surfaceCard,
+                      foregroundColor: BrandConfig.espresso,
+                    ),
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(dialogContext).pop(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 

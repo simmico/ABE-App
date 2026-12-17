@@ -151,13 +151,15 @@ void main() {
           'completedBookingsCount',
           'isApproved',
           'preferredVenueIds',
+          'defaultExtras',
           'cancellationsLast90Days',
           'adminTierOverride',
           'adminTierOverrideReason',
           'isSuspended',
+          'blockedWindowsByDate',
         };
         expect(payload.keys.every(allowedKeys.contains), isTrue);
-        expect(payload.containsKey('defaultExtras'), isFalse);
+        expect(payload['defaultExtras'], isList);
         expect(payload.containsKey('adminTierOverride'), isFalse);
         expect(payload.containsKey('adminTierOverrideReason'), isFalse);
         expect(payload['isSuspended'], isTrue);
@@ -614,11 +616,13 @@ void main() {
 
         expect(find.byKey(const Key('admin_access_denied_text')), findsNothing);
 
-        // 1. Toggle Global Demo Mode switch OFF.
+        // 1. Toggle Global Demo Mode switch OFF (confirmed via dialog).
         final demoSwitch = find.byKey(const Key('admin_global_demo_switch'));
         await tester.ensureVisible(demoSwitch);
         await tester.pumpAndSettle();
         await tester.tap(demoSwitch);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('admin_confirm_proceed_button')));
         await tester.pumpAndSettle();
         expect(lastDemoToggle, isFalse);
         expect(admin.globalDemoModeEnabled, isFalse);
@@ -673,7 +677,7 @@ void main() {
           isTrue,
         );
 
-        // Suspend newly created artist.
+        // Suspend newly created artist (confirmed via dialog).
         final suspendBtn =
             find.byKey(const Key('admin_suspend_artist_tech_cpt_new_ui'));
         await tester.scrollUntilVisible(
@@ -684,6 +688,8 @@ void main() {
         await tester.ensureVisible(suspendBtn);
         await tester.pumpAndSettle();
         await tester.tap(suspendBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('admin_confirm_proceed_button')));
         await tester.pumpAndSettle();
         expect(
           admin.artists
@@ -780,7 +786,7 @@ void main() {
         expect(persistedVenue?.chairCount, equals(10));
         expect(persistedVenue?.abeChairAllocation, equals(4));
 
-        // Unverify / verify newly added venue.
+        // Unverify newly added venue (confirmed via dialog).
         final verifyBtn =
             find.byKey(const Key('admin_verify_venue_venue_cpt_bantry_01'));
         await tester.scrollUntilVisible(
@@ -791,6 +797,8 @@ void main() {
         await tester.ensureVisible(verifyBtn);
         await tester.pumpAndSettle();
         await tester.tap(verifyBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('admin_confirm_proceed_button')));
         await tester.pumpAndSettle();
         expect(persistedVenue?.isVerified, isFalse);
 
@@ -849,6 +857,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(couponSwitch);
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('admin_confirm_proceed_button')));
+        await tester.pumpAndSettle();
         expect(lastCouponActive, isFalse);
 
         // 6. Disputes & Safety workspace: inspect 3-photo dispute, open lightbox, and resolve disp_01.
@@ -873,6 +883,8 @@ void main() {
         await tester.ensureVisible(refundBtn);
         await tester.pumpAndSettle();
         await tester.tap(refundBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('admin_confirm_proceed_button')));
         await tester.pumpAndSettle();
         expect(resolvedBookingStatus, equals('cancelled_by_client'));
         expect(wallet.getClientWallet('client_naledi').balanceCents, equals(45000));
@@ -1265,11 +1277,38 @@ void main() {
         await tester.tap(find.byKey(const Key('admin_audition_artist_tech_cpt_01')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('rubric_live_score_text')), findsOneWidget);
+        expect(find.byKey(const Key('rubric_incomplete_hint')), findsOneWidget);
         final rubricSubmit = find.byKey(const Key('rubric_submit_button'));
+        expect(tester.widget<ElevatedButton>(rubricSubmit).onPressed, isNull);
+
+        for (final code in const <String>[
+          'cuticle_neatness',
+          'apex_balance',
+          'shaping_consistency',
+          'surface_finish',
+          'hygiene_venue',
+          'photo_honesty',
+        ]) {
+          final chip = find.byKey(Key('rubric_${code}_2'));
+          await tester.ensureVisible(chip);
+          await tester.pumpAndSettle();
+          await tester.tap(chip);
+          await tester.pumpAndSettle();
+        }
+
+        expect(
+          find.text('Live Score: 12 / 12 • PASSES CERTIFIED PRO'),
+          findsOneWidget,
+        );
         await tester.ensureVisible(rubricSubmit);
         await tester.pumpAndSettle();
+        expect(
+          tester.widget<ElevatedButton>(rubricSubmit).onPressed,
+          isNotNull,
+        );
         await tester.tap(rubricSubmit);
         await tester.pumpAndSettle();
+        expect(admin.auditions, isNotEmpty);
         expect(tester.takeException(), isNull);
 
         // 2. Tablet 768x1024: Compact NavigationRail + City filter + zero overflow.

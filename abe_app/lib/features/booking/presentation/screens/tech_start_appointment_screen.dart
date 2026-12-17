@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
@@ -56,11 +58,20 @@ class _TechStartAppointmentScreenState
   late TechBookingLockStatus _status;
   AppointmentStartOutcome? _lastOutcome;
   String? _biometricError;
+  Timer? _lockoutTimer;
+  Duration _lockoutRemaining = Duration.zero;
 
   @override
   void initState() {
     super.initState();
     _refreshStatus();
+    _syncLockoutTimer();
+  }
+
+  @override
+  void dispose() {
+    _lockoutTimer?.cancel();
+    super.dispose();
   }
 
   void _refreshStatus() {
@@ -68,6 +79,73 @@ class _TechStartAppointmentScreenState
       bookingId: widget.bookingId,
       techId: widget.techId,
     );
+  }
+
+  void _syncLockoutTimer() {
+    final lockedUntil = _status.lockedUntilUtc ?? _lastOutcome?.lockedUntilUtc;
+    if (!_status.isLocked || lockedUntil == null) {
+      _lockoutTimer?.cancel();
+      _lockoutTimer = null;
+      _lockoutRemaining = Duration.zero;
+      return;
+    }
+    final remaining = lockedUntil.difference(DateTime.now().toUtc());
+    if (remaining <= Duration.zero) {
+      _lockoutTimer?.cancel();
+      _lockoutTimer = null;
+      _lockoutRemaining = Duration.zero;
+      _refreshStatus();
+      return;
+    }
+    _lockoutRemaining = remaining;
+    _lockoutTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final nextRemaining = lockedUntil.difference(DateTime.now().toUtc());
+      if (nextRemaining <= Duration.zero) {
+        _lockoutTimer?.cancel();
+        _lockoutTimer = null;
+        setState(() {
+          _lockoutRemaining = Duration.zero;
+          _refreshStatus();
+          if (!_status.isLocked && _lastOutcome?.isLocked == true) {
+            _lastOutcome = null;
+          }
+        });
+      } else {
+        setState(() {
+          _lockoutRemaining = nextRemaining;
+        });
+      }
+    });
+  }
+
+  static String _formatCountdown(Duration duration) {
+    final totalSeconds = duration.inSeconds.clamp(0, 3600);
+    final mins = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final secs = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+
+  static String _friendlyStartLockError(
+    Object error, {
+    required String fallback,
+  }) {
+    final raw = error.toString().toLowerCase();
+    if (raw.contains('access denied') || raw.contains('assigned technician')) {
+      return 'Only the assigned nail artist for this booking can verify and start it.';
+    }
+    if (raw.contains('no pin record')) {
+      return 'Booking verification details are still syncing. Please refresh and try again.';
+    }
+    if (raw.contains('permission') || raw.contains('unauthenticated')) {
+      return 'Please sign in again before verifying this appointment.';
+    }
+    if (raw.contains('network') ||
+        raw.contains('unavailable') ||
+        raw.contains('socket')) {
+      return 'Connection issue while checking verification. Please check your signal and try again.';
+    }
+    return fallback;
   }
 
   Future<void> _handleBiometricCheck() async {
@@ -93,8 +171,11 @@ class _TechStartAppointmentScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _biometricError =
-            'Biometric verification failed: ${e.toString()}';
+        _biometricError = _friendlyStartLockError(
+          e,
+          fallback:
+              'Biometric check could not be completed. Please try again or use Live Selfie (Gloves Mode).',
+        );
       });
     } finally {
       if (mounted) {
@@ -129,7 +210,11 @@ class _TechStartAppointmentScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _biometricError = 'Selfie verification failed: ${e.toString()}';
+        _biometricError = _friendlyStartLockError(
+          e,
+          fallback:
+              'Live selfie verification could not be completed. Please try again.',
+        );
       });
     } finally {
       if (mounted) {
@@ -192,6 +277,7 @@ class _TechStartAppointmentScreenState
       setState(() {
         _lastOutcome = outcome;
         _refreshStatus();
+        _syncLockoutTimer();
         if (!outcome.success) {
           _enteredPin = '';
         }
@@ -206,7 +292,10 @@ class _TechStartAppointmentScreenState
         _lastOutcome = AppointmentStartOutcome(
           success: false,
           bookingStatus: widget.lockService.statusForBooking(widget.bookingId),
-          message: 'Could not verify PIN: ${e.toString()}',
+          message: _friendlyStartLockError(
+            e,
+            fallback: 'Could not verify the client PIN right now. Please try again.',
+          ),
           remainingAttempts: _status.remainingAttempts,
           isLocked: _status.isLocked,
         );
@@ -536,7 +625,9 @@ class _TechStartAppointmentScreenState
                   border: Border.all(color: BrandConfig.errorTerracotta),
                 ),
                 child: Text(
-                  'PIN entry is locked for 15 minutes after 5 failed attempts. Support and Admin have been notified.',
+                  _lockoutRemaining > Duration.zero
+                      ? 'PIN entry is locked for ${_formatCountdown(_lockoutRemaining)} after 5 failed attempts. Support and Admin have been notified.'
+                      : 'PIN entry is locked for 15 minutes after 5 failed attempts. Support and Admin have been notified.',
                   style: textTheme.bodySmall?.copyWith(
                     color: BrandConfig.espresso,
                     fontWeight: FontWeight.w700,

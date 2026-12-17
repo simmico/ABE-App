@@ -2,7 +2,7 @@
 
 > **Active Working Document (Single Source of Truth for Soft Launch):**
 > All Phase 1 foundation items (`Item 1` to `Item 18`), Phase 2 UI Polish (`Page 1` to `Page 15`), **Wave 0 (Hygiene, Docs & Auto-Invocation)**, **Phase A (Architecture Lock, Peach Payments Growth Plan, 3-Line Ledger, Cloud Functions & Rules Hardening)**, and **Phase B (6-Workspace Admin Overhaul, Hardware Security Locks & Live `uid` Hydration)** are **completed on `dev`** (software, rules audit, and unit/widget/contract suites).
-> Current working branch: **`dev`** (`0` analyser issues, `194/194` Flutter tests, `11/11` Cloud Functions tests, `2/2` Public Site tests). Target soft launch: **late February to March 2027**.
+> Current working branch: **`dev`** (`0` analyser issues, `257/257` Flutter tests, `11/11` Cloud Functions unit tests + `14/14` live emulator integration tests, `6/6` Public Site tests; Prompt 2 Blaze deploy live for `firestore:rules`, `firestore:indexes`, and all `13` Cloud Functions v2 on `nodejs22`, with `storage.rules` awaiting 1-click Firebase Storage Console setup; Prompt 3 repo deliverables complete for Google & feature-flagged Apple SSO, `ALLOW_DEV_SWITCHER` prod guard, 1-file POPIA legal copy isolation, Auth email templates, and `glossit.co.za` custom domain checklist). Target soft launch: **late February to March 2027**.
 
 ---
 
@@ -10,18 +10,20 @@
 - **Founders:** **Aqeelah** (Brand, Quality, CPT Ops) and **Rio** (Engineering, Architecture, JHB Ops).
 - **Hosting Platform:** **Firebase Hosting only** (`https://abe-beauty-sa-6cc5a.web.app`, target `hosting:web-dashboards`). Cloudflare Pages is not used.
 - **Locked Brand Name & Rollout:** **Glossit** (formerly working title ABE). Full codebase (`abe_app/`, `public-site/`, `founder-hub/`, `functions/`, docs), bundled `AlexBrush-Regular.ttf`, Icon 01 PNGs (Web, Android, iOS), `GlossitSplashScreen`, and Brush Cursive logo spots (Splash, Welcome/Sign-In, Explore AppBar) are live on Firebase Hosting. See `brand/BRAND_GUIDELINES.md` for the visual spec and `abe_app/lib/core/config/brand_config.dart` for app tokens.
-- **Firebase Project (Spark Free Plan, R0/month):**
+- **Firebase Project (Blaze Plan Active, $300 Google Cloud Credit):**
   - Account: `riolyng@gmail.com`
   - Project ID: **`abe-beauty-sa-6cc5a`** (Project Number: `168662738371`)
   - Web App ID: `1:168662738371:web:fa630c2f563d991b948976`
   - Android App ID: `1:168662738371:android:df4793894d49f01d948976` (package `co.za.abe.abe_app`)
+  - Regions & Runtime: Firestore + HTTP/Callable Cloud Functions v2 in **`africa-south1`** (Johannesburg); Cloud Scheduler (`onSchedule`) Cloud Functions v2 in **`europe-west1`** (Cloud Scheduler is unsupported in `africa-south1`); runtime **`nodejs22`** (`256 MB`).
+  - Secret Manager (Sandbox Placeholders Preserved): `PEACH_WEBHOOK_SECRET`, `PEACH_ACCESS_TOKEN`, `PEACH_PAYOUT_API_KEY` (v1 sandbox placeholders; live Peach keys happen in Milestone E / Prompt 5).
   - CLI rule: Always use `npx -y firebase-tools@latest` (never naked `firebase`).
 - **Locked-In Rules (`AGENTS.md`):**
   - UK / South African English only, **zero em-dashes**, zero AI cliches, zero `"Visual Contract"` in user-facing UI strings.
   - **Ponytail Mode (`full`):** Smallest complete change, reuse existing code, zero unneeded abstractions/dependencies.
   - **Firestore Rules:** Always delegate any edits to `firestore.rules` to the `firestore-rules-author` subagent.
   - **Phase 1 Cancellation & Anti-Gaming (EGM-07):** 100% credited to Client Wallet before the 15-minute no-show cutoff (0% client fee; serial cancellations and repeat client-artist loops tracked quietly for Admin). Past 15 minutes, self-service refund is blocked and routed to Admin review. Nail artists get 3 free cancellations per 90 days before review. Enforce unique verified client cards/devices on first-booking promos and Founding 0% bookings.
-  - **Pricing & Chair-Fee Guards:** R250 global catalogue floor; Partner Salon hourly chair-use rate pro-rated in 30-minute blocks with `Chair Fee <= 35% of Look Price`; Founding Artist 0% fee on first 3 bookings (15% thereafter); 3-line Firestore ledger + Thursday `realtime-eft` batch payouts via **Peach Payments (Growth Plan)**.
+  - **Pricing & Chair-Fee Guards:** R250 global catalogue floor; Partner Salon chair-use rate priced per 30 minutes (recommended R30 to R48 per 30 min, stored as `hourlyChairRateCents = halfHourRate * 200`) with `Chair Fee <= 35% of Look Price`; Founding Artist 0% fee on first 3 bookings (15% thereafter); 3-line Firestore ledger + Thursday `realtime-eft` batch payouts via **Peach Payments (Growth Plan)**. Sample venue seeds include 5 CPT and 5 JHB commercial venues.
   - **Temporary Dev Switch:** Top-right `Switch` icon (`Key('dev_switch_view_button')`) must be gated behind `--dart-define=ALLOW_DEV_SWITCHER=true` (disabled in production release builds).
 
 ---
@@ -81,21 +83,29 @@
 - [x] **D2 / Phase A. Architecture Lock, 3-Line Ledger, Cloud Functions & Rules Hardening:**
   - Unified Firebase project ID (`abe-beauty-sa-6cc5a`) across `.firebaserc`, `firebase.json`, `app_environment.dart`, `public-site/js/app.js`, `abe_app/web/index.html`, and iOS `firebase_options.dart` (using documented `GoogleService-Info.plist` placeholders until macOS download).
   - Implemented hourly chair-use rate (30-min pro-rated blocks), `Chair Fee <= 35% of Look Price` guard, R250 catalogue floor, Founding Artist 0% fee (first 3 bookings), NotebookLM-verified add-on defaults (`booking_modifier.dart`), and 3-line ledger + `payout_batches`.
-  - Implemented server-authoritative Cloud Functions (`createCheckoutSession`, `verifyAppointmentStartLock`, `completeAppointmentAndSettle`, `cancelBooking`, `resolveDispute`, `runWeeklyPayoutBatch`, scheduled FCM reminder dispatcher, EGM-07 anti-collusion device/card checks, 15-min no-show cutoff) verified by `11/11` unit/contract tests, fixed `saveUserProfile` create-vs-update merge and `firestore.indexes.json`, and hardened `firestore.rules` + `storage.rules` via `firestore-rules-author` and `firebase-security-rules-auditor`. *(Live Blaze deploy and Java-backed Firebase Emulator run remain for Blaze upgrade / local JDK).*
+  - Implemented server-authoritative Cloud Functions (`createCheckoutSession`, `verifyAppointmentStartLock`, `completeAppointmentAndSettle`, `cancelBooking`, `resolveDispute`, `runWeeklyPayoutBatch`, scheduled FCM reminder dispatcher, EGM-07 anti-collusion device/card checks, 15-min no-show cutoff) verified by `11/11` unit/contract tests and `14/14` live Java-backed emulator integration tests (`functions/test/emulator.integration.test.js`), fixed `saveUserProfile` create-vs-update merge and `firestore.indexes.json`, and hardened `firestore.rules` + `storage.rules` via `firestore-rules-author` and `firebase-security-rules-auditor`. *(All 13 Cloud Functions v2 on `nodejs22`, `firestore.rules`, and `firestore.indexes.json` are now deployed live to Blaze on `abe-beauty-sa-6cc5a`; `storage.rules` awaits 1-click Storage Console setup).*
 - [x] **D3 / Phase A2. Peach Payments (Growth Plan) & Weekly Thursday EFT Payouts:**
-  - Refactored client and server payment pipeline strictly to **Peach Payments (Growth Plan)** (Card, Instant EFT, Apple/Google/Capitec Pay) + closed-loop Glossit Wallet (`payJustNowBnpl: false`, `stockUpSupplyStore: false`; removed Paystack/PayJustNow active defaults and webhooks) and implemented Thursday `realtime-eft` batch payout service (skipping `53*` Capitec Live Better / GoTyme SME BANV accounts into Admin retry queue). *(Live Peach merchant credentials `PEACH_ENTITY_ID`/`PEACH_ACCESS_TOKEN`/`PEACH_WEBHOOK_SECRET`/`PEACH_PAYOUT_API_KEY` and written per-payout ZAR fee remain for Phase C/D).*
+  - Refactored client and server payment pipeline strictly to **Peach Payments (Growth Plan)** (Card, Instant EFT, Apple/Google/Capitec Pay) + closed-loop Glossit Wallet (`payJustNowBnpl: false`, `stockUpSupplyStore: false`; removed Paystack/PayJustNow active defaults and webhooks) and implemented Thursday `realtime-eft` batch payout service (skipping `53*` Capitec Live Better / GoTyme SME BANV accounts into Admin retry queue). *(Sandbox Peach placeholders v1 are stored in Secret Manager; live Peach merchant credentials `PEACH_ENTITY_ID`/`PEACH_ACCESS_TOKEN`/`PEACH_WEBHOOK_SECRET`/`PEACH_PAYOUT_API_KEY` and written per-payout ZAR fee remain for Phase C/D / Prompt 5).*
 - [x] **B1 (Admin Overhaul). 6-Workspace Responsive Admin Portal & Live `uid` Hydration:**
   - Rebuilt `MasterAdminCommandCentreScreen` into the 6-workspace shell (`Overview & Finance`, `Artists & Auditions`, `Salons & Chairs`, `Looks & Moderation`, `Disputes, Cancellations & Safety`, `Vouchers, Team & Access`), retired duplicate `DisputeSupportQueueScreen` (Wave 1 #16), wired `DiscoveryFeedSkeletonGrid`, 12-point Certified Pro rubric, 1-page addendum & reception check-in badges, 3-photo lightbox, live `uid` hydration (replacing hardcoded demo IDs and `TechDashboardSnapshot.demo()`), `AccountProfileScreen` tech profile/extras persistence, and scrubbed `@abe.co.za`, mojibake, and `"Visual Contract"` UI copy.
+- [x] **B2 (Client UX & Full-Project Audit Waves A, B & C). All-Role UX Polish, Partner Salon Alignment, Admin Safety Guards & Public Site Hardening:**
+  - Redesigned `DiscoveryFeedScreen` and `VisualContractDetailScreen` with artist-grouped swipeable look carousels (real `Image.network` rendering with fallback, right-edge peek, direct-to-tapped-look deep open, price filter chips, clearable filter banner, and fixed Price Breakdown on swipe).
+  - Upgraded Client flows (`CheckoutPaymentScreen` confirmation CTA + date/time + disabled Back, `ClientBookingsScreen` 2-step Finished Set + `share_plus` + `url_launcher` directions + Upcoming/Past grouping, `ClientWalletScreen` voucher entry + timestamps + closed-loop note, `AccountProfileScreen` stub removal, `WelcomeAuthScreen`, `RoleCityOnboardingScreen`, `ClientSlotPickerSheet`).
+  - Upgraded Nail Artist & Partner Salon flows (`TechPortfolioUploadScreen` My Looks management + Camera/Gallery upload + 35% cap preview, `TechJobsScreen` future bookings + persisted blockouts + 3-line ledger, `NailTechDashboardScreen` tappable cards + Founding 0% progress, `TechStartAppointmentScreen` Gloves Mode selfie fallback + lockout countdown, `TechCompleteAppointmentScreen` zoom + Done CTA, `TechEarningsScreen` 3-line ledger + bank/FICA/Thursday payout, `SalonPartnerPortalScreen` hourly 30-min chair-use rate + 35% cap + `portalService` persistence + walk-in/hours workflows).
+  - Hardened all 6 Admin Portal workspaces (tablet search bar, confirmation dialogs & Firestore rollbacks, persisted `Resolve No-Show`, CPT/JHB staff invite, unselected Certified Pro rubric, Looks photo lightbox, SARS CSV copy, keyboard-safe inspector drawer, consistent `cityFilter`) and `public-site/` validation, submit states, anchors, Peach/chair-fee copy, and mobile nav/a11y (`242/242` Flutter tests, `6/6` Public Site tests, `0` analyser issues).
 
 ### Milestone E / Phase C-D: Final Branding, SSO, Founding Supply & Soft Launch
 - [ ] **E1. Custom Domain & Branded Auth Emails:**
   - Connect the production **Glossit** custom domain (`glossit.co.za`) and configure Firebase Auth email templates with the locked Glossit branding (`brand/BRAND_GUIDELINES.md`).
+  - *Prompt 3 repo deliverables complete:* Created `ops/GLOSSIT_AUTH_EMAIL_TEMPLATES.md` (Email Verification, Password Reset, Email Address Change) and `ops/GLOSSIT_CUSTOM_DOMAIN_CHECKLIST.md`; live `glossit.co.za` DNS/SSL setup and Firebase Console template paste remain manual.
 - [ ] **E2. Google & Apple SSO:**
   - Enable **Google Sign-In** and **Sign in with Apple** once the Apple Developer account is active (mandatory App Store parity alongside Google SSO).
+  - *Prompt 3 repo deliverables complete:* Wired Google Sign-In and feature-flagged Sign in with Apple (`FeatureFlagsService.appleSso` / `ENABLE_APPLE_SSO` defaulting `false`) into `WelcomeAuthScreen` and `FirebaseBackendService` with `abe_app/test/sso_auth_test.dart`; external Firebase Console OAuth and Apple Developer account activation remain manual.
 - [ ] **E3. Pre-Launch Cleanup, Founding Supply & Physical Device QA:**
   - Gate `Key('dev_switch_view_button')` behind `--dart-define=ALLOW_DEV_SWITCHER=true` (off in prod).
   - Replace POPIA legal placeholders with lawyer-reviewed Privacy Policy, Terms of Service, and Partner Salon 1-page Addendum.
   - Onboard Founding CPT and JHB artists & Partner Salons via Admin Console, then run end-to-end physical device QA on Android and iOS (live camera completion lock, GPS, push delivery, real R250 Peach test booking, biometric/selfie + 4-digit PIN, 3-line ledger + Thursday batch dry run) -> Google Play & Apple App Store submission -> Phase D hyper-care launch.
+  - *Prompt 3 repo deliverables complete:* Hardened `ALLOW_DEV_SWITCHER` prod guard in `AbeEnvironmentConfig` and `AbeApp` (strictly `false` and `StateError` in `prod`, verified in `abe_app/test/production_release_config_test.dart`) and isolated draft POPIA Privacy Policy & Terms copy into `abe_app/lib/features/legal/data/legal_documents_copy.dart` for a 1-file lawyer swap (`abe_app/test/legal_and_account_deletion_test.dart`); lawyer POPIA sign-off, founding supply onboarding, and physical device QA remain open.
 
 ---
 
@@ -104,19 +114,76 @@
 ### Completed in This Batch (Software & Live Spark-Plan Checks)
 - [x] Custom Firestore `commercial_venues` `latitude` and `longitude` hydration into `_venueCoords` Haversine distance sorting (verified by unit/widget tests and live `commercial_venues/venue_cpt_seapoint_01` read).
 - [x] Live Firestore `bookings` write passing `firestore.rules` once a verified commercial venue (`venue_cpt_seapoint_01`) is seeded (and invalid/unverified venue booking rejected with `PERMISSION_DENIED`).
+- [x] **Sample Portfolio Photography, 20 Sample Techs, 10 Sample Venues & Per-30-Min Chair Pricing Preview:** Bundled 6 editorial sample nail studio JPGs under `abe_app/assets/sample_looks/` (mapped cleanly via `BrandConfig.localSampleAssetForUrl`), populated **20 sample nail techs (10 CPT + 10 JHB)** with **41 multi-venue looks** spread across **10 commercial venues (5 CPT + 5 JHB)** with real GPS coordinates, switched all user-facing chair-rate UI/copy to **ZAR per 30 minutes** (`R30 to R48/30 min`), and redeployed the refreshed web preview at `https://abe-beauty-sa-6cc5a.web.app`.
+- [x] **Local Firebase Emulator Sandbox & Integration Tests (Prompt 1):** Configured `firebase.json` with deterministic `"emulators"` ports (`auth`: 9099, `functions`: 5001, `firestore`: 8080, `storage`: 9199, `ui`: 4000, `singleProjectMode`: true); wired `--dart-define=USE_FIREBASE_EMULATORS=true` in `abe_app` (`10.0.2.2` on Android, `localhost` on Web/Desktop/iOS, rejected in `prod`) connecting Auth, Firestore, Storage, and Functions emulators with unit tests in `abe_app/test/firebase_emulator_config_test.dart`; and ran `14/14` passing live Java-backed emulator integration tests (`functions/test/emulator.integration.test.js` via `npx -y firebase-tools@latest emulators:exec --project abe-beauty-sa-6cc5a --only auth,firestore,storage,functions "npm --prefix functions test"` using OpenJDK 25.0.4.1 at `C:\Program Files\Android\Android Studio\jbr\bin`) verifying venue-only booking enforcement, closed-loop wallet protection + `cancelBooking` refund, 3-line ledger settlement (`peachWebhook` + `verifyAppointmentStartLock` + live camera Storage upload + `completeAppointmentAndSettle`), and staff UAC Storage access.
+- [x] **Live Blaze Backend Deploy: Firestore Rules/Indexes & 13 Cloud Functions v2 (Prompt 2):** Upgraded `abe-beauty-sa-6cc5a` to the **Blaze plan** (with **$300 Google Cloud credit**), updated `firebase.json` (`"runtime": "nodejs22"`) and `functions/package.json` (`"engines": { "node": ">=22.0.0" }`), set `SCHEDULER_REGION = 'europe-west1'` in `functions/src/index.js` for Cloud Scheduler triggers, created Secret Manager sandbox placeholders (`PEACH_WEBHOOK_SECRET`, `PEACH_ACCESS_TOKEN`, `PEACH_PAYOUT_API_KEY` v1), and deployed `firestore:rules`, `firestore:indexes`, and all **13 Cloud Functions v2** (`256 MB`, `ACTIVE`) cleanly:
+  - `peachWebhook` (`https`, `africa-south1`): `https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net/peachWebhook`
+  - `submitTechApplication` (`https`, `africa-south1`): `https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net/submitTechApplication`
+  - `submitSalonApplication` (`https`, `africa-south1`): `https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net/submitSalonApplication`
+  - `submitWaitlistClaim` (`https`, `africa-south1`): `https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net/submitWaitlistClaim`
+  - `adminSeedFoundingProfile` (`callable`, `africa-south1`): `https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net/adminSeedFoundingProfile`
+  - `createCheckoutSession` (`callable`, `africa-south1`): `https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net/createCheckoutSession`
+  - `verifyAppointmentStartLock` (`callable`, `africa-south1`): `https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net/verifyAppointmentStartLock`
+  - `completeAppointmentAndSettle` (`callable`, `africa-south1`): `https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net/completeAppointmentAndSettle`
+  - `cancelBooking` (`callable`, `africa-south1`): `https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net/cancelBooking`
+  - `resolveDispute` (`callable`, `africa-south1`): `https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net/resolveDispute`
+  - `triggerWeeklyPayoutBatch` (`callable`, `africa-south1`): `https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net/triggerWeeklyPayoutBatch`
+  - `runWeeklyPayoutBatch` (`scheduled`, `0 8 * * 4` `Africa/Johannesburg`, `europe-west1`): `https://europe-west1-abe-beauty-sa-6cc5a.cloudfunctions.net/runWeeklyPayoutBatch`
+  - `dispatchScheduledReminders` (`scheduled`, `every 15 minutes`, `europe-west1`): `https://europe-west1-abe-beauty-sa-6cc5a.cloudfunctions.net/dispatchScheduledReminders`
+  - **1-Minute Cost Guard Steps (Run by Rio in Cloud Shell or Local CLI to Protect $300 Credit):**
+    1. **Artifact Registry 1-Day Auto-Cleanup Policy (`gcf-artifacts` in `africa-south1` and `europe-west1`):**
+       - *Option A (Firebase CLI from PowerShell, fastest):*
+         - `npx -y firebase-tools@latest functions:artifacts:setpolicy --project abe-beauty-sa-6cc5a --location africa-south1 --days 1 --force`
+         - `npx -y firebase-tools@latest functions:artifacts:setpolicy --project abe-beauty-sa-6cc5a --location europe-west1 --days 1 --force`
+       - *Option B (`gcloud` CLI in Google Cloud Shell `https://shell.cloud.google.com`):*
+         ```bash
+         cat <<'EOF' > cleanup-policy.json
+         [
+           {
+             "name": "delete-gcf-images-after-1-day",
+             "action": { "type": "Delete" },
+             "condition": { "tagState": "ANY", "olderThan": "86400s" }
+           }
+         ]
+         EOF
+         gcloud artifacts repositories set-cleanup-policies gcf-artifacts --project=abe-beauty-sa-6cc5a --location=africa-south1 --policy=cleanup-policy.json --no-dry-run
+         gcloud artifacts repositories set-cleanup-policies gcf-artifacts --project=abe-beauty-sa-6cc5a --location=europe-west1 --policy=cleanup-policy.json --no-dry-run
+         gcloud artifacts repositories list-cleanup-policies gcf-artifacts --project=abe-beauty-sa-6cc5a --location=africa-south1
+         gcloud artifacts repositories list-cleanup-policies gcf-artifacts --project=abe-beauty-sa-6cc5a --location=europe-west1
+         ```
+    2. **Verify $5 Billing Budget Alert:**
+       - Run in Cloud Shell (`gcloud` CLI):
+         ```bash
+         gcloud billing projects describe abe-beauty-sa-6cc5a
+         gcloud billing accounts list
+         gcloud billing budgets list --billing-account=YOUR_BILLING_ACCOUNT_ID
+         ```
+       - Confirm in Google Cloud Console (`Billing` -> `Budgets & alerts`) that a **$5** budget alert (50% / 90% / 100% threshold rules) targets `abe-beauty-sa-6cc5a` and notifies `riolyng@gmail.com`.
+
+- [x] **Prompt 3: SSO Wiring, Release Guards, POPIA Isolation, Auth Email Templates & Custom Domain Checklist (`dev`):**
+  - Wired Google Sign-In (`GoogleAuthProvider`) and feature-flagged Sign in with Apple (`AppleAuthProvider`, `FeatureFlagsService.appleSso` / `AbeRemoteConfigKeys.appleSso` / `ENABLE_APPLE_SSO` defaulting `false`) into `FirebaseBackendService` and `WelcomeAuthScreen` with `abe_app/test/sso_auth_test.dart` (`isNewUser` onboarding handoff and OAuth error mapping).
+  - Hardened `ALLOW_DEV_SWITCHER` production release guards in `AbeEnvironmentConfig` (`StateError` if enabled in `prod`, `isDevSwitcherAllowed`) and `AbeApp` (`envConfigOverride`, `_allowDevSwitcher` forced `false` in `prod`), verified in `abe_app/test/production_release_config_test.dart`.
+  - Isolated POPIA Privacy Policy and Terms of Service copy into `abe_app/lib/features/legal/data/legal_documents_copy.dart` (`LegalDocumentsCopy.isDraftPendingLegalReview`) for a 1-file lawyer swap, verified in `abe_app/test/legal_and_account_deletion_test.dart`.
+  - Created `ops/GLOSSIT_AUTH_EMAIL_TEMPLATES.md` (Email Address Verification, Password Reset, Email Address Change matching `brand/BRAND_GUIDELINES.md` and `support@glossit.co.za`) and `ops/GLOSSIT_CUSTOM_DOMAIN_CHECKLIST.md` (`glossit.co.za` / `www.glossit.co.za` / optional `app.glossit.co.za` DNS, SSL, Firebase Auth Authorised Domains, CSP, and Peach return URLs).
+  - Integrated `abe_app` verification: `flutter analyze` (`0` issues), `flutter test` (`257/257` passing, `+11` new tests).
 
 ### Remaining Deferred & Physical QA Items (Must Stay Checked Off Before Store Launch)
+- [ ] **Prompt 2 Remaining 1-Click Storage Setup & Cost-Guard Execution:** Open `https://console.firebase.google.com/project/abe-beauty-sa-6cc5a/storage` and click **Get Started** to provision the default Cloud Storage bucket (`deploy --only storage` returned HTTP 404 prior to setup), then run `npx -y firebase-tools@latest deploy --only storage --project abe-beauty-sa-6cc5a` and execute the 1-minute `gcf-artifacts` cleanup + $5 billing budget verification steps above.
 - [ ] **A4 Live Auth Deletion & Re-Auth QA:** Test live Firebase Auth + `users/{uid}` deletion (including `requires-recent-login` password re-authentication) with a disposable account on physical device / web preview.
 - [ ] **A4 / E3 Lawyer-Approved POPIA Copy:** Replace draft POPIA Privacy Policy and Terms of Service copy in `LegalDocumentScreen` with lawyer-approved legal text.
 - [ ] **B1 / E3 Physical Device GPS & Custom Coordinates:** Verify `geolocator` runtime permission prompt, real device GPS coordinates, CPT/JHB city auto-detection, and live custom venue distance badges on physical Android and iOS devices.
 - [ ] **B2 / E3 Physical Device Push Delivery:** Verify real FCM push notification token registration and foreground/background delivery on physical Android and iOS devices (APNs + FCM).
 - [ ] **B2 Optional Web Push VAPID Key:** Configure `vapidKey` in `PushNotificationService` if browser push notifications are enabled post-preview.
-- [ ] **B2 / D2 Automated Reminders, WhatsApp & Email:** Deploy scheduled 24h/2h appointment reminders, WhatsApp alerts, and transactional emails in `functions/` after upgrading to Blaze plan.
+- [ ] **B2 / D2 Scheduled Reminders Live, WhatsApp & Email Deferred:** `dispatchScheduledReminders` (`every 15 minutes`) and `runWeeklyPayoutBatch` (`0 8 * * 4` `Africa/Johannesburg`) are deployed live in `europe-west1` on Blaze; WhatsApp alerts and transactional Email APIs remain deferred to post-launch.
 - [ ] **B3 / E3 Android Release Crashlytics Check:** Run `flutter build apk --release --flavor prod` and confirm non-fatal/test crash reporting appears in Firebase Crashlytics console.
 - [ ] **B3 / E3 iOS Crashlytics & `GoogleService-Info.plist`:** Add `GoogleService-Info.plist` and Xcode Crashlytics dSYM upload run-script phase on macOS/Xcode.
 - [ ] **E3 Pre-Launch Cleanup & E2E Device QA:** Remove temporary `Key('dev_switch_view_button')` and run end-to-end physical R1 test booking + 4-digit PIN + biometric start lock + live camera completion lock QA.
 
+### Post-Launch Enhancements (v1.1+, Deferred Out of Phase 1 Soft Launch)
+- [ ] **Partner Salon Google Calendar / iCal 2-Way Bridge (v1.1+):** Add optional 1-click Google Calendar / private iCal sync for Partner Salons so salons already running Fresha, Booksy, or Timely can sync busy blocks and Glossit chair bookings through Google Calendar (zero third-party credential sharing or scraping). Phase 1 launch uses dedicated unstaffed off-peak desks + 1-tap Walk-In Block.
+- [ ] **Partner Salon 30-Min Chair Timeline Grid (v1.1+):** Add a multi-chair 30-minute timeline view (chairs across top, 30-min rows down the side) once Partner Salons reach 3+ active Glossit chairs with daily repeat bookings.
+
 ---
 
 ## 4. Recommended Opening Prompt for Your New Chat
-> Read `AGENTS.md`, `docs/WORKSPACE_INDEX.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `dev` (`0` analyser issues, `194/194` Flutter tests, `11/11` Cloud Functions tests, `2/2` Public Site tests, project `abe-beauty-sa-6cc5a`). Wave 0, Phase A, and Phase B software/rules/Admin Overhaul are complete. Let's execute **Milestone E / Phase C-D (`E1` to `E3`)** in `PHASE_3_LAUNCH_PLAN.md` (custom domain & branded Auth emails, Apple & Google SSO, Blaze Functions deploy + Peach credentials, lawyer POPIA copy, founding supply onboarding, and physical device QA).
+> Read `AGENTS.md`, `docs/WORKSPACE_INDEX.md`, `DEV_STATE.md`, `PHASE_3_LAUNCH_PLAN.md`, and `.agents/skills/ponytail/SKILL.md`. We are on branch `dev` (`0` analyser issues, `257/257` Flutter tests, `11/11` Cloud Functions unit tests + `14/14` live emulator integration tests, `6/6` Public Site tests, project `abe-beauty-sa-6cc5a` on Blaze with $300 Google Cloud credit). Prompt 1 (Local Firebase Emulator Sandbox), Prompt 2 (Blaze `firestore:rules`, `firestore:indexes`, and all `13` Cloud Functions v2 on `nodejs22` deployed across `africa-south1` and `europe-west1`, with Secret Manager sandbox Peach placeholders preserved), and Prompt 3 (Google & feature-flagged Apple SSO wiring, `ALLOW_DEV_SWITCHER` prod guard, 1-file `LegalDocumentsCopy` POPIA isolation, `ops/GLOSSIT_AUTH_EMAIL_TEMPLATES.md`, and `ops/GLOSSIT_CUSTOM_DOMAIN_CHECKLIST.md`) are complete. Pending manual Console/ops steps remain before store launch: Firebase Storage 1-click "Get Started" setup (`https://console.firebase.google.com/project/abe-beauty-sa-6cc5a/storage`) + `npx -y firebase-tools@latest deploy --only storage --project abe-beauty-sa-6cc5a`, Rio's 1-minute `gcf-artifacts` cleanup + $5 budget verification commands, `glossit.co.za` DNS/SSL + Auth email template paste (`ops/GLOSSIT_AUTH_EMAIL_TEMPLATES.md`, `ops/GLOSSIT_CUSTOM_DOMAIN_CHECKLIST.md`), Apple Developer + Firebase Console OAuth activation, and lawyer POPIA sign-off. Proceed next to Prompt 4 when ready.

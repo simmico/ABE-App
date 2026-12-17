@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/config/brand_config.dart';
 import '../../../../core/uac/uac_permission_matrix.dart';
 import '../../../auth/domain/models/tech_profile.dart';
+import '../../../portfolio/domain/models/visual_contract_item.dart';
 import '../../../venue/domain/models/commercial_venue.dart';
 import '../../data/admin_firestore_repository.dart';
 import '../../domain/services/admin_command_service.dart';
+import '../widgets/admin_inspector_drawer.dart';
 import '../widgets/warm_metric_card.dart';
 import 'artists_auditions_view.dart';
 
@@ -84,6 +86,7 @@ class _LooksModerationViewState extends State<LooksModerationView> {
             createdAtIso: DateTime.now().toUtc().toIso8601String(),
           );
           if (res != null && !res.success) {
+            widget.adminService.removeLook(created.item.id);
             if (mounted) setState(() {});
             widget.onNotifyFeedback?.call(
               res.errorMessage ?? 'Could not seed founding nail look.',
@@ -161,6 +164,18 @@ class _LooksModerationViewState extends State<LooksModerationView> {
     LookModerationRecord record,
     String nextStatus,
   ) async {
+    if (nextStatus == 'hidden') {
+      final confirmed = await AdminInspectorDrawer.confirmAction(
+        context: context,
+        title: 'Hide Nail Look?',
+        message:
+            'Hide "${record.item.title}" by ${record.item.techDisplayName} from client discovery?',
+        confirmLabel: 'Hide Look',
+        isDestructive: true,
+      );
+      if (!confirmed || !mounted) return;
+    }
+
     final prevStatus = record.moderationStatus;
     try {
       final updated = widget.adminService.moderateLook(
@@ -285,6 +300,108 @@ class _LooksModerationViewState extends State<LooksModerationView> {
     );
   }
 
+  void _openLookLightbox(VisualContractItem item) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        key: const Key('admin_look_lightbox_dialog'),
+        backgroundColor: BrandConfig.surfaceCard,
+        insetPadding: const EdgeInsets.all(20),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(BrandConfig.largeCardRadius),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760, maxHeight: 620),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            item.title,
+                            style: Theme.of(context).textTheme.headlineMedium,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            '${item.techDisplayName} • ${item.city} • R${item.basePriceZar} (${item.baseDurationMinutes} mins)',
+                            style: Theme.of(context).textTheme.bodySmall,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('admin_look_lightbox_close'),
+                      tooltip: 'Close lightbox',
+                      onPressed: () => Navigator.of(dialogContext).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+                    child: Container(
+                      color: BrandConfig.bgCream,
+                      child: InteractiveViewer(
+                        minScale: 1.0,
+                        maxScale: 4.0,
+                        child: Center(
+                          child: BrandConfig.localSampleAssetForUrl(
+                                      item.photoUrl) !=
+                                  null
+                              ? Image.asset(
+                                  BrandConfig.localSampleAssetForUrl(
+                                      item.photoUrl)!,
+                                  fit: BoxFit.contain,
+                                )
+                              : Image.network(
+                                  item.photoUrl,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (_, _, _) => Container(
+                              color: BrandConfig.blushSoft,
+                              alignment: Alignment.center,
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: <Widget>[
+                                  const Icon(
+                                    Icons.spa_outlined,
+                                    size: 40,
+                                    color: BrandConfig.roseDark,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    item.title,
+                                    style: Theme.of(context).textTheme.titleSmall,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildLookCard(TextTheme textTheme, LookModerationRecord record) {
     final item = record.item;
     final warnings = widget.adminService.evaluateLookPolicyWarnings(record);
@@ -303,22 +420,55 @@ class _LooksModerationViewState extends State<LooksModerationView> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                ClipRRect(
+                InkWell(
+                  key: Key('admin_look_photo_${item.id}'),
                   borderRadius: BorderRadius.circular(12),
-                  child: SizedBox(
-                    width: 76,
-                    height: 88,
-                    child: Image.network(
-                      item.photoUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Container(
-                        color: BrandConfig.blushSoft,
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.spa_outlined,
-                          color: BrandConfig.roseDark,
+                  onTap: () => _openLookLightbox(item),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Stack(
+                      children: <Widget>[
+                        SizedBox(
+                          width: 76,
+                          height: 88,
+                          child: BrandConfig.localSampleAssetForUrl(
+                                      item.photoUrl) !=
+                                  null
+                              ? Image.asset(
+                                  BrandConfig.localSampleAssetForUrl(
+                                      item.photoUrl)!,
+                                  fit: BoxFit.cover,
+                                )
+                              : Image.network(
+                                  item.photoUrl,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => Container(
+                              color: BrandConfig.blushSoft,
+                              alignment: Alignment.center,
+                              child: const Icon(
+                                Icons.spa_outlined,
+                                color: BrandConfig.roseDark,
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
+                        Positioned(
+                          right: 4,
+                          bottom: 4,
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: BrandConfig.espresso.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Icon(
+                              Icons.zoom_in_rounded,
+                              size: 12,
+                              color: BrandConfig.surfaceCard,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

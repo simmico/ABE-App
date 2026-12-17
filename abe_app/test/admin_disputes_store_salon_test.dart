@@ -185,6 +185,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(refundBtn);
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('admin_confirm_proceed_button')));
+      await tester.pumpAndSettle();
 
       expect(wallet.getClientWallet('client_naledi').balanceCents, equals(45000));
       expect(
@@ -202,6 +204,8 @@ void main() {
         '40',
       );
       await tester.tap(find.byKey(const Key('dispute_split_confirm_disp_split_600')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('admin_confirm_proceed_button')));
       await tester.pumpAndSettle();
 
       expect(wallet.getClientWallet('client_split').balanceCents, equals(24000));
@@ -272,6 +276,8 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(refundBtn);
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('admin_confirm_proceed_button')));
+        await tester.pumpAndSettle();
 
         expect(wallet.getClientWallet('client_naledi').balanceCents, equals(0));
         expect(directWriteCalled, isFalse);
@@ -284,6 +290,8 @@ void main() {
         // 2. Function succeeds -> mutates local state, sends resolutionNotes, skips direct write.
         shouldFailFn = false;
         await tester.tap(refundBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('admin_confirm_proceed_button')));
         await tester.pumpAndSettle();
 
         expect(
@@ -392,6 +400,15 @@ void main() {
       expect(find.text('Salon Calendar'), findsOneWidget);
       expect(find.byKey(const Key('salon_pick_date_button')), findsOneWidget);
       expect(find.byKey(const Key('salon_chair_card_1')), findsOneWidget);
+
+      // Select an open weekday (Tuesday) so the test never flakes on Sundays.
+      final now = DateTime.now();
+      final tuesdayOffset = (DateTime.tuesday - now.weekday + 7) % 7;
+      final tuesdayChip = find.byKey(Key('salon_date_chip_$tuesdayOffset'));
+      await tester.ensureVisible(tuesdayChip);
+      await tester.pumpAndSettle();
+      await tester.tap(tuesdayChip);
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('salon_add_walkin_button')));
       await tester.pumpAndSettle();

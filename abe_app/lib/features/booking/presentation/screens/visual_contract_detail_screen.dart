@@ -20,6 +20,10 @@ class VisualContractDetailScreen extends StatefulWidget {
   const VisualContractDetailScreen({
     super.key,
     required this.contract,
+    this.artistLooks,
+    this.allArtistLooks,
+    this.activeFilterLabel,
+    this.onActiveContractChanged,
     this.calculatorService = const BookingCalculatorService(),
     this.customModifiers,
     this.techSchedule,
@@ -33,6 +37,10 @@ class VisualContractDetailScreen extends StatefulWidget {
   });
 
   final VisualContractItem contract;
+  final List<VisualContractItem>? artistLooks;
+  final List<VisualContractItem>? allArtistLooks;
+  final String? activeFilterLabel;
+  final ValueChanged<VisualContractItem>? onActiveContractChanged;
   final BookingCalculatorService calculatorService;
   final List<BookingModifier>? customModifiers;
   final TechAvailabilitySchedule? techSchedule;
@@ -55,19 +63,100 @@ class VisualContractDetailScreen extends StatefulWidget {
 
 class _VisualContractDetailScreenState
     extends State<VisualContractDetailScreen> {
-  late final List<BookingModifier> _modifiers;
+  late List<BookingModifier> _modifiers;
   final Map<String, int> _selectedQuantities = <String, int>{};
+  late PageController _lookPageController;
+  bool _isFilterCleared = false;
+  int _activeLookIndex = 0;
+
+  List<VisualContractItem> get _filteredLooks {
+    final provided = widget.artistLooks;
+    if (provided != null && provided.isNotEmpty) {
+      return provided;
+    }
+    return <VisualContractItem>[widget.contract];
+  }
+
+  List<VisualContractItem> get _unfilteredLooks {
+    final provided = widget.allArtistLooks;
+    if (provided != null && provided.isNotEmpty) {
+      return provided;
+    }
+    return _filteredLooks;
+  }
+
+  List<VisualContractItem> get _visibleLooks =>
+      _isFilterCleared ? _unfilteredLooks : _filteredLooks;
+
+  VisualContractItem get _activeContract {
+    final looks = _visibleLooks;
+    return looks[_activeLookIndex.clamp(0, looks.length - 1)];
+  }
 
   @override
   void initState() {
     super.initState();
+    final initialLooks = _visibleLooks;
+    final foundIdx = initialLooks.indexWhere((l) => l.id == widget.contract.id);
+    _activeLookIndex = foundIdx >= 0 ? foundIdx : 0;
+    _lookPageController = PageController(
+      initialPage: _activeLookIndex,
+      viewportFraction: initialLooks.length > 1 ? 0.90 : 1.0,
+    );
     _modifiers = widget.customModifiers ??
-        widget.calculatorService.resolveModifiersForContract(widget.contract);
+        widget.calculatorService.resolveModifiersForContract(_activeContract);
+  }
+
+  @override
+  void dispose() {
+    _lookPageController.dispose();
+    super.dispose();
+  }
+
+  void _pruneSelectedQuantities() {
+    final validById = <String, BookingModifier>{
+      for (final mod in _modifiers) mod.id: mod,
+    };
+    _selectedQuantities.removeWhere((id, qty) => !validById.containsKey(id) || qty <= 0);
+    for (final entry in _selectedQuantities.entries.toList()) {
+      final mod = validById[entry.key]!;
+      _selectedQuantities[entry.key] = entry.value.clamp(0, mod.maxQuantity);
+    }
+  }
+
+  void _onLookSwiped(int newIndex) {
+    setState(() {
+      _activeLookIndex = newIndex;
+      _modifiers = widget.customModifiers ??
+          widget.calculatorService.resolveModifiersForContract(_activeContract);
+      _pruneSelectedQuantities();
+    });
+    widget.onActiveContractChanged?.call(_activeContract);
+  }
+
+  void _clearActiveFilter() {
+    final currentId = _activeContract.id;
+    final fullLooks = _unfilteredLooks;
+    final newIndex = fullLooks.indexWhere((l) => l.id == currentId);
+    final resolvedIndex = newIndex >= 0 ? newIndex : 0;
+    _lookPageController.dispose();
+    setState(() {
+      _isFilterCleared = true;
+      _activeLookIndex = resolvedIndex;
+      _lookPageController = PageController(
+        initialPage: resolvedIndex,
+        viewportFraction: fullLooks.length > 1 ? 0.90 : 1.0,
+      );
+      _modifiers = widget.customModifiers ??
+          widget.calculatorService.resolveModifiersForContract(_activeContract);
+      _pruneSelectedQuantities();
+    });
+    widget.onActiveContractChanged?.call(_activeContract);
   }
 
   BookingPriceQuote get _currentQuote {
     return widget.calculatorService.calculateQuote(
-      contract: widget.contract,
+      contract: _activeContract,
       modifiers: _modifiers,
       selectedQuantities: _selectedQuantities,
       chairFeeCents: widget.chairFeeCents,
@@ -96,10 +185,11 @@ class _VisualContractDetailScreenState
   }
 
   void _handleConfirmTap(BookingPriceQuote quote) {
+    widget.onActiveContractChanged?.call(_activeContract);
     if (widget.techSchedule != null && widget.onConfirmBookingWithSlot != null) {
       final venues = widget.approvedVenues.isNotEmpty
           ? widget.approvedVenues
-          : <String>[widget.contract.venueName];
+          : <String>[_activeContract.venueName];
       showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
@@ -108,7 +198,7 @@ class _VisualContractDetailScreenState
           return ClientSlotPickerSheet(
             schedule: widget.techSchedule!,
             totalServiceDurationMinutes: quote.totalDurationMinutes,
-            baseServiceDurationMinutes: widget.contract.baseDurationMinutes,
+            baseServiceDurationMinutes: _activeContract.baseDurationMinutes,
             availableVenues: venues,
             onAdjustExtras: () => Navigator.of(sheetContext).pop(),
             onSlotConfirmed: (_) {},
@@ -168,7 +258,7 @@ class _VisualContractDetailScreenState
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  '${widget.contract.title} with ${widget.contract.techDisplayName}',
+                  '${_activeContract.title} with ${_activeContract.techDisplayName}',
                   style: textTheme.titleMedium,
                 ),
                 const SizedBox(height: 16),
@@ -295,129 +385,291 @@ class _VisualContractDetailScreenState
   }
 
   Widget _buildContractHeroHeader(TextTheme textTheme) {
-    final item = widget.contract;
+    final item = _activeContract;
+    final looks = _visibleLooks;
+    final bool hasMultipleLooks = looks.length > 1;
     final isCertifiedPro = item.techTierBadge == TechTierBadge.certifiedPro;
+    final bool showFilterBanner = widget.activeFilterLabel != null &&
+        !_isFilterCleared &&
+        _unfilteredLooks.length > _filteredLooks.length;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: BrandConfig.surfaceCard,
-        borderRadius: BorderRadius.circular(BrandConfig.largeCardRadius),
-        border: Border.all(color: BrandConfig.borderWarm),
-        boxShadow: BrandConfig.softCardShadow,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (showFilterBanner) ...<Widget>[
           Container(
-            height: 220,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: <Color>[
-                  BrandConfig.blushSoft,
-                  Color(0xFFEED5D9),
-                  Color(0xFFE5C8C0),
-                ],
-              ),
+            key: const Key('detail_active_filter_banner'),
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: BrandConfig.blushSoft,
+              borderRadius: BorderRadius.circular(BrandConfig.inputRadius),
+              border: Border.all(color: BrandConfig.rosePrimary),
             ),
-            child: Stack(
-              fit: StackFit.expand,
+            child: Row(
               children: <Widget>[
-                Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Container(
-                        width: 64,
-                        height: 64,
-                        decoration: BoxDecoration(
-                          color: const Color(0xE6FFFFFF),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: BrandConfig.borderWarm),
-                        ),
-                        child: const Icon(
-                          Icons.spa_outlined,
-                          color: BrandConfig.roseDark,
-                          size: 32,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        item.styleCategory,
-                        style: const TextStyle(
-                          fontFamily: BrandConfig.bodyFontFamily,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: BrandConfig.espresso,
-                        ),
-                      ),
-                    ],
-                  ),
+                const Icon(
+                  Icons.filter_list_rounded,
+                  size: 18,
+                  color: BrandConfig.roseDark,
                 ),
-                Positioned(
-                  top: 14,
-                  left: 14,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: isCertifiedPro
-                          ? BrandConfig.espresso
-                          : BrandConfig.surfaceCard,
-                      borderRadius:
-                          BorderRadius.circular(BrandConfig.pillRadius),
-                      border: Border.all(
-                        color: isCertifiedPro
-                            ? BrandConfig.champagne
-                            : BrandConfig.borderWarm,
-                      ),
-                    ),
-                    child: Text(
-                      item.techTierBadge.label,
-                      style: TextStyle(
-                        fontFamily: BrandConfig.bodyFontFamily,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: isCertifiedPro
-                            ? BrandConfig.surfaceCard
-                            : BrandConfig.espresso,
-                      ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Currently showing filtered by ${widget.activeFilterLabel}',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: BrandConfig.espresso,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
-                Positioned(
-                  top: 14,
-                  right: 14,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: BrandConfig.surfaceCard,
-                      borderRadius:
-                          BorderRadius.circular(BrandConfig.pillRadius),
-                      border: Border.all(color: BrandConfig.borderWarm),
-                    ),
-                    child: Text(
-                      BrandConfig.cityDisplayNames[item.city] ?? item.city,
-                      style: const TextStyle(
-                        fontFamily: BrandConfig.bodyFontFamily,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: BrandConfig.espresso,
-                      ),
-                    ),
-                  ),
+                TextButton(
+                  key: const Key('detail_clear_filter_button'),
+                  onPressed: _clearActiveFilter,
+                  child: Text('Show all (${_unfilteredLooks.length})'),
                 ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
+        ],
+        Container(
+          decoration: BoxDecoration(
+            color: BrandConfig.surfaceCard,
+            borderRadius: BorderRadius.circular(BrandConfig.largeCardRadius),
+            border: Border.all(color: BrandConfig.borderWarm),
+            boxShadow: BrandConfig.softCardShadow,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              SizedBox(
+                height: 224,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    PageView.builder(
+                      key: const Key('detail_looks_pager'),
+                      controller: _lookPageController,
+                      padEnds: false,
+                      itemCount: looks.length,
+                      onPageChanged: _onLookSwiped,
+                      itemBuilder: (context, idx) {
+                        final look = looks[idx];
+                        final isLast = idx == looks.length - 1;
+                        return Padding(
+                          padding: EdgeInsets.only(
+                            right: hasMultipleLooks && !isLast ? 8 : 0,
+                          ),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: idx.isEven
+                                    ? const <Color>[
+                                        BrandConfig.blushSoft,
+                                        Color(0xFFEED5D9),
+                                        Color(0xFFE5C8C0),
+                                      ]
+                                    : const <Color>[
+                                        Color(0xFFF3E4E0),
+                                        Color(0xFFE9D2D6),
+                                        Color(0xFFE2C7BE),
+                                      ],
+                              ),
+                            ),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: <Widget>[
+                                Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      Container(
+                                        width: 64,
+                                        height: 64,
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xE6FFFFFF),
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: BrandConfig.borderWarm,
+                                          ),
+                                        ),
+                                        child: const Icon(
+                                          Icons.spa_outlined,
+                                          color: BrandConfig.roseDark,
+                                          size: 32,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        look.styleCategory,
+                                        style: const TextStyle(
+                                          fontFamily: BrandConfig.bodyFontFamily,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: BrandConfig.espresso,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (BrandConfig.localSampleAssetForUrl(
+                                        look.photoUrl) !=
+                                    null)
+                                  Positioned.fill(
+                                    child: Image.asset(
+                                      BrandConfig.localSampleAssetForUrl(
+                                          look.photoUrl)!,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) =>
+                                          const SizedBox.shrink(),
+                                    ),
+                                  )
+                                else if (look.photoUrl.trim().startsWith('http'))
+                                  Positioned.fill(
+                                    child: Image.network(
+                                      look.photoUrl.trim(),
+                                      fit: BoxFit.cover,
+                                      loadingBuilder:
+                                          (context, child, loadingProgress) {
+                                        if (loadingProgress == null) {
+                                          return child;
+                                        }
+                                        return const SizedBox.shrink();
+                                      },
+                                      errorBuilder: (_, _, _) =>
+                                          const SizedBox.shrink(),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    Positioned(
+                      top: 14,
+                      left: 14,
+                      child: IgnorePointer(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isCertifiedPro
+                                ? BrandConfig.espresso
+                                : BrandConfig.surfaceCard,
+                            borderRadius:
+                                BorderRadius.circular(BrandConfig.pillRadius),
+                            border: Border.all(
+                              color: isCertifiedPro
+                                  ? BrandConfig.champagne
+                                  : BrandConfig.borderWarm,
+                            ),
+                          ),
+                          child: Text(
+                            item.techTierBadge.label,
+                            style: TextStyle(
+                              fontFamily: BrandConfig.bodyFontFamily,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: isCertifiedPro
+                                  ? BrandConfig.surfaceCard
+                                  : BrandConfig.espresso,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      top: 14,
+                      right: 14,
+                      child: IgnorePointer(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: BrandConfig.surfaceCard,
+                            borderRadius:
+                                BorderRadius.circular(BrandConfig.pillRadius),
+                            border: Border.all(color: BrandConfig.borderWarm),
+                          ),
+                          child: Text(
+                            BrandConfig.cityDisplayNames[item.city] ??
+                                item.city,
+                            style: const TextStyle(
+                              fontFamily: BrandConfig.bodyFontFamily,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: BrandConfig.espresso,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (hasMultipleLooks)
+                      Positioned(
+                        right: 14,
+                        bottom: 12,
+                        child: IgnorePointer(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xD92B2123),
+                              borderRadius:
+                                  BorderRadius.circular(BrandConfig.pillRadius),
+                            ),
+                            child: Text(
+                              'Look ${_activeLookIndex + 1} of ${looks.length}',
+                              key: const Key('detail_look_counter'),
+                              style: const TextStyle(
+                                fontFamily: BrandConfig.bodyFontFamily,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (hasMultipleLooks)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      for (int i = 0; i < looks.length; i++)
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          margin: const EdgeInsets.symmetric(horizontal: 3),
+                          width: i == _activeLookIndex ? 16 : 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: i == _activeLookIndex
+                                ? BrandConfig.roseDark
+                                : BrandConfig.borderWarm,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
                 Text(
                   item.title,
                   style: textTheme.displaySmall,
@@ -460,11 +712,13 @@ class _VisualContractDetailScreenState
                     ),
                   ],
                 ),
-              ],
-            ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -478,7 +732,7 @@ class _VisualContractDetailScreenState
         ),
         const SizedBox(height: 4),
         Text(
-          'These are extras offered by ${widget.contract.techDisplayName}.',
+          'These are extras offered by ${_activeContract.techDisplayName}.',
           style: textTheme.bodyMedium,
         ),
         const SizedBox(height: 14),
@@ -537,20 +791,20 @@ class _VisualContractDetailScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
-                          Flexible(
-                            child: Text(
-                              modifier.name,
-                              style: const TextStyle(
-                                fontFamily: BrandConfig.bodyFontFamily,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: BrandConfig.espresso,
-                              ),
+                          Text(
+                            modifier.name,
+                            style: const TextStyle(
+                              fontFamily: BrandConfig.bodyFontFamily,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: BrandConfig.espresso,
                             ),
                           ),
-                          const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 9,
@@ -705,7 +959,7 @@ class _VisualContractDetailScreenState
           const SizedBox(height: 12),
           _BreakdownRow(
             label:
-                '${widget.contract.title} (${BrandConfig.formatDuration(widget.contract.baseDurationMinutes)})',
+                '${_activeContract.title} (${BrandConfig.formatDuration(_activeContract.baseDurationMinutes)})',
             value: 'R${quote.basePriceZar}',
           ),
           for (final item in quote.selectedLineItems) ...<Widget>[
@@ -762,6 +1016,8 @@ class _VisualContractDetailScreenState
                     children: <Widget>[
                       const Text(
                         'Total Price & Duration',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: BrandConfig.bodyFontFamily,
                           fontSize: 12,
@@ -772,45 +1028,50 @@ class _VisualContractDetailScreenState
                       const SizedBox(height: 2),
                       AnimatedSwitcher(
                         duration: const Duration(milliseconds: 180),
-                        child: Row(
+                        child: FittedBox(
                           key: ValueKey<String>(
                             '${quote.totalPayableZar}_${quote.totalDurationMinutes}',
                           ),
-                          children: <Widget>[
-                            Text(
-                              quote.formattedTotalPayable,
-                              key: const Key('booking_sticky_total_price'),
-                              style: const TextStyle(
-                                fontFamily: BrandConfig.bodyFontFamily,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700,
-                                color: BrandConfig.espresso,
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Text(
+                                quote.formattedTotalPayable,
+                                key: const Key('booking_sticky_total_price'),
+                                style: const TextStyle(
+                                  fontFamily: BrandConfig.bodyFontFamily,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w700,
+                                  color: BrandConfig.espresso,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            const Text(
-                              '•',
-                              style: TextStyle(
-                                fontFamily: BrandConfig.bodyFontFamily,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: BrandConfig.roseDark,
+                              const SizedBox(width: 8),
+                              const Text(
+                                '•',
+                                style: TextStyle(
+                                  fontFamily: BrandConfig.bodyFontFamily,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: BrandConfig.roseDark,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              BrandConfig.formatDuration(
-                                quote.totalDurationMinutes,
+                              const SizedBox(width: 8),
+                              Text(
+                                BrandConfig.formatDuration(
+                                  quote.totalDurationMinutes,
+                                ),
+                                key: const Key('booking_sticky_total_duration'),
+                                style: const TextStyle(
+                                  fontFamily: BrandConfig.bodyFontFamily,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: BrandConfig.roseDark,
+                                ),
                               ),
-                              key: const Key('booking_sticky_total_duration'),
-                              style: const TextStyle(
-                                fontFamily: BrandConfig.bodyFontFamily,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                                color: BrandConfig.roseDark,
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ],

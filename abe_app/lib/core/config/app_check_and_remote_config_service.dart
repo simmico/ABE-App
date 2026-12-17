@@ -11,6 +11,7 @@ class AbeRemoteConfigKeys {
   static const String stockUpSupplyStore = 'abe_flag_stockup_supply_store';
   static const String closedLoopWallet = 'abe_flag_closed_loop_wallet';
   static const String monthlyBeautyBox = 'abe_flag_monthly_beauty_box';
+  static const String appleSso = 'abe_flag_apple_sso';
   static const String softLaunchCities = 'abe_soft_launch_cities';
   static const String minimumSupportedVersion = 'abe_min_supported_version';
 
@@ -20,6 +21,7 @@ class AbeRemoteConfigKeys {
     stockUpSupplyStore: false,
     closedLoopWallet: true,
     monthlyBeautyBox: false,
+    appleSso: false,
     softLaunchCities: 'CPT,JHB',
     minimumSupportedVersion: '1.0.0',
   };
@@ -77,6 +79,7 @@ class AppCheckAndRemoteConfigService {
           FeatureFlagsService.closedLoopWallet,
       AbeRemoteConfigKeys.monthlyBeautyBox:
           FeatureFlagsService.monthlyBeautyBox,
+      AbeRemoteConfigKeys.appleSso: FeatureFlagsService.appleSso,
     };
 
     for (final entry in mapping.entries) {

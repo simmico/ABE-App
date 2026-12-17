@@ -4,7 +4,9 @@ import 'package:abe_app/core/config/app_check_and_remote_config_service.dart';
 import 'package:abe_app/core/config/app_environment.dart';
 import 'package:abe_app/core/config/feature_flags.dart';
 import 'package:abe_app/firebase_options.dart';
+import 'package:abe_app/main.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   group('Production Flavours, App Check & Remote Config (Item 18.1)', () {
@@ -177,6 +179,62 @@ void main() {
       final infoPlist = File('ios/Runner/Info.plist').readAsStringSync();
       expect(infoPlist.contains('NSCameraUsageDescription'), isTrue);
       expect(infoPlist.contains('NSFaceIDUsageDescription'), isTrue);
+    });
+
+    test('ALLOW_DEV_SWITCHER defaults strictly to false and is rejected in prod', () {
+      final devDefault = AbeEnvironmentConfig.fromDartDefines(envOverride: 'dev');
+      final stagingDefault =
+          AbeEnvironmentConfig.fromDartDefines(envOverride: 'staging');
+      final prodDefault = AbeEnvironmentConfig.fromDartDefines(
+        envOverride: 'prod',
+        peachEntityIdOverride: '8ac9a4ca_abe_prod_entity',
+        reCaptchaSiteKeyOverride: '6Lc_abe_prod_site_key',
+      );
+
+      expect(devDefault.allowDevSwitcher, isFalse);
+      expect(devDefault.isDevSwitcherAllowed, isFalse);
+      expect(stagingDefault.allowDevSwitcher, isFalse);
+      expect(stagingDefault.isDevSwitcherAllowed, isFalse);
+      expect(prodDefault.allowDevSwitcher, isFalse);
+      expect(prodDefault.isDevSwitcherAllowed, isFalse);
+
+      final devExplicit = AbeEnvironmentConfig.fromDartDefines(
+        envOverride: 'dev',
+        allowDevSwitcherOverride: true,
+      );
+      expect(devExplicit.allowDevSwitcher, isTrue);
+      expect(devExplicit.isDevSwitcherAllowed, isTrue);
+
+      expect(
+        () => AbeEnvironmentConfig.fromDartDefines(
+          envOverride: 'prod',
+          peachEntityIdOverride: '8ac9a4ca_abe_prod_entity',
+          reCaptchaSiteKeyOverride: '6Lc_abe_prod_site_key',
+          allowDevSwitcherOverride: true,
+        ),
+        throwsStateError,
+      );
+    });
+
+    testWidgets('AbeApp hides dev_switch_view_button by default and strictly in prod',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(const AbeApp());
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('dev_switch_view_button')), findsNothing);
+
+      final prodConfig = AbeEnvironmentConfig.fromDartDefines(
+        envOverride: 'prod',
+        peachEntityIdOverride: '8ac9a4ca_abe_prod_entity',
+        reCaptchaSiteKeyOverride: '6Lc_abe_prod_site_key',
+      );
+      await tester.pumpWidget(
+        AbeApp(
+          envConfigOverride: prodConfig,
+          allowDevSwitcher: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('dev_switch_view_button')), findsNothing);
     });
   });
 }

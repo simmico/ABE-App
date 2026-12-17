@@ -345,7 +345,12 @@ class _AdminShellScaffoldState extends State<AdminShellScaffold> {
             actorId: widget.actorId,
             actorUacGroup: _resolvedActorUacGroup,
           )
-          .where((t) => !t.isResolved)
+          .where((t) {
+            if (t.isResolved) return false;
+            if (_cityFilter == 'ALL') return true;
+            return widget.adminService.resolveCityForTech(t.techId) ==
+                _cityFilter;
+          })
           .length;
     } catch (_) {
       return 0;
@@ -706,6 +711,18 @@ class _AdminShellScaffoldState extends State<AdminShellScaffold> {
 
   Widget _buildTopContextBar(TextTheme textTheme, double width) {
     final compact = width < 960;
+    final searchField = TextField(
+      key: const Key('admin_global_search_input'),
+      controller: _searchController,
+      onChanged: (val) => setState(() => _searchQuery = val),
+      decoration: const InputDecoration(
+        hintText: 'Search artist, salon, ID...',
+        prefixIcon: Icon(Icons.search_rounded, size: 18),
+        isDense: true,
+        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      ),
+    );
+
     return Container(
       key: const Key('admin_top_context_bar'),
       constraints: const BoxConstraints(minHeight: 64),
@@ -716,73 +733,69 @@ class _AdminShellScaffoldState extends State<AdminShellScaffold> {
           bottom: BorderSide(color: BrandConfig.borderWarm),
         ),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          if (widget.onBack != null) ...<Widget>[
-            IconButton(
-              key: const Key('admin_centre_back_button'),
-              tooltip: 'Back',
-              icon: const Icon(Icons.arrow_back_rounded),
-              onPressed: widget.onBack,
-            ),
-            const SizedBox(width: 4),
-          ],
-          Expanded(
-            flex: 3,
-            child: Text(
-              _selectedWorkspace.label,
-              style: textTheme.displaySmall?.copyWith(fontSize: 24),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Flexible(
-            flex: 2,
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              alignment: WrapAlignment.end,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: <Widget>[
-                for (final code in const <String>['ALL', 'CPT', 'JHB'])
-                  ChoiceChip(
-                    key: Key('admin_city_filter_$code'),
-                    label: Text(code == 'ALL' ? 'All' : code),
-                    selected: _cityFilter == code,
-                    onSelected: (_) => setState(() => _cityFilter = code),
-                  ),
+          Row(
+            children: <Widget>[
+              if (widget.onBack != null) ...<Widget>[
+                IconButton(
+                  key: const Key('admin_centre_back_button'),
+                  tooltip: 'Back',
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  onPressed: widget.onBack,
+                ),
+                const SizedBox(width: 4),
               ],
-            ),
-          ),
-          if (!compact) ...<Widget>[
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 210,
-              child: TextField(
-                key: const Key('admin_global_search_input'),
-                controller: _searchController,
-                onChanged: (val) => setState(() => _searchQuery = val),
-                decoration: const InputDecoration(
-                  hintText: 'Search artist, salon, ID...',
-                  prefixIcon: Icon(Icons.search_rounded, size: 18),
-                  isDense: true,
-                  contentPadding:
-                      EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              Expanded(
+                flex: 3,
+                child: Text(
+                  _selectedWorkspace.label,
+                  style: textTheme.displaySmall?.copyWith(fontSize: 24),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-            ),
+              const SizedBox(width: 10),
+              Flexible(
+                flex: 2,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    for (final code in const <String>['ALL', 'CPT', 'JHB'])
+                      ChoiceChip(
+                        key: Key('admin_city_filter_$code'),
+                        label: Text(code == 'ALL' ? 'All' : code),
+                        selected: _cityFilter == code,
+                        onSelected: (_) => setState(() => _cityFilter = code),
+                      ),
+                  ],
+                ),
+              ),
+              if (!compact) ...<Widget>[
+                const SizedBox(width: 12),
+                SizedBox(width: 210, child: searchField),
+              ],
+              if (widget.adminService.globalDemoModeEnabled) ...<Widget>[
+                const SizedBox(width: 10),
+                const AdminStatusPill(
+                  key: Key('admin_demo_pill'),
+                  label: 'DEMO',
+                  background: BrandConfig.champagneSoft,
+                  borderColor: BrandConfig.champagne,
+                ),
+              ],
+              if (widget.appBarActions != null) ...widget.appBarActions!,
+            ],
+          ),
+          if (compact) ...<Widget>[
+            const SizedBox(height: 8),
+            searchField,
           ],
-          if (widget.adminService.globalDemoModeEnabled) ...<Widget>[
-            const SizedBox(width: 10),
-            const AdminStatusPill(
-              key: Key('admin_demo_pill'),
-              label: 'DEMO',
-              background: BrandConfig.champagneSoft,
-              borderColor: BrandConfig.champagne,
-            ),
-          ],
-          if (widget.appBarActions != null) ...widget.appBarActions!,
         ],
       ),
     );
@@ -1088,6 +1101,7 @@ class _AdminShellScaffoldState extends State<AdminShellScaffold> {
         return VouchersUacView(
           actorId: widget.actorId,
           adminService: widget.adminService,
+          cityFilter: _cityFilter,
           searchQuery: _searchQuery,
           repository: _repo,
           onSaveCoupon: widget.onSaveCoupon,

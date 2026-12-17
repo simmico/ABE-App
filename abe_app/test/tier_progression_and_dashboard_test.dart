@@ -116,5 +116,47 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+        'shows Pending Payout, Founding Artist 0%-fee progress, and handles appointment tap',
+        (WidgetTester tester) async {
+      final profile = TechProfile(
+        userId: 'tech_founding_1',
+        displayName: 'Zinhle M.',
+        tierBadge: TechTierBadge.rising,
+        verifiedStudioId: 'venue_cpt_claremont_01',
+        city: 'CPT',
+        completedBookingsCount: 2,
+      );
+      final snapshot = TechDashboardSnapshot.demo(profile: profile);
+      TechAppointmentSummary? tapped;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AbeTheme.lightTheme,
+          home: NailTechDashboardScreen(
+            snapshot: snapshot,
+            onAppointmentTap: (appt) => tapped = appt,
+          ),
+        ),
+      );
+
+      expect(find.byKey(const Key('pending_payout_tile')), findsOneWidget);
+      expect(find.text('R${snapshot.pendingPayoutZar}'), findsOneWidget);
+      expect(
+        find.byKey(const Key('founding_artist_progress_card')),
+        findsOneWidget,
+      );
+      expect(find.text('2 / 3 used'), findsOneWidget);
+
+      final apptCard = find.byKey(const Key('dashboard_appt_bk_today_02'));
+      await tester.scrollUntilVisible(apptCard, 200);
+      await tester.ensureVisible(apptCard);
+      await tester.pumpAndSettle();
+      await tester.tap(apptCard);
+      await tester.pumpAndSettle();
+
+      expect(tapped?.bookingId, 'bk_today_02');
+    });
   });
 }

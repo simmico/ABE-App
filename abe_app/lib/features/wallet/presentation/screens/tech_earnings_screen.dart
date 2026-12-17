@@ -6,20 +6,25 @@ import '../../domain/services/wallet_and_ledger_service.dart';
 
 /// Nail Technician Earnings & Booking Breakdown screen (Phase 1).
 ///
-/// Shows total earnings, next scheduled weekly payout, and a drill-down
-/// list of completed bookings with per-booking net earnings.
-/// (Instant Cash-Out and Stock-Up Store allowance are deferred to Phase 2.)
+/// Shows total earnings, next scheduled weekly Thursday Peach EFT payout,
+/// bank/FICA status, and a 3-line ledger drill-down per completed booking.
 class TechEarningsScreen extends StatefulWidget {
   const TechEarningsScreen({
     super.key,
     required this.techId,
     required this.walletService,
+    this.artistCompletedBookingsCount,
+    this.bankDetailsVerified,
+    this.bankAccountSummary,
     this.onBack,
     this.appBarActions,
   });
 
   final String techId;
   final WalletAndLedgerService walletService;
+  final int? artistCompletedBookingsCount;
+  final bool? bankDetailsVerified;
+  final String? bankAccountSummary;
   final VoidCallback? onBack;
   final List<Widget>? appBarActions;
 
@@ -30,14 +35,74 @@ class TechEarningsScreen extends StatefulWidget {
 class _TechEarningsScreenState extends State<TechEarningsScreen> {
   String _selectedFilter = 'all';
 
+  ({
+    double grossZar,
+    double platformFeeZar,
+    double salonChairFeeZar,
+    bool isFoundingZeroFee,
+    bool hasGroupedLedger,
+  }) _resolveBookingBreakdown(FinancialLedgerEntry entry) {
+    final bookingId = entry.bookingId?.trim() ?? '';
+    if (bookingId.isEmpty) {
+      return (
+        grossZar: entry.amountZar,
+        platformFeeZar: 0,
+        salonChairFeeZar: 0,
+        isFoundingZeroFee: false,
+        hasGroupedLedger: false,
+      );
+    }
+
+    FinancialLedgerEntry? platformEntry;
+    FinancialLedgerEntry? salonEntry;
+    for (final candidate in widget.walletService.ledgerEntries) {
+      if (candidate.bookingId != bookingId) continue;
+      if (candidate.entryType == LedgerEntryType.platformCommission) {
+        platformEntry = candidate;
+      } else if (candidate.entryType == LedgerEntryType.salonChairFeeCredit) {
+        salonEntry = candidate;
+      }
+    }
+
+    if (platformEntry == null && salonEntry == null) {
+      return (
+        grossZar: entry.amountZar,
+        platformFeeZar: 0,
+        salonChairFeeZar: 0,
+        isFoundingZeroFee: false,
+        hasGroupedLedger: false,
+      );
+    }
+
+    final platformFeeZar = platformEntry?.amountZar ?? 0.0;
+    final salonChairFeeZar = salonEntry?.amountZar ?? 0.0;
+    final isFoundingZeroFee = platformEntry != null &&
+        (platformEntry.amountZarCents == 0 ||
+            platformEntry.description.toLowerCase().contains('founding'));
+    final grossZar = entry.amountZar + platformFeeZar + salonChairFeeZar;
+
+    return (
+      grossZar: grossZar,
+      platformFeeZar: platformFeeZar,
+      salonChairFeeZar: salonChairFeeZar,
+      isFoundingZeroFee: isFoundingZeroFee,
+      hasGroupedLedger: true,
+    );
+  }
+
   void _showEntryBreakdownSheet(FinancialLedgerEntry entry) {
     final bool isBookingEarning =
         entry.entryType == LedgerEntryType.techPendingEarning;
     final double netZar = entry.amountZar;
-    final double estimatedGrossZar =
-        isBookingEarning ? (netZar / (1 - BrandConfig.platformFeeRate)) : netZar;
-    final double platformFeeZar =
-        isBookingEarning ? (estimatedGrossZar - netZar) : 0;
+    final breakdown = isBookingEarning
+        ? _resolveBookingBreakdown(entry)
+        : (
+            grossZar: netZar,
+            platformFeeZar: 0.0,
+            salonChairFeeZar: 0.0,
+            isFoundingZeroFee: false,
+            hasGroupedLedger: false,
+          );
 
     showModalBottomSheet<void>(
       context: context,
@@ -73,18 +138,31 @@ class _TechEarningsScreenState extends State<TechEarningsScreen> {
                   ),
                   child: Column(
                     children: <Widget>[
-                      if (isBookingEarning) ...<Widget>[
+                      if (isBookingEarning &&
+                          breakdown.hasGroupedLedger) ...<Widget>[
                         _detailRow(
                           textTheme,
-                          'Client Paid',
-                          'R${estimatedGrossZar.toStringAsFixed(2)}',
+                          'Client Paid (Gross)',
+                          'R${breakdown.grossZar.toStringAsFixed(2)}',
                         ),
                         const SizedBox(height: 8),
                         _detailRow(
                           textTheme,
-                          'Glossit Platform Fee (15%)',
-                          '-R${platformFeeZar.toStringAsFixed(2)}',
+                          breakdown.isFoundingZeroFee
+                              ? 'Glossit Platform Fee (0% Founding Promo)'
+                              : 'Glossit Platform Fee (15%)',
+                          breakdown.platformFeeZar == 0
+                              ? 'R0.00'
+                              : '-R${breakdown.platformFeeZar.toStringAsFixed(2)}',
                         ),
+                        if (breakdown.salonChairFeeZar > 0) ...<Widget>[
+                          const SizedBox(height: 8),
+                          _detailRow(
+                            textTheme,
+                            'Partner Salon Chair Fee',
+                            '-R${breakdown.salonChairFeeZar.toStringAsFixed(2)}',
+                          ),
+                        ],
                         const Divider(height: 20, color: BrandConfig.borderWarm),
                       ],
                       _detailRow(
@@ -118,13 +196,17 @@ class _TechEarningsScreenState extends State<TechEarningsScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: <Widget>[
-        Text(
-          label,
-          style: (isBold ? textTheme.titleSmall : textTheme.bodyMedium)?.copyWith(
-            fontWeight: isBold ? FontWeight.w700 : FontWeight.w500,
-            color: isBold ? BrandConfig.espresso : BrandConfig.textMuted,
+        Expanded(
+          child: Text(
+            label,
+            style: (isBold ? textTheme.titleSmall : textTheme.bodyMedium)
+                ?.copyWith(
+              fontWeight: isBold ? FontWeight.w700 : FontWeight.w500,
+              color: isBold ? BrandConfig.espresso : BrandConfig.textMuted,
+            ),
           ),
         ),
+        const SizedBox(width: 8),
         Text(
           value,
           style: (isBold ? textTheme.titleMedium : textTheme.bodyMedium)
@@ -182,6 +264,8 @@ class _TechEarningsScreenState extends State<TechEarningsScreen> {
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
           children: <Widget>[
             _buildSummaryCard(textTheme, acct, totalEarnedZar),
+            const SizedBox(height: 12),
+            _buildPayoutScheduleCard(textTheme, acct),
             const SizedBox(height: 18),
             Text('Booking Earnings', style: textTheme.headlineMedium),
             const SizedBox(height: 10),
@@ -290,11 +374,74 @@ class _TechEarningsScreenState extends State<TechEarningsScreen> {
     );
   }
 
+  Widget _buildPayoutScheduleCard(
+    TextTheme textTheme,
+    TechEarningsLedgerAccount acct,
+  ) {
+    final bool? verified = widget.bankDetailsVerified;
+    final String statusText = verified == true
+        ? 'Bank & FICA Verified'
+        : (verified == false
+            ? 'Bank & FICA Verification Pending'
+            : 'Verify bank & FICA details before Thursday payout');
+    final Color statusColor =
+        verified == true ? BrandConfig.sageSuccess : BrandConfig.champagne;
+
+    return Container(
+      key: const Key('tech_bank_payout_status_card'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: BrandConfig.surfaceCard,
+        borderRadius: BorderRadius.circular(BrandConfig.cardRadius),
+        border: Border.all(color: BrandConfig.borderWarm),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(Icons.account_balance_outlined, color: statusColor),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  statusText,
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: verified == true
+                        ? BrandConfig.sageSuccess
+                        : BrandConfig.espresso,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  widget.bankAccountSummary != null &&
+                          widget.bankAccountSummary!.trim().isNotEmpty
+                      ? '${widget.bankAccountSummary!.trim()} • Thursday Peach EFT batch'
+                      : 'Scheduled payouts run every Thursday via Peach Payments EFT.',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: BrandConfig.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSummaryCard(
     TextTheme textTheme,
     TechEarningsLedgerAccount acct,
     double totalEarnedZar,
   ) {
+    final completedCount = widget.artistCompletedBookingsCount;
+    final bool isFoundingPromo = completedCount != null &&
+        completedCount < BrandConfig.foundingArtistFreeBookingsLimit;
+    final String feeNote = isFoundingPromo
+        ? '0% Founding Promo ($completedCount/${BrandConfig.foundingArtistFreeBookingsLimit} used)'
+        : 'Peach Payments Thursday EFT';
+
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -373,7 +520,8 @@ class _TechEarningsScreenState extends State<TechEarningsScreen> {
                       ),
                     ),
                     Text(
-                      '85% net after 15% fee',
+                      feeNote,
+                      textAlign: TextAlign.end,
                       style: textTheme.bodySmall?.copyWith(
                         color: BrandConfig.textMuted,
                         fontSize: 11,

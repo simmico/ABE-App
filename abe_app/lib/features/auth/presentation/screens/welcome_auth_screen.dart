@@ -15,6 +15,10 @@ class WelcomeAuthScreen extends StatefulWidget {
     super.key,
     required this.onAuthenticated,
     required this.onBrowseFeedDirectly,
+    this.submitAuthOverride,
+    this.enableAppleSso,
+    this.googleSignInOverride,
+    this.appleSignInOverride,
   });
 
   final void Function({
@@ -25,6 +29,18 @@ class WelcomeAuthScreen extends StatefulWidget {
   }) onAuthenticated;
 
   final VoidCallback onBrowseFeedDirectly;
+  final Future<FirebaseAuthResult> Function({
+    required bool isRegisterMode,
+    required String fullName,
+    required String email,
+    required String password,
+    required String roleCode,
+  })? submitAuthOverride;
+  final bool? enableAppleSso;
+  final Future<FirebaseAuthResult> Function({required String roleCode})?
+      googleSignInOverride;
+  final Future<FirebaseAuthResult> Function({required String roleCode})?
+      appleSignInOverride;
 
   @override
   State<WelcomeAuthScreen> createState() => _WelcomeAuthScreenState();
@@ -36,11 +52,35 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
 
+  static final RegExp _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$');
+
   bool _isRegisterMode = true;
   bool _obscurePassword = true;
   bool _isSubmitting = false;
   AbeUacGroupId _selectedRole = AbeUacGroupId.client;
   String? _statusMessage;
+
+  bool get _isAppleSsoEnabled =>
+      widget.enableAppleSso ??
+      const bool.fromEnvironment('ENABLE_APPLE_SSO', defaultValue: false);
+
+  static String _sanitiseAuthError(String? raw, {required String fallback}) {
+    if (raw == null || raw.trim().isEmpty) return fallback;
+    var clean = raw
+        .replaceFirst(
+          RegExp(r'^(FirebaseAuthException|Exception|StateError|Error):\s*'),
+          '',
+        )
+        .replaceAll(RegExp(r'\[[^\]]+\]\s*'), '')
+        .replaceAll(RegExp(r'\s*\([a-z0-9_-]+\)'), '')
+        .trim();
+    if (clean.isEmpty ||
+        clean.toLowerCase().contains('firebase') ||
+        clean.toLowerCase().contains('stacktrace')) {
+      return fallback;
+    }
+    return clean;
+  }
 
   @override
   void dispose() {
@@ -69,24 +109,38 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
       _statusMessage = null;
     });
 
-    final result = _isRegisterMode
-        ? await FirebaseBackendService.instance.registerWithEmail(
-            fullName: cleanName.isEmpty ? 'Glossit Member' : cleanName,
-            email: cleanEmail,
-            password: password,
-            roleCode: _selectedRole.code,
-          )
-        : await FirebaseBackendService.instance.signInWithEmail(
-            email: cleanEmail,
-            password: password,
-          );
+    final FirebaseAuthResult result;
+    if (widget.submitAuthOverride != null) {
+      result = await widget.submitAuthOverride!(
+        isRegisterMode: _isRegisterMode,
+        fullName: cleanName.isEmpty ? 'Glossit Member' : cleanName,
+        email: cleanEmail,
+        password: password,
+        roleCode: _selectedRole.code,
+      );
+    } else {
+      result = _isRegisterMode
+          ? await FirebaseBackendService.instance.registerWithEmail(
+              fullName: cleanName.isEmpty ? 'Glossit Member' : cleanName,
+              email: cleanEmail,
+              password: password,
+              roleCode: _selectedRole.code,
+            )
+          : await FirebaseBackendService.instance.signInWithEmail(
+              email: cleanEmail,
+              password: password,
+            );
+    }
 
     if (!mounted) return;
     if (!result.success) {
       setState(() {
         _isSubmitting = false;
-        _statusMessage =
-            result.errorMessage ?? 'Authentication failed. Please try again.';
+        _statusMessage = _sanitiseAuthError(
+          result.errorMessage,
+          fallback:
+              'We could not sign you in right now. Please check your details and try again.',
+        );
       });
       return;
     }
@@ -106,7 +160,75 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
     );
   }
 
+  Future<void> _submitSso({required bool isApple}) async {
+    if (_isSubmitting) return;
+    setState(() {
+      _isSubmitting = true;
+      _statusMessage = null;
+    });
+
+    final FirebaseAuthResult result;
+    try {
+      if (isApple) {
+        result = widget.appleSignInOverride != null
+            ? await widget.appleSignInOverride!(roleCode: _selectedRole.code)
+            : await FirebaseBackendService.instance.signInWithApple(
+                roleCode: _selectedRole.code,
+                enabled: _isAppleSsoEnabled,
+              );
+      } else {
+        result = widget.googleSignInOverride != null
+            ? await widget.googleSignInOverride!(roleCode: _selectedRole.code)
+            : await FirebaseBackendService.instance.signInWithGoogle(
+                roleCode: _selectedRole.code,
+              );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _statusMessage = _sanitiseAuthError(
+          e.toString(),
+          fallback:
+              'We could not complete sign-in right now. Please try again.',
+        );
+      });
+      return;
+    }
+
+    if (!mounted) return;
+    if (!result.success) {
+      setState(() {
+        _isSubmitting = false;
+        _statusMessage = _sanitiseAuthError(
+          result.errorMessage,
+          fallback:
+              'We could not complete sign-in right now. Please try again.',
+        );
+      });
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = false;
+      _statusMessage = null;
+    });
+
+    final cleanName = result.displayName?.trim();
+    final resolvedName = (cleanName != null && cleanName.isNotEmpty)
+        ? cleanName
+        : 'Glossit Member';
+
+    widget.onAuthenticated(
+      fullName: resolvedName,
+      email: (result.email ?? '').trim(),
+      isNewRegistration: result.isNewUser,
+      selectedRole: _selectedRole,
+    );
+  }
+
   Future<void> _showForgotPasswordDialog() async {
+    if (_isSubmitting) return;
     final resetController = TextEditingController(
       text: _emailController.text.trim(),
     );
@@ -156,7 +278,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                       resetController.text,
                       maxLength: 140,
                     );
-                    if (!clean.contains('@') || !clean.contains('.')) {
+                    if (!_emailRegex.hasMatch(clean)) {
                       setDialogState(() {
                         dialogError = 'Please enter a valid email address.';
                       });
@@ -179,10 +301,16 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
       final err =
           await FirebaseBackendService.instance.sendPasswordResetEmail(sentEmail);
       if (!mounted) return;
+      final cleanErr = err == null
+          ? null
+          : _sanitiseAuthError(
+              err,
+              fallback: 'Could not send the password reset email right now.',
+            );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            err ??
+            cleanErr ??
                 'If an account exists for $sentEmail, we have sent a password reset link.',
           ),
         ),
@@ -263,7 +391,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                                 value ?? '',
                                 maxLength: 140,
                               );
-                              if (!clean.contains('@') || !clean.contains('.')) {
+                              if (!_emailRegex.hasMatch(clean)) {
                                 return 'Please enter a valid email address.';
                               }
                               return null;
@@ -309,7 +437,9 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                               alignment: Alignment.centerRight,
                               child: TextButton(
                                 key: const Key('auth_forgot_password_button'),
-                                onPressed: _showForgotPasswordDialog,
+                                onPressed: _isSubmitting
+                                    ? null
+                                    : _showForgotPasswordDialog,
                                 child: const Text('Forgot password?'),
                               ),
                             ),
@@ -318,6 +448,7 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                             const SizedBox(height: 12),
                             Text(
                               _statusMessage!,
+                              key: const Key('auth_status_message'),
                               style: textTheme.bodyMedium?.copyWith(
                                 color: BrandConfig.errorTerracotta,
                                 fontWeight: FontWeight.w600,
@@ -327,15 +458,130 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                           const SizedBox(height: 22),
                           ElevatedButton(
                             key: const Key('auth_submit_button'),
-                            onPressed: _submitForm,
-                            child: Text(
-                              _isRegisterMode ? 'Continue Setup' : 'Sign In',
-                            ),
+                            onPressed: _isSubmitting ? null : _submitForm,
+                            child: _isSubmitting
+                                ? const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.2,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      SizedBox(width: 10),
+                                      Text('Please wait...'),
+                                    ],
+                                  )
+                                : Text(
+                                    _isRegisterMode ? 'Continue Setup' : 'Sign In',
+                                  ),
                           ),
+                          const SizedBox(height: 18),
+                          Row(
+                            children: <Widget>[
+                              const Expanded(
+                                child: Divider(
+                                  color: BrandConfig.borderWarm,
+                                  thickness: 1,
+                                ),
+                              ),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 12),
+                                child: Text(
+                                  'or continue with',
+                                  style: textTheme.bodySmall?.copyWith(
+                                    color: BrandConfig.textMuted,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              const Expanded(
+                                child: Divider(
+                                  color: BrandConfig.borderWarm,
+                                  thickness: 1,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          OutlinedButton.icon(
+                            key: const Key('auth_google_sso_button'),
+                            onPressed: _isSubmitting
+                                ? null
+                                : () => _submitSso(isApple: false),
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: BrandConfig.surfaceCard,
+                              foregroundColor: BrandConfig.espresso,
+                              side: const BorderSide(
+                                color: BrandConfig.borderWarm,
+                                width: 1.2,
+                              ),
+                              minimumSize: const Size(double.infinity, 50),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  BrandConfig.inputRadius,
+                                ),
+                              ),
+                            ),
+                            icon: Container(
+                              width: 22,
+                              height: 22,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: BrandConfig.blushSoft,
+                                borderRadius: BorderRadius.circular(
+                                  BrandConfig.pillRadius,
+                                ),
+                                border: Border.all(
+                                  color: BrandConfig.borderWarm,
+                                ),
+                              ),
+                              child: const Text(
+                                'G',
+                                style: TextStyle(
+                                  fontFamily: BrandConfig.bodyFontFamily,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: BrandConfig.espresso,
+                                ),
+                              ),
+                            ),
+                            label: const Text('Continue with Google'),
+                          ),
+                          if (_isAppleSsoEnabled) ...<Widget>[
+                            const SizedBox(height: 10),
+                            ElevatedButton.icon(
+                              key: const Key('auth_apple_sso_button'),
+                              onPressed: _isSubmitting
+                                  ? null
+                                  : () => _submitSso(isApple: true),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: BrandConfig.espresso,
+                                foregroundColor: BrandConfig.surfaceCard,
+                                disabledBackgroundColor: BrandConfig.borderWarm,
+                                disabledForegroundColor: BrandConfig.textMuted,
+                                elevation: 0,
+                                minimumSize: const Size(double.infinity, 50),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    BrandConfig.inputRadius,
+                                  ),
+                                ),
+                              ),
+                              icon: const Icon(Icons.apple, size: 20),
+                              label: const Text('Continue with Apple'),
+                            ),
+                          ],
                           const SizedBox(height: 12),
                           OutlinedButton.icon(
                             key: const Key('auth_browse_feed_button'),
-                            onPressed: widget.onBrowseFeedDirectly,
+                            onPressed: _isSubmitting
+                                ? null
+                                : widget.onBrowseFeedDirectly,
                             icon: const Icon(Icons.auto_awesome_outlined, size: 18),
                             label: const Text(
                               'Browse Nail Portfolios (CPT & JHB)',
@@ -436,7 +682,9 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
               selected: selected,
               child: InkWell(
                 key: Key('auth_role_${roleId.name}'),
-                onTap: () => setState(() => _selectedRole = roleId),
+                onTap: _isSubmitting
+                    ? null
+                    : () => setState(() => _selectedRole = roleId),
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
@@ -555,7 +803,12 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
               key: const Key('auth_tab_register'),
               label: 'Create Account',
               isSelected: _isRegisterMode,
-              onTap: () => setState(() => _isRegisterMode = true),
+              onTap: _isSubmitting
+                  ? null
+                  : () => setState(() {
+                        _isRegisterMode = true;
+                        _statusMessage = null;
+                      }),
             ),
           ),
           Expanded(
@@ -563,7 +816,12 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
               key: const Key('auth_tab_sign_in'),
               label: 'Sign In',
               isSelected: !_isRegisterMode,
-              onTap: () => setState(() => _isRegisterMode = false),
+              onTap: _isSubmitting
+                  ? null
+                  : () => setState(() {
+                        _isRegisterMode = false;
+                        _statusMessage = null;
+                      }),
             ),
           ),
         ],
@@ -613,7 +871,7 @@ class _ModeTabButton extends StatelessWidget {
 
   final String label;
   final bool isSelected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {

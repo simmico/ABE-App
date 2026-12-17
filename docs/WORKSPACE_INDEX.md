@@ -27,7 +27,7 @@
 | `brand/` | Locked Glossit identity (`BRAND_GUIDELINES.md`, Icon 01 & wordmark SVGs/PNGs, prototypes `glossit_brand_board.html` & `glossit_splash_demo.html`, archived `explorations/`). | Icon 01 and *Alex Brush* + *Cormorant Garamond* + *Plus Jakarta Sans* are locked. |
 | `ops/` | Ground operations, 6-standard Certified Pro rubric, Empty Chair Salon Pitch, Outreach Playbook, NotebookLM synthesis, EGM Findings Log, Peach launch guide, and Rio's side-ops tracker. | Tracked in root Git repo; sync copy changes with `founder-hub/data/scripts.json` when scripts change. |
 | `docs/archive/` | Read-only completed historical plans (`PHASE_2_UI_POLISH_PLAN.md`, `ROADMAP_TECH.md`, `PROJECT STRATEGIC BLUEPRINT_ Aqeelah’s Beauty Empire.pdf`, `chats/CHAT_0..5`, `chats/CHAT_BRAND_STUDIO.md`). | **Historical only.** Never treat archived files as active requirements. |
-| `.agents/skills/` | Project-local skills (`abe-*`, `glossit-egm-gate`, `ponytail`, `ponytail-review`, `brand`, `design*`, `ui-*`, `banner-design`, `slides`). | Read matching skills before starting work per `AGENTS.md`. |
+| `.agents/skills/` | Project-local skills (`abe-*`, `glossit-egm-gate`, `ponytail`, `ponytail-review`). | Read matching skills before starting work per `AGENTS.md`. |
 | Root Firebase configs | `.firebaserc`, `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `storage.rules`. | **Mandatory:** All edits to `firestore.rules` (and aligned `storage.rules`) must be delegated to `firestore-rules-author` and audited via `firebase-security-rules-auditor`. |
 
 ---

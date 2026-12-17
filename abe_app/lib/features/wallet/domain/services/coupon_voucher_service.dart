@@ -66,6 +66,8 @@ class CouponVoucherService {
   final Map<String, PromoCouponRecord> _coupons = <String, PromoCouponRecord>{};
   final Map<String, Map<String, int>> _userRedemptionCounts =
       <String, Map<String, int>>{};
+  final Map<String, Set<String>> _savedVoucherCodesByUser =
+      <String, Set<String>>{};
   final Map<String, List<DateTime>> _validationAttemptsByActor =
       <String, List<DateTime>>{};
   final Map<String, VoucherValidationOutcome> _redemptionsByKey =
@@ -74,6 +76,138 @@ class CouponVoucherService {
 
   List<PromoCouponRecord> get allCoupons =>
       List<PromoCouponRecord>.unmodifiable(_coupons.values);
+
+  /// Returns active, unexhausted, non-expired vouchers usable by [userId],
+  /// sorted by soonest expiry first (`expiresAtUtc` ascending, with non-expiring
+  /// vouchers placed last).
+  List<PromoCouponRecord> availableVouchersForUser(String userId) {
+    final cleanUserId = InputSanitiser.sanitiseText(userId, maxLength: 128);
+    final now = _clock().toUtc();
+    final savedCodes = _savedVoucherCodesByUser[cleanUserId] ?? const <String>{};
+    final userCounts =
+        _userRedemptionCounts[cleanUserId] ?? const <String, int>{};
+
+    final eligible = _coupons.values.where((v) {
+      if (!v.isActive) return false;
+      if (v.currentRedemptions >= v.maxRedemptions) return false;
+      if (v.expiresAtUtc != null && now.isAfter(v.expiresAtUtc!)) return false;
+      if (v.assignedToUserId != null && v.assignedToUserId != cleanUserId) {
+        return false;
+      }
+      final usedByUser = userCounts[v.code] ?? 0;
+      if (usedByUser >= v.perUserLimit) return false;
+      return v.assignedToUserId == cleanUserId ||
+          savedCodes.contains(v.code) ||
+          v.assignedToUserId == null;
+    }).toList();
+
+    eligible.sort((a, b) {
+      final aExp = a.expiresAtUtc;
+      final bExp = b.expiresAtUtc;
+      if (aExp != null && bExp != null) {
+        final cmp = aExp.compareTo(bExp);
+        if (cmp != 0) return cmp;
+      } else if (aExp != null && bExp == null) {
+        return -1;
+      } else if (aExp == null && bExp != null) {
+        return 1;
+      }
+      return a.code.compareTo(b.code);
+    });
+    return List<PromoCouponRecord>.unmodifiable(eligible);
+  }
+
+  /// Validates and saves a voucher code onto [userId]'s wallet for one-tap
+  /// selection at checkout.
+  VoucherValidationOutcome saveVoucherToUserWallet({
+    required String rawCode,
+    required String userId,
+  }) {
+    final now = _clock().toUtc();
+    final cleanUserId = InputSanitiser.sanitiseText(userId, maxLength: 128);
+    if (cleanUserId.isEmpty) {
+      return const VoucherValidationOutcome(
+        valid: false,
+        discountZar: 0,
+        message: 'Sign in to add a voucher to your wallet.',
+      );
+    }
+    if (_isRateLimited(cleanUserId, now)) {
+      return const VoucherValidationOutcome(
+        valid: false,
+        discountZar: 0,
+        rateLimited: true,
+        message:
+            'Too many voucher checks in a short time. Please wait 5 minutes before trying again.',
+      );
+    }
+
+    late final String cleanCode;
+    try {
+      cleanCode = InputSanitiser.sanitiseVoucherCode(rawCode);
+    } catch (_) {
+      return const VoucherValidationOutcome(
+        valid: false,
+        discountZar: 0,
+        message: 'Enter a valid promo or apology voucher code.',
+      );
+    }
+
+    final coupon = _coupons[cleanCode];
+    if (coupon == null) {
+      return VoucherValidationOutcome(
+        valid: false,
+        discountZar: 0,
+        message: 'Voucher code $cleanCode was not found.',
+      );
+    }
+    if (!coupon.isActive) {
+      return VoucherValidationOutcome(
+        valid: false,
+        discountZar: 0,
+        message: 'Voucher $cleanCode is no longer active.',
+      );
+    }
+    if (coupon.expiresAtUtc != null && now.isAfter(coupon.expiresAtUtc!)) {
+      return VoucherValidationOutcome(
+        valid: false,
+        discountZar: 0,
+        message: 'Voucher $cleanCode has expired.',
+      );
+    }
+    if (coupon.currentRedemptions >= coupon.maxRedemptions) {
+      return VoucherValidationOutcome(
+        valid: false,
+        discountZar: 0,
+        message: 'Voucher $cleanCode has reached its redemption limit.',
+      );
+    }
+    if (coupon.assignedToUserId != null &&
+        coupon.assignedToUserId != cleanUserId) {
+      return VoucherValidationOutcome(
+        valid: false,
+        discountZar: 0,
+        message: 'Voucher $cleanCode is assigned to another account.',
+      );
+    }
+    final usedByUser = _userRedemptionCounts[cleanUserId]?[cleanCode] ?? 0;
+    if (usedByUser >= coupon.perUserLimit) {
+      return VoucherValidationOutcome(
+        valid: false,
+        discountZar: 0,
+        message: 'You have already used voucher $cleanCode.',
+      );
+    }
+
+    _savedVoucherCodesByUser
+        .putIfAbsent(cleanUserId, () => <String>{})
+        .add(cleanCode);
+    return VoucherValidationOutcome(
+      valid: true,
+      discountZar: coupon.discountValue,
+      message: 'Voucher $cleanCode added to your wallet. Select it at checkout.',
+    );
+  }
 
   /// Replaces cached vouchers with live Firestore records, optionally falling back
   /// to demo seed vouchers when [fallbackToDemoSeed] is true.

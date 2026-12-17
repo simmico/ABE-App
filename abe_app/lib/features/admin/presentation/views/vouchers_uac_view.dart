@@ -7,6 +7,7 @@ import '../../../../core/utils/input_sanitiser.dart';
 import '../../../wallet/domain/models/wallet_ledger_models.dart';
 import '../../data/admin_firestore_repository.dart';
 import '../../domain/services/admin_command_service.dart';
+import '../widgets/admin_inspector_drawer.dart';
 import '../widgets/warm_metric_card.dart';
 
 /// Workspace 6: Vouchers, Team & Access
@@ -18,6 +19,7 @@ class VouchersUacView extends StatefulWidget {
     super.key,
     required this.actorId,
     required this.adminService,
+    this.cityFilter = 'ALL',
     required this.searchQuery,
     this.repository,
     this.onSaveCoupon,
@@ -29,6 +31,7 @@ class VouchersUacView extends StatefulWidget {
 
   final String actorId;
   final AdminCommandService adminService;
+  final String cityFilter;
   final String searchQuery;
   final AdminFirestoreRepository? repository;
   final Future<FirebaseWriteResult> Function(PromoCouponRecord coupon)?
@@ -51,7 +54,23 @@ class VouchersUacView extends StatefulWidget {
 
 class _VouchersUacViewState extends State<VouchersUacView> {
   String _selectedGroupId = AbeUacGroupId.supportAgent.code;
+  late String _inviteCity;
   VoucherDiscountType _couponDiscountType = VoucherDiscountType.fixedZar;
+
+  @override
+  void initState() {
+    super.initState();
+    _inviteCity = widget.cityFilter == 'JHB' ? 'JHB' : 'CPT';
+  }
+
+  @override
+  void didUpdateWidget(covariant VouchersUacView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cityFilter != widget.cityFilter &&
+        (widget.cityFilter == 'CPT' || widget.cityFilter == 'JHB')) {
+      _inviteCity = widget.cityFilter;
+    }
+  }
 
   final TextEditingController _customGroupNameController =
       TextEditingController();
@@ -164,6 +183,7 @@ class _VouchersUacViewState extends State<VouchersUacView> {
             .toList(),
       );
       if (res != null && !res.success) {
+        widget.adminService.removeCustomUacGroup(created.groupId);
         if (mounted) setState(() {});
         widget.onNotifyFeedback?.call(
           res.errorMessage ?? 'Could not persist UAC group to Firestore.',
@@ -214,10 +234,11 @@ class _VouchersUacViewState extends State<VouchersUacView> {
         displayName: name,
         email: email,
         uacGroupId: _selectedGroupId,
-        city: 'CPT',
+        city: _inviteCity,
       );
       final res = await widget.repository?.saveStaffMember(invited);
       if (res != null && !res.success) {
+        widget.adminService.removeStaffMember(invited.userId);
         if (mounted) setState(() {});
         widget.onNotifyFeedback?.call(
           res.errorMessage ?? 'Could not save staff directory member.',
@@ -230,7 +251,12 @@ class _VouchersUacViewState extends State<VouchersUacView> {
       _inviteEmailController.clear();
       if (mounted) setState(() {});
       widget.onNotifyFeedback?.call(
-        'Invited ${invited.displayName} into $_selectedGroupId.',
+        'Invited ${invited.displayName} (${invited.city}) into $_selectedGroupId.',
+      );
+    } on ArgumentError {
+      widget.onNotifyFeedback?.call(
+        'Enter a valid staff name and email address.',
+        isError: true,
       );
     } catch (_) {
       widget.onNotifyFeedback?.call(
@@ -267,15 +293,15 @@ class _VouchersUacViewState extends State<VouchersUacView> {
         .toList();
 
     final groups = widget.adminService.groups;
-    final staff = widget.adminService.staffMembers
-        .where(
-          (m) =>
-              q.isEmpty ||
-              m.displayName.toLowerCase().contains(q) ||
-              m.email.toLowerCase().contains(q) ||
-              m.uacGroupId.toLowerCase().contains(q),
-        )
-        .toList();
+    final staff = widget.adminService.staffMembers.where((m) {
+      if (widget.cityFilter != 'ALL' && m.city != widget.cityFilter) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      return m.displayName.toLowerCase().contains(q) ||
+          m.email.toLowerCase().contains(q) ||
+          m.uacGroupId.toLowerCase().contains(q);
+    }).toList();
     final logs = widget.adminService.auditLogs.reversed.toList();
     final activeGroupPerms =
         widget.adminService.uacMatrix.permissionsForGroup(_selectedGroupId);
@@ -431,6 +457,18 @@ class _VouchersUacViewState extends State<VouchersUacView> {
                           key: Key('coupon_active_switch_${coupon.code}'),
                           value: coupon.isActive,
                           onChanged: (next) async {
+                            if (!next) {
+                              final confirmed =
+                                  await AdminInspectorDrawer.confirmAction(
+                                context: context,
+                                title: 'Deactivate Promo Code?',
+                                message:
+                                    'Deactivate ${coupon.code} so clients can no longer redeem it at checkout?',
+                                confirmLabel: 'Deactivate',
+                                isDestructive: true,
+                              );
+                              if (!confirmed || !mounted) return;
+                            }
                             try {
                               final updated = next
                                   ? widget.adminService.toggleCouponActive(
@@ -443,6 +481,16 @@ class _VouchersUacViewState extends State<VouchersUacView> {
                                       code: coupon.code,
                                     );
                               setState(() {});
+                              void rollback() {
+                                widget.adminService.toggleCouponActive(
+                                  actorId: widget.actorId,
+                                  code: coupon.code,
+                                  isActive: !next,
+                                );
+                              }
+
+                              final msg =
+                                  '${next ? 'Activated' : 'Revoked'} ${updated.code}.';
                               if (widget.onSyncWrite != null) {
                                 await widget.onSyncWrite!(
                                   persist: widget.onSetCouponActive != null
@@ -451,16 +499,27 @@ class _VouchersUacViewState extends State<VouchersUacView> {
                                             isActive: next,
                                           )
                                       : null,
-                                  successMessage:
-                                      '${next ? 'Activated' : 'Revoked'} ${updated.code}.',
-                                  onFailureRollback: () {
-                                    widget.adminService.toggleCouponActive(
-                                      actorId: widget.actorId,
-                                      code: coupon.code,
-                                      isActive: !next,
-                                    );
-                                  },
+                                  successMessage: msg,
+                                  onFailureRollback: rollback,
                                 );
+                              } else if (widget.onSetCouponActive != null) {
+                                final res = await widget.onSetCouponActive!(
+                                  voucherId: updated.id,
+                                  isActive: next,
+                                );
+                                if (!res.success) {
+                                  rollback();
+                                  if (mounted) setState(() {});
+                                  widget.onNotifyFeedback?.call(
+                                    res.errorMessage ??
+                                        'Could not update coupon.',
+                                    isError: true,
+                                  );
+                                  return;
+                                }
+                                widget.onNotifyFeedback?.call(msg);
+                              } else {
+                                widget.onNotifyFeedback?.call(msg);
                               }
                             } catch (_) {
                               widget.onNotifyFeedback?.call(
@@ -515,6 +574,19 @@ class _VouchersUacViewState extends State<VouchersUacView> {
                         label: Text(perm),
                         selected: activeGroupPerms.contains(perm),
                         onSelected: (enabled) async {
+                          final confirmed =
+                              await AdminInspectorDrawer.confirmAction(
+                            context: context,
+                            title: enabled
+                                ? 'Grant UAC Permission?'
+                                : 'Revoke UAC Permission?',
+                            message:
+                                '${enabled ? 'Grant' : 'Revoke'} "$perm" on group "$_selectedGroupId"?',
+                            confirmLabel: enabled ? 'Grant' : 'Revoke',
+                            isDestructive: !enabled,
+                          );
+                          if (!confirmed || !mounted) return;
+
                           try {
                             widget.adminService.toggleGroupPermission(
                               actorId: widget.actorId,
@@ -615,18 +687,37 @@ class _VouchersUacViewState extends State<VouchersUacView> {
                 controller: _inviteEmailController,
                 decoration: const InputDecoration(labelText: 'Staff Email'),
               );
+              final cityField = DropdownButtonFormField<String>(
+                key: const Key('admin_invite_city_dropdown'),
+                initialValue: _inviteCity,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'City'),
+                items: const <DropdownMenuItem<String>>[
+                  DropdownMenuItem(value: 'CPT', child: Text('CPT')),
+                  DropdownMenuItem(value: 'JHB', child: Text('JHB')),
+                ],
+                onChanged: (val) {
+                  if (val != null) setState(() => _inviteCity = val);
+                },
+              );
               final inviteBtn = ElevatedButton(
                 key: const Key('admin_invite_staff_button'),
                 onPressed: _handleInviteStaff,
                 child: const Text('Invite'),
               );
-              if (constraints.maxWidth < 500) {
+              if (constraints.maxWidth < 580) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     nameField,
                     const SizedBox(height: 8),
-                    emailField,
+                    Row(
+                      children: <Widget>[
+                        Expanded(flex: 2, child: emailField),
+                        const SizedBox(width: 8),
+                        Expanded(child: cityField),
+                      ],
+                    ),
                     const SizedBox(height: 8),
                     inviteBtn,
                   ],
@@ -637,6 +728,8 @@ class _VouchersUacViewState extends State<VouchersUacView> {
                   Expanded(child: nameField),
                   const SizedBox(width: 8),
                   Expanded(child: emailField),
+                  const SizedBox(width: 8),
+                  SizedBox(width: 128, child: cityField),
                   const SizedBox(width: 8),
                   inviteBtn,
                 ],
@@ -669,6 +762,17 @@ class _VouchersUacViewState extends State<VouchersUacView> {
                       OutlinedButton(
                         key: Key('revoke_staff_${member.userId}'),
                         onPressed: () async {
+                          final confirmed =
+                              await AdminInspectorDrawer.confirmAction(
+                            context: context,
+                            title: 'Revoke Staff Access?',
+                            message:
+                                'Immediately revoke admin/staff permissions for ${member.displayName} (${member.uacGroupId})?',
+                            confirmLabel: 'Revoke Access',
+                            isDestructive: true,
+                          );
+                          if (!confirmed || !mounted) return;
+
                           try {
                             final updated =
                                 widget.adminService.revokeStaffAccess(

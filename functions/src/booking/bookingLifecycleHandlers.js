@@ -28,6 +28,12 @@ function isValidFirebaseStorageHttpsUrl(url) {
   if (typeof url !== 'string') return false;
   const trimmed = url.trim();
   if (trimmed.length < 10 || trimmed.length > 500) return false;
+  if (
+    process.env.FUNCTIONS_EMULATOR === 'true' &&
+    /^http:\/\/(127\.0\.0\.1|localhost|10\.0\.2\.2):9199\//.test(trimmed)
+  ) {
+    return true;
+  }
   return (
     trimmed.startsWith('https://firebasestorage.googleapis.com/') ||
     trimmed.startsWith('https://storage.googleapis.com/') ||

@@ -341,7 +341,21 @@ void main() {
       );
       final legacyPayload =
           FirebaseBackendService.buildTechProfileFirestorePayload(profile);
-      expect(legacyPayload.containsKey('defaultExtras'), isFalse);
+      expect(legacyPayload['defaultExtras'], isList);
+      expect(legacyPayload['defaultExtras'], hasLength(1));
+
+      final emptyExtrasProfile = TechProfile(
+        userId: 'tech_cpt_02',
+        displayName: 'Nadia Jacobs',
+        tierBadge: TechTierBadge.certifiedPro,
+        verifiedStudioId: 'venue_1',
+        city: 'CPT',
+      );
+      final emptyExtrasPayload =
+          FirebaseBackendService.buildTechProfileFirestorePayload(
+            emptyExtrasProfile,
+          );
+      expect(emptyExtrasPayload.containsKey('defaultExtras'), isFalse);
     });
 
     test('normaliseCommercialVenueData maps hourlyChairRateCents and emptyChairFeeZar bidirectionally', () {
