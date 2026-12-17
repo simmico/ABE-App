@@ -1,14 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 
 import {
   computeHmacSignature,
   verifyPeachSignature,
+  verifyPeachCheckoutWebhookSignature,
   verifyGatewayWebhookSignature,
 } from '../src/webhooks/signatureVerifier.js';
 import {
   InMemoryWebhookStore,
   PaymentWebhookProcessor,
+  normaliseGatewayPayload,
+  parsePeachWebhookBody,
 } from '../src/webhooks/paymentWebhookProcessor.js';
 import {
   AppointmentNotificationDispatcher,
@@ -22,6 +26,8 @@ import {
 import {
   BookingLifecycleService,
   InMemoryBookingLifecycleStore,
+  buildPeachCheckoutV2Payload,
+  buildPeachMerchantTransactionId,
   calculateChairFeeCents,
 } from '../src/booking/bookingLifecycleHandlers.js';
 import {
@@ -30,7 +36,9 @@ import {
 } from '../src/disputes/disputeHandlers.js';
 import {
   InMemoryPayoutBatchStore,
+  PeachPayoutAdapter,
   PayoutBatchService,
+  buildPeachRealtimeEftPayoutItem,
 } from '../src/payouts/payoutBatchHandler.js';
 import { SlidingWindowRateLimiter, sanitiseText } from '../src/security/sanitiser.js';
 
@@ -1247,4 +1255,344 @@ test('ScheduledReminderJob cancels and skips FCM for cancelled/completed/missing
     assert.equal(rem.status, 'cancelled');
     assert.equal(rem.processedAtIso, '2026-12-11T08:30:00.000Z');
   }
+});
+
+test('Peach Checkout V2 payload contract: PEACH_ENTITY_ID, decimal ZAR amount, 8..16 alphanumeric merchantTransactionId, and OAuth/Checkout HTTP initiation', async () => {
+  const txId = buildPeachMerchantTransactionId('bk_checkout_contract_01');
+  assert.match(txId, /^[A-Za-z0-9]{8,16}$/);
+
+  const v2Payload = buildPeachCheckoutV2Payload({
+    entityId: '8ac7a4c7890123456789012345678901',
+    merchantTransactionId: txId,
+    amountCents: 35050,
+    shopperResultUrl: 'https://glossit.co.za/checkout/peach-return',
+    bookingId: 'bk_checkout_contract_01',
+    idempotencyKey: 'idem_contract_01',
+    nonce: 'nonce12345',
+  });
+  assert.equal(v2Payload.authentication.entityId, '8ac7a4c7890123456789012345678901');
+  assert.equal(v2Payload.amount, 350.5);
+  assert.equal(typeof v2Payload.amount, 'number');
+  assert.equal(v2Payload.currency, 'ZAR');
+  assert.equal(v2Payload.paymentType, 'DB');
+  assert.equal(v2Payload.customParameters.bookingId, 'bk_checkout_contract_01');
+  assert.equal(v2Payload.customParameters.idempotencyKey, 'idem_contract_01');
+
+  const httpCalls = [];
+  const store = new InMemoryBookingLifecycleStore({
+    users: [{ id: 'client_v2', isActive: true }],
+    looks: [
+      {
+        id: 'look_v2',
+        techId: 'tech_v2',
+        city: 'JHB',
+        venueId: 'studio_jhb',
+        venueType: 'verified_studio',
+        venueName: 'Rosebank Velvet',
+        basePriceZar: 450,
+        baseDurationMinutes: 60,
+        moderationStatus: 'approved',
+        allowedModifiers: [],
+      },
+    ],
+    venues: [
+      {
+        id: 'studio_jhb',
+        name: 'Rosebank Velvet',
+        address: '19 Cradock Ave, Rosebank, Johannesburg',
+        city: 'JHB',
+        type: 'verified_studio',
+        isVerified: true,
+      },
+    ],
+    techProfiles: [{ userId: 'tech_v2', completedBookingsCount: 5, isSuspended: false }],
+  });
+
+  const service = new BookingLifecycleService({
+    store,
+    peachConfig: {
+      entityId: '8ac7a4c7890123456789012345678901',
+      accessToken: JSON.stringify({
+        clientId: 'cid_test',
+        clientSecret: 'csec_test',
+        merchantId: 'mid_test',
+      }),
+      fetchFn: async (url, init) => {
+        httpCalls.push({ url, init });
+        if (url.includes('/api/oauth/token')) {
+          return new Response(JSON.stringify({ access_token: 'oauth_jwt_token_123' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        return new Response(
+          JSON.stringify({
+            checkoutId: 'chk_live_sandbox_999',
+            redirectUrl: 'https://testsecure.peachpayments.com/v2/checkout/chk_live_sandbox_999',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      },
+    },
+  });
+
+  const res = await service.createCheckoutSession({
+    actorUid: 'client_v2',
+    payload: {
+      bookingId: 'bk_v2_live',
+      lookId: 'look_v2',
+      scheduledAtIso: '2026-12-20T10:00:00.000Z',
+      idempotencyKey: 'idem_v2_live',
+    },
+  });
+
+  assert.equal(httpCalls.length, 2);
+  assert.equal(httpCalls[0].url, 'https://sandbox-dashboard.peachpayments.com/api/oauth/token');
+  assert.equal(httpCalls[1].url, 'https://testsecure.peachpayments.com/v2/checkout');
+  assert.equal(httpCalls[1].init.headers.Authorization, 'Bearer oauth_jwt_token_123');
+  const sentCheckoutBody = JSON.parse(httpCalls[1].init.body);
+  assert.equal(sentCheckoutBody.authentication.entityId, '8ac7a4c7890123456789012345678901');
+  assert.match(sentCheckoutBody.merchantTransactionId, /^[A-Za-z0-9]{8,16}$/);
+  assert.equal(sentCheckoutBody.amount, 450);
+  assert.equal(sentCheckoutBody.currency, 'ZAR');
+  assert.equal(res.checkoutSession.checkoutId, 'chk_live_sandbox_999');
+  assert.equal(res.checkoutSession.sessionId, 'chk_live_sandbox_999');
+  assert.equal(
+    res.checkoutSession.authorizationUrl,
+    'https://testsecure.peachpayments.com/v2/checkout/chk_live_sandbox_999'
+  );
+});
+
+test('Peach Checkout V2 webhook compatibility: form-urlencoded payload, x-webhook-signature, AES-256-GCM, and 000.200.100 pending ignore', async () => {
+  const webhookUrl = 'https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net/peachWebhook';
+  const store = new InMemoryWebhookStore([
+    seedBooking({ id: 'bk_form_01', expectedGatewayDueCents: 35000, totalPriceZar: 350 }),
+    seedBooking({ id: 'bk_enc_01', expectedGatewayDueCents: 40000, totalPriceZar: 400 }),
+  ]);
+  const processor = new PaymentWebhookProcessor({
+    store,
+    secrets: SECRETS,
+    pinGenerator: () => '3142',
+  });
+
+  // 1. Checkout created (000.200.100) via form-urlencoded + x-webhook-signature must NOT confirm booking
+  const pendingForm = new URLSearchParams({
+    checkoutId: 'chk_abc_01',
+    merchantTransactionId: 'GLOSSIT123456789',
+    amount: '350.00',
+    currency: 'ZAR',
+    'result.code': '000.200.100',
+    'customParameters[bookingId]': 'bk_form_01',
+  }).toString();
+  const pendingHeaders = {
+    'content-type': 'application/x-www-form-urlencoded',
+    'x-webhook-timestamp': '2026-12-17 10:00:00',
+    'x-webhook-id': 'wh_pending_1',
+    'x-webhook-signature': computeHmacSignature(
+      'sha256',
+      `2026-12-17 10:00:00.wh_pending_1.${webhookUrl}.${pendingForm}`,
+      PEACH_SECRET
+    ),
+  };
+  assert.equal(
+    verifyPeachCheckoutWebhookSignature({
+      rawBody: pendingForm,
+      headers: pendingHeaders,
+      secret: PEACH_SECRET,
+      webhookUrl,
+    }),
+    true
+  );
+  const pendingOutcome = await processor.processWebhook({
+    provider: 'peach_payments',
+    rawBody: Buffer.from(pendingForm, 'utf8'),
+    headers: pendingHeaders,
+    webhookUrl,
+    contentType: 'application/x-www-form-urlencoded',
+  });
+  assert.equal(pendingOutcome.status, 'ignored_non_settlement_event');
+  assert.equal((await store.getBooking('bk_form_01')).status, 'pending_payment');
+
+  // 2. Settlement (000.000.000) via form-urlencoded + x-webhook-signature confirms booking
+  const paidForm = new URLSearchParams({
+    checkoutId: 'chk_abc_01',
+    merchantTransactionId: 'GLOSSIT123456789',
+    amount: '350.00',
+    currency: 'ZAR',
+    paymentType: 'DB',
+    'result.code': '000.000.000',
+    'customParameters[bookingId]': 'bk_form_01',
+    'customParameters[idempotencyKey]': 'idem_form_01',
+    'card.bin': '411111',
+    'card.last4': '4242',
+    'card.expiryMonth': '09',
+    'card.expiryYear': '2029',
+    registrationId: 'REG_FORM_01',
+  }).toString();
+  const parsedForm = parsePeachWebhookBody(paidForm, 'application/x-www-form-urlencoded');
+  const normalisedForm = normaliseGatewayPayload('peach_payments', parsedForm);
+  assert.equal(normalisedForm.bookingId, 'bk_form_01');
+  assert.equal(normalisedForm.amountPaidCents, 35000);
+  assert.equal(normalisedForm.registrationId, 'REG_FORM_01');
+
+  const paidHeaders = {
+    'content-type': 'application/x-www-form-urlencoded',
+    'x-webhook-timestamp': '2026-12-17 10:01:00',
+    'x-webhook-id': 'wh_paid_1',
+    'x-webhook-signature': computeHmacSignature(
+      'sha256',
+      `2026-12-17 10:01:00.wh_paid_1.${webhookUrl}.${paidForm}`,
+      PEACH_SECRET
+    ),
+  };
+  const paidOutcome = await processor.processWebhook({
+    provider: 'peach_payments',
+    rawBody: Buffer.from(paidForm, 'utf8'),
+    headers: paidHeaders,
+    webhookUrl,
+    contentType: 'application/x-www-form-urlencoded',
+  });
+  assert.equal(paidOutcome.status, 'confirmed');
+  assert.equal((await store.getBooking('bk_form_01')).status, 'confirmed');
+
+  // 3. Encrypted OPPWA AES-256-GCM webhook decryption + tamper rejection
+  const aesSecretHex = crypto.randomBytes(32).toString('hex');
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', Buffer.from(aesSecretHex, 'hex'), iv);
+  const plainJson = JSON.stringify({
+    id: 'oppwa_tx_01',
+    type: 'DB',
+    merchantTransactionId: 'GLOSSITENC000001',
+    amount: '400.00',
+    currency: 'ZAR',
+    result: { code: '000.100.110' },
+    customParameters: { bookingId: 'bk_enc_01', idempotencyKey: 'idem_enc_01' },
+  });
+  const encryptedHex = Buffer.concat([
+    cipher.update(plainJson, 'utf8'),
+    cipher.final(),
+  ]).toString('hex');
+  const authTagHex = cipher.getAuthTag().toString('hex');
+
+  const encProcessor = new PaymentWebhookProcessor({
+    store,
+    secrets: { peach_payments: aesSecretHex },
+    pinGenerator: () => '8421',
+  });
+
+  await assert.rejects(
+    () =>
+      encProcessor.processWebhook({
+        provider: 'peach_payments',
+        rawBody: Buffer.from(JSON.stringify({ encryptedBody: encryptedHex }), 'utf8'),
+        headers: {
+          'x-initialization-vector': iv.toString('hex'),
+          'x-authentication-tag': '00'.repeat(16),
+        },
+      }),
+    (err) => err.statusCode === 401
+  );
+
+  const encOutcome = await encProcessor.processWebhook({
+    provider: 'peach_payments',
+    rawBody: Buffer.from(JSON.stringify({ encryptedBody: encryptedHex }), 'utf8'),
+    headers: {
+      'x-initialization-vector': iv.toString('hex'),
+      'x-authentication-tag': authTagHex,
+    },
+  });
+  assert.equal(encOutcome.status, 'confirmed');
+  assert.equal((await store.getBooking('bk_enc_01')).status, 'confirmed');
+});
+
+test('Peach realtime-eft payout batch contract: UUID v4 payoutId, 6-digit branchCode, bankName enum, 53* exclusion, HTTP adapter, and dryRun zero-mutation', async () => {
+  const item = buildPeachRealtimeEftPayoutItem({
+    reference: 'Glossit batch123',
+    merchantReference: 'po_20261217_tech_ok',
+    amountCents: 85000,
+    accountNumber: '62001234567',
+    branchCode: '250655',
+    bankName: 'First National Bank',
+    accountHolder: 'Nadia Jacobs',
+  });
+  assert.match(
+    item.payoutId,
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+  );
+  assert.equal(item.payoutMethod, 'realtime-eft');
+  assert.equal(item.currency, 'ZAR');
+  assert.equal(item.amount, 85000);
+  assert.equal(item.branchCode, '250655');
+  assert.equal(item.bankName, 'FNB');
+  assert.equal(item.accountHolder, 'Nadia Jacobs');
+
+  const store = new InMemoryPayoutBatchStore({
+    staff: [{ uid: 'ops_1', uacGroupId: 'ops_admin', isActive: true, permissions: ['ledger.export'] }],
+    wallets: [
+      { id: 'tech_tech_ok', techId: 'tech_ok', beneficiaryType: 'tech', unpaidNetEarningsCents: 85000, openStoreOrdersCents: 0, paidOutTotalCents: 0 },
+      { id: 'tech_tech_53', techId: 'tech_53', beneficiaryType: 'tech', unpaidNetEarningsCents: 50000, openStoreOrdersCents: 0, paidOutTotalCents: 0 },
+    ],
+    bankAccounts: [
+      { beneficiaryId: 'tech_ok', beneficiaryName: 'Nadia Jacobs', bankDetailsVerified: true, accountNumber: '62001234567', branchCode: '250655', bankName: 'FNB' },
+      { beneficiaryId: 'tech_53', beneficiaryName: 'Capitec Live Better', bankDetailsVerified: true, accountNumber: '53001122334', branchCode: '470010', bankName: 'CAPITEC BANK' },
+    ],
+  });
+
+  const payoutHttpCalls = [];
+  const adapter = new PeachPayoutAdapter({
+    apiKey: 'jwt_payout_token_test',
+    merchantId: 'merchant_sandbox_01',
+    fetchFn: async (url, init) => {
+      payoutHttpCalls.push({ url, init });
+      return new Response(JSON.stringify({ batchId: 'PEACH_LIVE_BATCH_1', rejected: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    },
+  });
+
+  const service = new PayoutBatchService({
+    store,
+    peachPayoutAdapter: adapter,
+    nowFn: () => new Date('2026-12-17T06:00:00.000Z'),
+  });
+
+  // 1. dryRun: true makes ZERO HTTP calls and ZERO Firestore/store mutations
+  const drySummary = await service.runWeeklyPayoutBatch({
+    actorUid: 'ops_1',
+    requireAdminAuth: true,
+    dryRun: true,
+  });
+  assert.equal(drySummary.dryRun, true);
+  assert.equal(drySummary.eligibleCount, 1);
+  assert.equal(drySummary.totalAmountCents, 85000);
+  assert.equal(drySummary.failedBeneficiaries.length, 1);
+  assert.equal(drySummary.payloadPreview.payouts.length, 1);
+  assert.equal(drySummary.payloadPreview.payouts[0].payoutMethod, 'realtime-eft');
+  assert.equal(drySummary.payloadPreview.payouts[0].currency, 'ZAR');
+  assert.equal(drySummary.payloadPreview.payouts[0].amount, 85000);
+  assert.equal(payoutHttpCalls.length, 0);
+  assert.equal(store.payouts.length, 0);
+  assert.equal(store.ledgerEntries.length, 0);
+  assert.equal(store.payoutBatches.size, 0);
+  assert.equal(store.wallets.get('tech_tech_ok').unpaidNetEarningsCents, 85000);
+
+  // 2. Live execution posts official realtime-eft payload to Peach Payouts API
+  const liveSummary = await service.runWeeklyPayoutBatch({
+    actorUid: 'ops_1',
+    requireAdminAuth: true,
+    dryRun: false,
+  });
+  assert.equal(liveSummary.peachBatchReference, 'PEACH_LIVE_BATCH_1');
+  assert.equal(payoutHttpCalls.length, 1);
+  assert.equal(
+    payoutHttpCalls[0].url,
+    'https://sandbox-payouts.peachpayments.com/api/merchants/merchant_sandbox_01/payouts'
+  );
+  assert.equal(payoutHttpCalls[0].init.headers.Authorization, 'Bearer jwt_payout_token_test');
+  const postedBody = JSON.parse(payoutHttpCalls[0].init.body);
+  assert.equal(postedBody.payouts[0].payoutMethod, 'realtime-eft');
+  assert.equal(postedBody.payouts[0].accountHolder, 'Nadia Jacobs');
+  assert.equal(store.payouts.length, 1);
+  assert.equal(store.wallets.get('tech_tech_ok').unpaidNetEarningsCents, 0);
 });

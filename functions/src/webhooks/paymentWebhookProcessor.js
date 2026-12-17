@@ -6,7 +6,54 @@ import {
   validateCommercialVenue,
   validateLaunchCity,
 } from '../security/sanitiser.js';
-import { verifyGatewayWebhookSignature } from './signatureVerifier.js';
+import {
+  decryptPeachEncryptedWebhook,
+  verifyGatewayWebhookSignature,
+} from './signatureVerifier.js';
+
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function getHeaderCaseInsensitive(headers, name) {
+  if (!headers || typeof headers !== 'object') return '';
+  const target = name.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === target) return String(v || '');
+  }
+  return '';
+}
+
+export function parsePeachWebhookBody(rawText, contentType = '') {
+  const trimmed = String(rawText || '').trim();
+  const isForm =
+    String(contentType || '').toLowerCase().includes('application/x-www-form-urlencoded') ||
+    (!trimmed.startsWith('{') && !trimmed.startsWith('[') && trimmed.includes('='));
+
+  if (!isForm) {
+    return stripPrototypeKeys(JSON.parse(trimmed));
+  }
+
+  const params = new URLSearchParams(trimmed);
+  const root = Object.create(null);
+  for (const [rawKey, val] of params.entries()) {
+    const parts = rawKey
+      .replace(/\[([^\]]*)\]/g, '.$1')
+      .split('.')
+      .filter((p) => p.length > 0);
+    if (parts.length === 0 || parts.some((p) => FORBIDDEN_KEYS.has(p))) {
+      throw new Error('Security rejection: invalid form parameter key.');
+    }
+    let cursor = root;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const part = parts[i];
+      if (!cursor[part] || typeof cursor[part] !== 'object') {
+        cursor[part] = Object.create(null);
+      }
+      cursor = cursor[part];
+    }
+    cursor[parts[parts.length - 1]] = val;
+  }
+  return stripPrototypeKeys(root);
+}
 
 /**
  * Idempotent South African Peach Payments (Growth Plan) webhook processor.
@@ -25,7 +72,14 @@ export class PaymentWebhookProcessor {
     this.pinGenerator = pinGenerator || (() => String(crypto.randomInt(1000, 10000)));
   }
 
-  async processWebhook({ provider, rawBody, signatureHeader }) {
+  async processWebhook({
+    provider,
+    rawBody,
+    signatureHeader,
+    headers = null,
+    webhookUrl = '',
+    contentType = '',
+  }) {
     const cleanProvider = sanitiseSingleLine(provider, 32).toLowerCase();
     if (cleanProvider !== 'peach_payments') {
       const error = new Error(
@@ -36,20 +90,44 @@ export class PaymentWebhookProcessor {
     }
 
     const secret = this.secrets[cleanProvider];
-    const signatureValid = verifyGatewayWebhookSignature({
-      provider: cleanProvider,
-      rawBody,
-      signatureHeader,
-      secret,
-    });
-    if (!signatureValid) {
-      const error = new Error(`Invalid ${cleanProvider} webhook signature.`);
-      error.statusCode = 401;
-      throw error;
+    const ivHex = getHeaderCaseInsensitive(headers, 'x-initialization-vector');
+    const authTagHex = getHeaderCaseInsensitive(headers, 'x-authentication-tag');
+    const checkoutSig = getHeaderCaseInsensitive(headers, 'x-webhook-signature');
+
+    let rawText;
+    if (!signatureHeader && !checkoutSig && ivHex && authTagHex) {
+      try {
+        rawText = decryptPeachEncryptedWebhook({
+          rawBody,
+          ivHex,
+          authTagHex,
+          secretHex: secret,
+        });
+      } catch {
+        const error = new Error(`Invalid ${cleanProvider} encrypted webhook payload.`);
+        error.statusCode = 401;
+        throw error;
+      }
+    } else {
+      const signatureValid = verifyGatewayWebhookSignature({
+        provider: cleanProvider,
+        rawBody,
+        signatureHeader,
+        headers,
+        webhookUrl,
+        secret,
+      });
+      if (!signatureValid) {
+        const error = new Error(`Invalid ${cleanProvider} webhook signature.`);
+        error.statusCode = 401;
+        throw error;
+      }
+      rawText = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody || '');
     }
 
-    const rawText = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : String(rawBody || '');
-    const parsed = stripPrototypeKeys(JSON.parse(rawText));
+    const effectiveContentType =
+      contentType || getHeaderCaseInsensitive(headers, 'content-type');
+    const parsed = parsePeachWebhookBody(rawText, effectiveContentType);
     const normalised = normaliseGatewayPayload(cleanProvider, parsed);
 
     if (!normalised.isPaidEvent) {
@@ -226,21 +304,29 @@ export function normaliseGatewayPayload(provider, body) {
     throw err;
   }
 
-  const resultCode = String(body.result?.code || '');
+  const resultCode = String(body.result?.code || body['result.code'] || '');
   const isSuccess = /^000\.(000|100)\./.test(resultCode) || body.status === 'succeeded';
-  const eventType = sanitiseSingleLine(String(body.type || 'payment'), 64);
+  const eventType = sanitiseSingleLine(String(body.type || body.paymentType || 'payment'), 64);
   if (!isSuccess) {
     return { eventType, isPaidEvent: false };
   }
 
-  const custom = body.customParameters || {};
+  let custom = body.customParameters || {};
+  if (typeof custom.auxData === 'string' && !custom.bookingId) {
+    try {
+      const aux = stripPrototypeKeys(JSON.parse(custom.auxData));
+      custom = { ...aux, ...custom };
+    } catch {
+      // Ignore malformed auxData and rely on explicit customParameters.
+    }
+  }
   const reference = sanitiseFirestoreId(
-    String(body.merchantTransactionId || body.id || ''),
+    String(body.merchantTransactionId || body.checkoutId || body.id || ''),
     'reference'
   );
   const bookingId = sanitiseFirestoreId(String(custom.bookingId || ''), 'bookingId');
   const idempotencyKey = sanitiseFirestoreId(
-    String(custom.idempotencyKey || reference),
+    String(custom.idempotencyKey || body.ndc || reference),
     'idempotencyKey'
   );
   const amountCents = Math.round(Number(body.amount || 0) * 100);

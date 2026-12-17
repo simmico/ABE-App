@@ -89,6 +89,108 @@ export function computeVoucherDiscountCents(voucher, grossTotalCents) {
   return Math.min(grossTotalCents, Math.max(0, Math.round(fixedZar * 100)));
 }
 
+const DEFAULT_PEACH_ENTITY_ID = '8ac7a4ca_abe_sandbox_entity';
+const DEFAULT_PEACH_CHECKOUT_URL = 'https://testsecure.peachpayments.com/v2/checkout';
+const DEFAULT_PEACH_OAUTH_URL = 'https://sandbox-dashboard.peachpayments.com/api/oauth/token';
+
+export function isRealPeachCredential(value) {
+  const clean = String(value || '').trim();
+  if (!clean) return false;
+  return !/^(sandbox_peach_|emulator_test_|replace_with_|8ac7a4ca_abe_sandbox_entity)/i.test(clean);
+}
+
+export function buildPeachMerchantTransactionId(bookingId) {
+  const clean = String(bookingId || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const hash = crypto.createHash('sha256').update(String(bookingId || '')).digest('hex').toUpperCase();
+  const suffix = (clean.slice(0, 4) + hash).replace(/[^A-Z0-9]/g, '').slice(0, 9);
+  return `GLOSSIT${suffix}`;
+}
+
+export function buildPeachCheckoutV2Payload({
+  entityId,
+  merchantTransactionId,
+  amountCents,
+  shopperResultUrl,
+  bookingId,
+  idempotencyKey,
+  nonce,
+}) {
+  if (!/^[A-Za-z0-9]{8,16}$/.test(String(merchantTransactionId || ''))) {
+    throw makeError('Peach Checkout V2 merchantTransactionId must be 8..16 alphanumeric characters.', 400);
+  }
+  if (!Number.isInteger(amountCents) || amountCents <= 0) {
+    throw makeError('Peach Checkout V2 amountCents must be a positive integer.', 400);
+  }
+  return {
+    authentication: {
+      entityId: sanitiseSingleLine(String(entityId || ''), 64),
+    },
+    merchantTransactionId,
+    amount: Number((amountCents / 100).toFixed(2)),
+    currency: 'ZAR',
+    paymentType: 'DB',
+    nonce: sanitiseSingleLine(String(nonce || crypto.randomUUID().replace(/-/g, '')), 64),
+    shopperResultUrl: sanitiseSingleLine(String(shopperResultUrl || ''), 250),
+    customParameters: {
+      bookingId: String(bookingId),
+      idempotencyKey: String(idempotencyKey || merchantTransactionId),
+    },
+  };
+}
+
+export async function resolvePeachBearerToken({ accessToken, oauthTokenUrl, fetchFn = fetch }) {
+  const raw = String(accessToken || '').trim();
+  if (!raw) {
+    throw makeError('Peach access token is not configured.', 500, 'failed-precondition');
+  }
+  if (raw.startsWith('{')) {
+    const creds = JSON.parse(raw);
+    const res = await fetchFn(oauthTokenUrl || DEFAULT_PEACH_OAUTH_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        clientId: creds.clientId,
+        clientSecret: creds.clientSecret,
+        merchantId: creds.merchantId,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.access_token) {
+      throw makeError('Peach OAuth token exchange failed.', 502, 'aborted');
+    }
+    return data.access_token;
+  }
+  return raw;
+}
+
+export async function initiatePeachCheckoutV2({
+  checkoutUrl = DEFAULT_PEACH_CHECKOUT_URL,
+  oauthTokenUrl = DEFAULT_PEACH_OAUTH_URL,
+  accessToken,
+  payload,
+  fetchFn = fetch,
+}) {
+  const bearer = await resolvePeachBearerToken({ accessToken, oauthTokenUrl, fetchFn });
+  const res = await fetchFn(checkoutUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${bearer}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    const msg = data?.result?.description || data?.message || `HTTP ${res.status}`;
+    throw makeError(`Peach Checkout V2 initiation failed: ${msg}`, 502, 'aborted');
+  }
+  return {
+    checkoutId: data.checkoutId || data.id || null,
+    redirectUrl: data.redirectUrl || null,
+  };
+}
+
 export class BookingLifecycleService {
   constructor({
     store,
@@ -98,8 +200,14 @@ export class BookingLifecycleService {
   } = {}) {
     this.store = store || new InMemoryBookingLifecycleStore();
     this.peachConfig = {
-      entityId: peachConfig.entityId || '8ac7a4ca_abe_sandbox_entity',
+      entityId: peachConfig.entityId || process.env.PEACH_ENTITY_ID || DEFAULT_PEACH_ENTITY_ID,
+      accessToken: peachConfig.accessToken || '',
+      checkoutUrl:
+        peachConfig.checkoutUrl || process.env.PEACH_CHECKOUT_URL || DEFAULT_PEACH_CHECKOUT_URL,
+      oauthTokenUrl:
+        peachConfig.oauthTokenUrl || process.env.PEACH_OAUTH_TOKEN_URL || DEFAULT_PEACH_OAUTH_URL,
       shopperResultUrl: peachConfig.shopperResultUrl || 'https://glossit.co.za/checkout/peach-return',
+      fetchFn: peachConfig.fetchFn || null,
     };
     this.pinGenerator = pinGenerator || (() => String(crypto.randomInt(1000, 10000)));
     this.nowFn = nowFn;
@@ -137,8 +245,9 @@ export class BookingLifecycleService {
     const nowIso = this.nowFn().toISOString();
 
     let pendingCollusionFlag = null;
+    let txResult;
     try {
-      return await this.store.runTransaction(async (tx) => {
+      txResult = await this.store.runTransaction(async (tx) => {
         const user = await tx.getUser(actorUid);
         if (user && user.isActive === false) {
           throw makeError('Account access has been revoked.', 403, 'permission-denied');
@@ -445,6 +554,13 @@ export class BookingLifecycleService {
         const paymentReference = isFullyCovered
           ? `WALLET_${bookingId}`
           : `GLOSSIT_PP_${bookingId.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 18)}`;
+        const merchantTransactionId = isFullyCovered
+          ? null
+          : buildPeachMerchantTransactionId(bookingId);
+        const idempotencyKey = sanitiseSingleLine(
+          String(cleanPayload.idempotencyKey || paymentReference),
+          64
+        );
 
         const bookingRecord = {
           id: bookingId,
@@ -476,6 +592,7 @@ export class BookingLifecycleService {
           pinVerified: false,
           ...(collusionFeeOverride ? { collusionFeeOverride: true } : {}),
           ...(deviceId ? { deviceId } : {}),
+          ...(merchantTransactionId ? { merchantTransactionId } : {}),
           ...(isFullyCovered
             ? {
                 paymentProvider: 'abe_wallet',
@@ -506,6 +623,17 @@ export class BookingLifecycleService {
           });
         }
 
+        const checkoutV2Payload = isFullyCovered
+          ? null
+          : buildPeachCheckoutV2Payload({
+              entityId: this.peachConfig.entityId,
+              merchantTransactionId,
+              amountCents: expectedGatewayDueCents,
+              shopperResultUrl: this.peachConfig.shopperResultUrl,
+              bookingId,
+              idempotencyKey,
+            });
+
         return {
           bookingId,
           status,
@@ -527,9 +655,11 @@ export class BookingLifecycleService {
                 entityId: this.peachConfig.entityId,
                 shopperResultUrl: this.peachConfig.shopperResultUrl,
                 reference: paymentReference,
+                merchantTransactionId,
                 amountDueZarCents: expectedGatewayDueCents,
                 currency: 'ZAR',
                 bookingId,
+                checkoutV2Payload,
               },
         };
       });
@@ -539,6 +669,32 @@ export class BookingLifecycleService {
       }
       throw err;
     }
+
+    if (txResult.checkoutSession) {
+      const shouldCallPeach =
+        typeof this.peachConfig.fetchFn === 'function' ||
+        (process.env.FUNCTIONS_EMULATOR !== 'true' &&
+          isRealPeachCredential(this.peachConfig.accessToken) &&
+          isRealPeachCredential(this.peachConfig.entityId));
+      if (shouldCallPeach) {
+        const remote = await initiatePeachCheckoutV2({
+          checkoutUrl: this.peachConfig.checkoutUrl,
+          oauthTokenUrl: this.peachConfig.oauthTokenUrl,
+          accessToken: this.peachConfig.accessToken,
+          payload: txResult.checkoutSession.checkoutV2Payload,
+          fetchFn: this.peachConfig.fetchFn || fetch,
+        });
+        if (remote.checkoutId) {
+          txResult.checkoutSession.checkoutId = remote.checkoutId;
+          txResult.checkoutSession.sessionId = remote.checkoutId;
+        }
+        if (remote.redirectUrl) {
+          txResult.checkoutSession.authorizationUrl = remote.redirectUrl;
+        }
+      }
+    }
+
+    return txResult;
   }
 
   async verifyAppointmentStartLock({ actorUid, payload }) {

@@ -14,7 +14,7 @@ import { PaymentWebhookProcessor } from './webhooks/paymentWebhookProcessor.js';
 import { PublicOnboardingHandlers } from './publicApi/onboardingHandlers.js';
 import { BookingLifecycleService } from './booking/bookingLifecycleHandlers.js';
 import { DisputeResolutionHandler } from './disputes/disputeHandlers.js';
-import { PayoutBatchService, SandboxPeachPayoutAdapter } from './payouts/payoutBatchHandler.js';
+import { PeachPayoutAdapter, PayoutBatchService } from './payouts/payoutBatchHandler.js';
 import { sanitiseFirestoreId, sanitiseSingleLine, stripPrototypeKeys } from './security/sanitiser.js';
 
 if (getApps().length === 0) {
@@ -36,6 +36,9 @@ const PUBLIC_CORS_ORIGINS = [
 const PEACH_WEBHOOK_SECRET = defineSecret('PEACH_WEBHOOK_SECRET');
 const PEACH_ACCESS_TOKEN = defineSecret('PEACH_ACCESS_TOKEN');
 const PEACH_PAYOUT_API_KEY = defineSecret('PEACH_PAYOUT_API_KEY');
+const PEACH_WEBHOOK_URL =
+  process.env.PEACH_WEBHOOK_URL ||
+  'https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net/peachWebhook';
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -810,6 +813,9 @@ export const peachWebhook = onRequest(
         provider: 'peach_payments',
         rawBody: req.rawBody,
         signatureHeader: req.get('x-peach-signature'),
+        headers: req.headers,
+        webhookUrl: PEACH_WEBHOOK_URL,
+        contentType: req.get('content-type') || '',
       });
       res.status(200).json(result);
     } catch (err) {
@@ -896,10 +902,14 @@ export const createCheckoutSession = onCall(
     if (!request.auth) {
       throw new HttpsError('unauthenticated', 'Sign in required.');
     }
-    readSecretSafely(PEACH_ACCESS_TOKEN, 'PEACH_ACCESS_TOKEN');
+    const peachAccessToken = readSecretSafely(PEACH_ACCESS_TOKEN, 'PEACH_ACCESS_TOKEN');
     const db = getFirestore();
     const service = new BookingLifecycleService({
       store: new FirestoreBookingLifecycleStore(db),
+      peachConfig: {
+        entityId: process.env.PEACH_ENTITY_ID || '',
+        accessToken: peachAccessToken,
+      },
     });
     try {
       return await service.createCheckoutSession({
@@ -1004,11 +1014,14 @@ export const runWeeklyPayoutBatch = onSchedule(
     secrets: [PEACH_PAYOUT_API_KEY],
   },
   async () => {
-    readSecretSafely(PEACH_PAYOUT_API_KEY, 'PEACH_PAYOUT_API_KEY');
+    const payoutApiKey = readSecretSafely(PEACH_PAYOUT_API_KEY, 'PEACH_PAYOUT_API_KEY');
     const db = getFirestore();
     const service = new PayoutBatchService({
       store: new FirestorePayoutBatchStore(db),
-      peachPayoutAdapter: new SandboxPeachPayoutAdapter(),
+      peachPayoutAdapter: new PeachPayoutAdapter({
+        apiKey: payoutApiKey,
+        merchantId: process.env.PEACH_MERCHANT_ID || '',
+      }),
     });
     await service.runWeeklyPayoutBatch({ requireAdminAuth: false });
   }
@@ -1020,16 +1033,20 @@ export const triggerWeeklyPayoutBatch = onCall(
     if (!request.auth) {
       throw new HttpsError('unauthenticated', 'Sign in required.');
     }
-    readSecretSafely(PEACH_PAYOUT_API_KEY, 'PEACH_PAYOUT_API_KEY');
+    const payoutApiKey = readSecretSafely(PEACH_PAYOUT_API_KEY, 'PEACH_PAYOUT_API_KEY');
     const db = getFirestore();
     const service = new PayoutBatchService({
       store: new FirestorePayoutBatchStore(db),
-      peachPayoutAdapter: new SandboxPeachPayoutAdapter(),
+      peachPayoutAdapter: new PeachPayoutAdapter({
+        apiKey: payoutApiKey,
+        merchantId: process.env.PEACH_MERCHANT_ID || '',
+      }),
     });
     try {
       return await service.runWeeklyPayoutBatch({
         actorUid: request.auth.uid,
         requireAdminAuth: true,
+        dryRun: Boolean(request.data?.dryRun),
       });
     } catch (err) {
       throw mapErrorToHttpsError(err);
