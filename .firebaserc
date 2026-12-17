@@ -7,8 +7,12 @@
       "hosting": {
         "web-dashboards": [
           "abe-beauty-sa-6cc5a"
+        ],
+        "public-site": [
+          "glossit-public-site"
         ]
       }
     }
-  }
+  },
+  "etags": {}
 }

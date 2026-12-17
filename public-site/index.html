@@ -14,6 +14,7 @@
     content="Fixed-price nail bookings in Cape Town (CPT) and Johannesburg (JHB). Protected by 4-digit start PINs, live completion photos, and verified commercial salons."
   />
   <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://glossit.co.za/" />
   <link rel="canonical" href="https://glossit.co.za/" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -24,23 +25,41 @@
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
-  <header class="site-header">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="site-header" id="top">
     <div class="container nav-bar">
       <a class="brand-mark" href="#top" aria-label="Glossit Home">
         <span class="brand-monogram" aria-hidden="true">G</span>
         <span class="brand-wordmark">Glossit</span>
       </a>
-      <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#showcase">Nail Looks</a>
-        <a href="#onboarding">Apply as Tech</a>
-        <a href="#onboarding">List Empty Chairs</a>
-        <a href="#waitlist">Waitlist &amp; App</a>
-        <a href="#policies">Policies</a>
+      <button
+        type="button"
+        id="nav-toggle"
+        class="nav-toggle"
+        aria-expanded="false"
+        aria-controls="primary-nav-list"
+        aria-label="Open navigation menu"
+      >
+        <span class="nav-toggle-icon" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </span>
+        <span class="nav-toggle-label">Menu</span>
+      </button>
+      <nav class="site-nav" aria-label="Primary">
+        <ul id="primary-nav-list" class="nav-links">
+          <li><a href="#showcase">Nail Looks</a></li>
+          <li><a href="#tech-application">Apply as Tech</a></li>
+          <li><a href="#salon-application">List Empty Chairs</a></li>
+          <li><a href="#waitlist">Waitlist &amp; App</a></li>
+          <li><a href="#policies">Policies</a></li>
+        </ul>
       </nav>
     </div>
   </header>
 
-  <main id="top">
+  <main id="main-content" tabindex="-1">
     <section class="hero">
       <div class="container hero-grid">
         <div>
@@ -51,7 +70,7 @@
           </p>
           <div class="cta-row">
             <a class="btn btn-primary" href="#showcase">Explore CPT &amp; JHB Looks</a>
-            <a class="btn btn-secondary" href="#onboarding">Apply as Founding Tech</a>
+            <a class="btn btn-secondary" href="#tech-application">Apply as Founding Tech</a>
           </div>
         </div>
 
@@ -73,7 +92,7 @@
             </li>
             <li>
               <strong>South African ZAR Checkout</strong>
-              Pay upfront via Peach Payments: Debit or Credit Card, Instant EFT (Pay by Bank), Apple Pay, Google Pay, or Capitec Pay.
+              Pay upfront via Peach Payments (Growth Plan): Debit or Credit Card, Instant EFT (Pay by Bank), Apple Pay, Google Pay, or Capitec Pay.
             </li>
           </ul>
         </aside>
@@ -90,9 +109,9 @@
             </p>
           </div>
           <div class="filter-pills" role="group" aria-label="Filter looks by launch city">
-            <button type="button" class="pill-btn active" data-city-filter="ALL">All Cities</button>
-            <button type="button" class="pill-btn" data-city-filter="CPT">Cape Town (CPT)</button>
-            <button type="button" class="pill-btn" data-city-filter="JHB">Johannesburg (JHB)</button>
+            <button type="button" class="pill-btn active" data-city-filter="ALL" aria-pressed="true">All Cities</button>
+            <button type="button" class="pill-btn" data-city-filter="CPT" aria-pressed="false">Cape Town (CPT)</button>
+            <button type="button" class="pill-btn" data-city-filter="JHB" aria-pressed="false">Johannesburg (JHB)</button>
           </div>
         </div>
         <div id="showcase-grid" class="showcase-grid" aria-live="polite"></div>
@@ -101,134 +120,162 @@
 
     <section class="section" id="onboarding">
       <div class="container forms-grid">
-        <article class="form-card">
-          <h3>Apply as a Founding Nail Tech</h3>
+        <article class="form-card" id="tech-application" aria-labelledby="tech-application-heading">
+          <h3 id="tech-application-heading">Apply as a Founding Nail Tech</h3>
           <p class="section-subtitle">
             Keep your studio standards high with upfront bookings, R250+ minimum look pricing, and weekly Thursday ZAR payouts.
           </p>
-          <form id="tech-application-form" class="field-grid" novalidate>
-            <div>
+          <form id="tech-application-form" class="field-grid" aria-labelledby="tech-application-heading" novalidate>
+            <div class="field">
               <label for="tech-full-name">Full Name</label>
-              <input id="tech-full-name" name="fullName" type="text" maxlength="120" required placeholder="e.g. Nadia Jacobs" />
+              <input id="tech-full-name" name="fullName" type="text" maxlength="120" autocomplete="name" required placeholder="e.g. Nadia Jacobs" data-error="tech-full-name-error" aria-invalid="false" />
+              <span id="tech-full-name-error" class="field-error" hidden></span>
             </div>
             <div class="field-row-2">
-              <div>
+              <div class="field">
                 <label for="tech-ig">Instagram or TikTok Handle</label>
-                <input id="tech-ig" name="instagramHandle" type="text" maxlength="80" required placeholder="@nadia_biab_cpt" />
+                <input id="tech-ig" name="instagramHandle" type="text" maxlength="80" autocapitalize="none" spellcheck="false" required placeholder="@nadia_biab_cpt" data-error="tech-ig-error" aria-invalid="false" />
+                <span id="tech-ig-error" class="field-error" hidden></span>
               </div>
-              <div>
+              <div class="field">
                 <label for="tech-city">Launch City</label>
-                <select id="tech-city" name="city" required>
+                <select id="tech-city" name="city" required data-error="tech-city-error" aria-invalid="false">
                   <option value="CPT">Cape Town (CPT)</option>
                   <option value="JHB">Johannesburg (JHB)</option>
                 </select>
+                <span id="tech-city-error" class="field-error" hidden></span>
               </div>
             </div>
             <div class="field-row-2">
-              <div>
+              <div class="field">
                 <label for="tech-email">Email Address</label>
-                <input id="tech-email" name="email" type="email" maxlength="160" required placeholder="nadia@example.co.za" />
+                <input id="tech-email" name="email" type="email" maxlength="160" autocomplete="email" autocapitalize="none" spellcheck="false" required placeholder="nadia@example.co.za" data-error="tech-email-error" aria-invalid="false" />
+                <span id="tech-email-error" class="field-error" hidden></span>
               </div>
-              <div>
+              <div class="field">
                 <label for="tech-phone">South African Mobile</label>
-                <input id="tech-phone" name="phone" type="tel" maxlength="32" required placeholder="082 000 0000" />
+                <input id="tech-phone" name="phone" type="tel" maxlength="32" autocomplete="tel" required placeholder="082 000 0000" data-error="tech-phone-error" aria-invalid="false" />
+                <span id="tech-phone-error" class="field-error" hidden></span>
               </div>
             </div>
             <div class="field-row-2">
-              <div>
+              <div class="field">
                 <label for="tech-venue-type">Commercial Venue Type</label>
-                <select id="tech-venue-type" name="venueType" required>
+                <select id="tech-venue-type" name="venueType" required data-error="tech-venue-type-error" aria-invalid="false">
                   <option value="verified_studio">My Commercial Studio / Rented Suite</option>
                   <option value="partner_salon_chair">Need Partner Salon Empty Chair</option>
                 </select>
+                <span id="tech-venue-type-error" class="field-error" hidden></span>
               </div>
-              <div>
+              <div class="field">
                 <label for="tech-price-range">Typical Base Price (ZAR, min R250)</label>
-                <input id="tech-price-range" name="basePriceRangeZar" type="text" maxlength="40" required placeholder="R380 - R650" />
+                <input id="tech-price-range" name="basePriceRangeZar" type="text" maxlength="40" required placeholder="R380 - R650" aria-describedby="tech-price-hint" data-error="tech-price-range-error" aria-invalid="false" />
+                <span id="tech-price-hint" class="field-hint">Catalogue look floor is R250 minimum.</span>
+                <span id="tech-price-range-error" class="field-error" hidden></span>
               </div>
             </div>
-            <div>
+            <div class="field">
               <label for="tech-venue-name">Commercial Studio / Salon Name</label>
-              <input id="tech-venue-name" name="venueName" type="text" maxlength="140" required placeholder="e.g. Atelier Rose Studio" />
+              <input id="tech-venue-name" name="venueName" type="text" maxlength="140" required placeholder="e.g. Atelier Rose Studio" data-error="tech-venue-name-error" aria-invalid="false" />
+              <span id="tech-venue-name-error" class="field-error" hidden></span>
             </div>
-            <div>
+            <div class="field">
               <label for="tech-venue-address">Commercial Street Address (No Residential Home Visits)</label>
-              <input id="tech-venue-address" name="venueAddress" type="text" maxlength="240" required placeholder="e.g. 118 Regent Road, Sea Point, Cape Town" />
+              <input id="tech-venue-address" name="venueAddress" type="text" maxlength="240" autocomplete="street-address" required placeholder="e.g. 118 Regent Road, Sea Point, Cape Town" data-error="tech-venue-address-error" aria-invalid="false" />
+              <span id="tech-venue-address-error" class="field-error" hidden></span>
             </div>
-            <div>
+            <div class="field">
               <label for="tech-specialty">Signature Nail Sets</label>
-              <input id="tech-specialty" name="specialty" type="text" maxlength="140" required placeholder="Structured BIAB, Gel-X, Micro French" />
+              <input id="tech-specialty" name="specialty" type="text" maxlength="140" required placeholder="Structured BIAB, Gel-X, Micro French" data-error="tech-specialty-error" aria-invalid="false" />
+              <span id="tech-specialty-error" class="field-error" hidden></span>
             </div>
-            <label class="checkbox-row">
-              <input id="tech-popia" name="popiaConsent" type="checkbox" required />
-              <span>I consent to Glossit processing my application under POPIA and confirm I work strictly from a commercial venue (no house calls).</span>
-            </label>
+            <div class="field">
+              <label class="checkbox-row">
+                <input id="tech-popia" name="popiaConsent" type="checkbox" required data-error="tech-popia-error" aria-invalid="false" />
+                <span>I consent to Glossit processing my application under POPIA and confirm I work strictly from a commercial venue (no house calls).</span>
+              </label>
+              <span id="tech-popia-error" class="field-error" hidden></span>
+            </div>
             <button class="btn btn-primary" type="submit">Submit Founding Tech Application</button>
             <div id="tech-form-status" class="status-banner" role="status" aria-live="polite"></div>
           </form>
         </article>
 
-        <article class="form-card">
-          <h3>List Your Salon's Empty Chairs</h3>
+        <article class="form-card" id="salon-application" aria-labelledby="salon-application-heading">
+          <h3 id="salon-application-heading">List Your Salon's Empty Chairs</h3>
           <p class="section-subtitle">
-            Turn quiet Tuesday to Thursday nail stations into guaranteed chair fees from vetted Glossit Founding Techs.
+            Turn quiet Tuesday to Thursday nail stations into guaranteed chair fees priced per 30 minutes (35% of look price cap; host salons keep 100% of direct upsells).
           </p>
-          <form id="salon-application-form" class="field-grid" novalidate>
+          <form id="salon-application-form" class="field-grid" aria-labelledby="salon-application-heading" novalidate>
             <div class="field-row-2">
-              <div>
+              <div class="field">
                 <label for="salon-name">Salon Business Name</label>
-                <input id="salon-name" name="salonName" type="text" maxlength="140" required placeholder="e.g. Alabaster Nail Bar" />
+                <input id="salon-name" name="salonName" type="text" maxlength="140" autocomplete="organization" required placeholder="e.g. Alabaster Nail Bar" data-error="salon-name-error" aria-invalid="false" />
+                <span id="salon-name-error" class="field-error" hidden></span>
               </div>
-              <div>
+              <div class="field">
                 <label for="salon-owner">Owner / Manager Name</label>
-                <input id="salon-owner" name="ownerName" type="text" maxlength="120" required placeholder="e.g. Carla Louw" />
+                <input id="salon-owner" name="ownerName" type="text" maxlength="120" autocomplete="name" required placeholder="e.g. Carla Louw" data-error="salon-owner-error" aria-invalid="false" />
+                <span id="salon-owner-error" class="field-error" hidden></span>
               </div>
             </div>
             <div class="field-row-2">
-              <div>
+              <div class="field">
                 <label for="salon-email">Work Email</label>
-                <input id="salon-email" name="email" type="email" maxlength="160" required placeholder="carla@alabasternails.co.za" />
+                <input id="salon-email" name="email" type="email" maxlength="160" autocomplete="email" autocapitalize="none" spellcheck="false" required placeholder="carla@alabasternails.co.za" data-error="salon-email-error" aria-invalid="false" />
+                <span id="salon-email-error" class="field-error" hidden></span>
               </div>
-              <div>
+              <div class="field">
                 <label for="salon-phone">Salon Contact Number</label>
-                <input id="salon-phone" name="phone" type="tel" maxlength="32" required placeholder="021 000 0000" />
+                <input id="salon-phone" name="phone" type="tel" maxlength="32" autocomplete="tel" required placeholder="021 000 0000" data-error="salon-phone-error" aria-invalid="false" />
+                <span id="salon-phone-error" class="field-error" hidden></span>
               </div>
             </div>
             <div class="field-row-2">
-              <div>
+              <div class="field">
                 <label for="salon-city">Launch City</label>
-                <select id="salon-city" name="city" required>
+                <select id="salon-city" name="city" required data-error="salon-city-error" aria-invalid="false">
                   <option value="CPT">Cape Town (CPT)</option>
                   <option value="JHB">Johannesburg (JHB)</option>
                 </select>
+                <span id="salon-city-error" class="field-error" hidden></span>
               </div>
-              <div>
+              <div class="field">
                 <label for="salon-suburb">Suburb</label>
-                <input id="salon-suburb" name="suburb" type="text" maxlength="100" required placeholder="e.g. Claremont / Rosebank" />
+                <input id="salon-suburb" name="suburb" type="text" maxlength="100" required placeholder="e.g. Claremont / Rosebank" data-error="salon-suburb-error" aria-invalid="false" />
+                <span id="salon-suburb-error" class="field-error" hidden></span>
               </div>
             </div>
-            <div>
+            <div class="field">
               <label for="salon-address">Commercial Street Address</label>
-              <input id="salon-address" name="streetAddress" type="text" maxlength="240" required placeholder="e.g. 42 Vineyard Road, Claremont" />
+              <input id="salon-address" name="streetAddress" type="text" maxlength="240" autocomplete="street-address" required placeholder="e.g. 42 Vineyard Road, Claremont" data-error="salon-address-error" aria-invalid="false" />
+              <span id="salon-address-error" class="field-error" hidden></span>
             </div>
             <div class="field-row-2">
-              <div>
+              <div class="field">
                 <label for="salon-chairs">Spare Nail Stations</label>
-                <input id="salon-chairs" name="availableChairs" type="number" min="1" max="50" value="2" required />
+                <input id="salon-chairs" name="availableChairs" type="number" min="1" max="50" step="1" value="2" required data-error="salon-chairs-error" aria-invalid="false" />
+                <span id="salon-chairs-error" class="field-error" hidden></span>
               </div>
-              <div>
-                <label for="salon-fee">Suggested Hourly Chair Fee (ZAR)</label>
-                <input id="salon-fee" name="suggestedChairFeeZar" type="number" min="0" max="1000" value="85" required />
+              <div class="field">
+                <label for="salon-fee">Chair-Use Rate (ZAR per 30 min)</label>
+                <input id="salon-fee" name="suggestedChairFeeZar" type="number" min="0" max="500" step="1" value="35" required aria-describedby="salon-fee-hint" data-error="salon-fee-error" aria-invalid="false" />
+                <span id="salon-fee-hint" class="field-hint">R30-R48 per 30 min recommended guide (e.g. 90-min booking = 3 blocks; 35% of look price cap).</span>
+                <span id="salon-fee-error" class="field-error" hidden></span>
               </div>
             </div>
-            <div>
+            <div class="field">
               <label for="salon-hours">Quiet Mid-Week Hours</label>
-              <input id="salon-hours" name="quietDaysWindow" type="text" maxlength="120" required placeholder="e.g. Tue - Thu, 09:30 - 14:30" />
+              <input id="salon-hours" name="quietDaysWindow" type="text" maxlength="120" required placeholder="e.g. Tue - Thu, 09:30 - 14:30" data-error="salon-hours-error" aria-invalid="false" />
+              <span id="salon-hours-error" class="field-error" hidden></span>
             </div>
-            <label class="checkbox-row">
-              <input id="salon-popia" name="popiaConsent" type="checkbox" required />
-              <span>I consent to Glossit verifying my commercial salon premises under POPIA for Empty Chair partner listings.</span>
-            </label>
+            <div class="field">
+              <label class="checkbox-row">
+                <input id="salon-popia" name="popiaConsent" type="checkbox" required data-error="salon-popia-error" aria-invalid="false" />
+                <span>I consent to Glossit verifying my commercial salon premises under POPIA for Empty Chair partner listings.</span>
+              </label>
+              <span id="salon-popia-error" class="field-error" hidden></span>
+            </div>
             <button class="btn btn-primary" type="submit">List Empty Chairs</button>
             <div id="salon-form-status" class="status-banner" role="status" aria-live="polite"></div>
           </form>
@@ -240,44 +287,50 @@
       <div class="container waitlist-box">
         <div>
           <span class="eyebrow-pill">Founding Client Launch Credit</span>
-          <h2 class="waitlist-heading">
+          <h2 class="waitlist-heading" id="waitlist-heading">
             Claim your R50 Launch Voucher &amp; Download the App
           </h2>
           <p class="section-subtitle">
             Join the Cape Town and Johannesburg launch list to unlock code <strong>GLOSSIT_FOUNDING_50</strong> towards your first booked nail look on iOS or Android.
           </p>
           <div class="app-badges">
-            <span class="store-pill">iOS App Store (CPT &amp; JHB Beta)</span>
-            <span class="store-pill">Google Play (Android Release)</span>
+            <a class="store-pill" href="#waitlist" aria-label="iOS App Store waitlist early access for Cape Town and Johannesburg">iOS App Store (Waitlist Early Access)</a>
+            <a class="store-pill" href="#waitlist" aria-label="Google Play Android waitlist early access for Cape Town and Johannesburg">Google Play (Waitlist Early Access)</a>
           </div>
         </div>
 
-        <form id="waitlist-form" class="field-grid" novalidate>
+        <form id="waitlist-form" class="field-grid" aria-labelledby="waitlist-heading" novalidate>
           <div class="field-row-2">
-            <div>
+            <div class="field">
               <label for="waitlist-name">First Name</label>
-              <input id="waitlist-name" name="firstName" type="text" maxlength="80" required placeholder="e.g. Zara" />
+              <input id="waitlist-name" name="firstName" type="text" maxlength="80" autocomplete="given-name" required placeholder="e.g. Zara" data-error="waitlist-name-error" aria-invalid="false" />
+              <span id="waitlist-name-error" class="field-error" hidden></span>
             </div>
-            <div>
+            <div class="field">
               <label for="waitlist-city">Your City</label>
-              <select id="waitlist-city" name="city" required>
+              <select id="waitlist-city" name="city" required data-error="waitlist-city-error" aria-invalid="false">
                 <option value="CPT">Cape Town (CPT)</option>
                 <option value="JHB">Johannesburg (JHB)</option>
               </select>
+              <span id="waitlist-city-error" class="field-error" hidden></span>
             </div>
           </div>
-          <div>
+          <div class="field">
             <label for="waitlist-email">Email Address</label>
-            <input id="waitlist-email" name="email" type="email" maxlength="160" required placeholder="zara@example.co.za" />
+            <input id="waitlist-email" name="email" type="email" maxlength="160" autocomplete="email" autocapitalize="none" spellcheck="false" required placeholder="zara@example.co.za" data-error="waitlist-email-error" aria-invalid="false" />
+            <span id="waitlist-email-error" class="field-error" hidden></span>
           </div>
-          <div>
+          <div class="field">
             <label for="waitlist-look">Favourite Nail Style</label>
             <input id="waitlist-look" name="preferredLook" type="text" maxlength="120" value="BIAB &amp; Micro French" />
           </div>
-          <label class="checkbox-row">
-            <input id="waitlist-popia" name="popiaConsent" type="checkbox" required />
-            <span>I agree to receive launch updates and my R50 Glossit voucher in line with POPIA.</span>
-          </label>
+          <div class="field">
+            <label class="checkbox-row">
+              <input id="waitlist-popia" name="popiaConsent" type="checkbox" required data-error="waitlist-popia-error" aria-invalid="false" />
+              <span>I agree to receive launch updates and my R50 Glossit voucher in line with POPIA.</span>
+            </label>
+            <span id="waitlist-popia-error" class="field-error" hidden></span>
+          </div>
           <button class="btn btn-primary" type="submit">Claim R50 Waitlist Voucher</button>
           <div id="waitlist-form-status" class="status-banner" role="status" aria-live="polite"></div>
         </form>
@@ -304,7 +357,7 @@
           <article class="policy-card">
             <h3>POPIA Privacy Compliance</h3>
             <p>
-              Personal information is collected strictly for booking verification, commercial venue safety checks, and payment settlement in accordance with the Protection of Personal Information Act (POPIA). Card details are tokenised by licensed South African gateways; raw card numbers are never stored by Glossit.
+              Personal information is collected strictly for booking verification, commercial venue safety checks, and payment settlement in accordance with the Protection of Personal Information Act (POPIA). Card details are tokenised via Peach Payments (Growth Plan) and licensed South African payment rails; raw card numbers are never stored by Glossit.
             </p>
           </article>
           <article class="policy-card">

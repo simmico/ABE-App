@@ -2,6 +2,11 @@
   'use strict';
 
   const API_BASE = 'https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net';
+  const MIN_BASE_PRICE_ZAR = 250;
+  const EMAIL_PATTERN = /^[^\s@<>]{1,64}@[^\s@<>]{1,128}\.[A-Za-z]{2,24}$/;
+  const SA_PHONE_PATTERN = /^(\+27|0)[1-9][0-9]{8}$/;
+  const LAUNCH_CITIES = new Set(['CPT', 'JHB']);
+  const ALLOWED_VENUE_TYPES = new Set(['verified_studio', 'partner_salon_chair']);
   const RESIDENTIAL_TERMS = [
     'house call',
     'house_call',
@@ -87,6 +92,203 @@
     return RESIDENTIAL_TERMS.some((term) => lower.includes(term));
   }
 
+  function isValidEmail(rawEmail) {
+    const email = sanitiseText(String(rawEmail || ''), 160).toLowerCase();
+    return EMAIL_PATTERN.test(email);
+  }
+
+  function normaliseSaPhone(rawPhone) {
+    return sanitiseText(String(rawPhone || ''), 32).replace(/[\s()-]/g, '');
+  }
+
+  function isValidSaPhone(rawPhone) {
+    return SA_PHONE_PATTERN.test(normaliseSaPhone(rawPhone));
+  }
+
+  function validateBasePriceRange(rawValue) {
+    const cleaned = sanitiseText(String(rawValue || ''), 40);
+    if (!cleaned) {
+      return {
+        valid: false,
+        message: 'Please enter your typical base look price (minimum R250, e.g. R380 - R650).',
+      };
+    }
+    if (/^\s*-\s*\d/.test(cleaned)) {
+      return {
+        valid: false,
+        message: 'Base price cannot be negative. Minimum catalogue look price is R250.',
+      };
+    }
+    const normalised = cleaned.replace(/(\d),(?=\d{3}\b)/g, '$1');
+    const matches = normalised.match(/\d+(?:\.\d+)?/g);
+    if (!matches || matches.length === 0) {
+      return {
+        valid: false,
+        message: 'Please include a Rand amount (minimum R250, e.g. R380 - R650).',
+      };
+    }
+    const numbers = matches.map(Number).filter((n) => Number.isFinite(n));
+    if (numbers.length === 0) {
+      return {
+        valid: false,
+        message: 'Please include a valid Rand amount (minimum R250).',
+      };
+    }
+    const minPriceZar = Math.min(...numbers);
+    if (minPriceZar < MIN_BASE_PRICE_ZAR) {
+      return {
+        valid: false,
+        message: 'Minimum look base price is R250 (Glossit catalogue floor).',
+      };
+    }
+    return {
+      valid: true,
+      minPriceZar,
+      maxPriceZar: Math.max(...numbers),
+    };
+  }
+
+  function validateTechField(fieldName, payload) {
+    switch (fieldName) {
+      case 'fullName':
+        return payload.fullName.length >= 2
+          ? ''
+          : 'Please enter your full name (at least 2 characters).';
+      case 'instagramHandle':
+        return payload.instagramHandle.length >= 2
+          ? ''
+          : 'Please enter your Instagram or TikTok handle.';
+      case 'city':
+        return LAUNCH_CITIES.has(payload.city)
+          ? ''
+          : 'Please select Cape Town (CPT) or Johannesburg (JHB).';
+      case 'email':
+        return isValidEmail(payload.email)
+          ? ''
+          : 'Please enter a valid email address.';
+      case 'phone':
+        return isValidSaPhone(payload.phone)
+          ? ''
+          : 'Please enter a valid 10-digit South African mobile number (e.g. 082 000 0000).';
+      case 'venueType':
+        return ALLOWED_VENUE_TYPES.has(payload.venueType)
+          ? ''
+          : 'Please choose a commercial venue type.';
+      case 'basePriceRangeZar': {
+        const priceCheck = validateBasePriceRange(payload.basePriceRangeZar);
+        return priceCheck.valid ? '' : priceCheck.message;
+      }
+      case 'venueName':
+        if (payload.venueName.length < 2) {
+          return 'Please enter your commercial studio or salon name.';
+        }
+        return hasResidentialTerm(payload.venueName)
+          ? 'Strict Venue-Only Policy: residential house calls are not permitted.'
+          : '';
+      case 'venueAddress':
+        if (payload.venueAddress.length < 5) {
+          return 'Please enter your commercial street address.';
+        }
+        return hasResidentialTerm(payload.venueAddress)
+          ? 'Strict Venue-Only Policy: residential house calls are not permitted.'
+          : '';
+      case 'specialty':
+        return payload.specialty.length >= 2
+          ? ''
+          : 'Please list your signature nail sets.';
+      case 'popiaConsent':
+        return payload.popiaConsent === true
+          ? ''
+          : 'Please accept the POPIA privacy and commercial venue terms.';
+      default:
+        return '';
+    }
+  }
+
+  function validateSalonField(fieldName, payload) {
+    switch (fieldName) {
+      case 'salonName':
+        if (payload.salonName.length < 2) {
+          return 'Please enter your salon business name.';
+        }
+        return hasResidentialTerm(payload.salonName)
+          ? 'Strict Venue-Only Policy: only commercial salon premises can list Empty Chairs.'
+          : '';
+      case 'ownerName':
+        return payload.ownerName.length >= 2
+          ? ''
+          : 'Please enter the owner or manager name.';
+      case 'email':
+        return isValidEmail(payload.email)
+          ? ''
+          : 'Please enter a valid work email address.';
+      case 'phone':
+        return isValidSaPhone(payload.phone)
+          ? ''
+          : 'Please enter a valid South African contact number (e.g. 021 000 0000).';
+      case 'city':
+        return LAUNCH_CITIES.has(payload.city)
+          ? ''
+          : 'Please select Cape Town (CPT) or Johannesburg (JHB).';
+      case 'suburb':
+        return payload.suburb.length >= 2
+          ? ''
+          : 'Please enter your salon suburb.';
+      case 'streetAddress':
+        if (payload.streetAddress.length < 5) {
+          return 'Please enter your commercial street address.';
+        }
+        return hasResidentialTerm(payload.streetAddress)
+          ? 'Strict Venue-Only Policy: only commercial salon premises can list Empty Chairs.'
+          : '';
+      case 'availableChairs':
+        return Number.isInteger(payload.availableChairs) &&
+          payload.availableChairs >= 1 &&
+          payload.availableChairs <= 50
+          ? ''
+          : 'Please enter between 1 and 50 spare nail stations.';
+      case 'suggestedChairFeeZar':
+        return Number.isFinite(payload.suggestedChairFeeZar) &&
+          payload.suggestedChairFeeZar >= 0 &&
+          payload.suggestedChairFeeZar <= 500
+          ? ''
+          : 'Please enter a chair-use rate between R0 and R500 per 30 min (recommended R30-R48/30 min).';
+      case 'quietDaysWindow':
+        return payload.quietDaysWindow.length >= 2
+          ? ''
+          : 'Please enter your quiet mid-week hours (e.g. Tue - Thu, 09:30 - 14:30).';
+      case 'popiaConsent':
+        return payload.popiaConsent === true
+          ? ''
+          : 'Please accept the POPIA commercial salon verification terms.';
+      default:
+        return '';
+    }
+  }
+
+  function validateWaitlistField(fieldName, payload) {
+    switch (fieldName) {
+      case 'firstName':
+        return payload.firstName.length >= 2
+          ? ''
+          : 'Please enter your first name (at least 2 characters).';
+      case 'city':
+        return LAUNCH_CITIES.has(payload.city)
+          ? ''
+          : 'Please select Cape Town (CPT) or Johannesburg (JHB).';
+      case 'email':
+        return isValidEmail(payload.email)
+          ? ''
+          : 'Please enter a valid email address.';
+      case 'popiaConsent':
+        return payload.popiaConsent === true
+          ? ''
+          : 'Please agree to receive launch updates in line with POPIA.';
+      default:
+        return '';
+    }
+  }
+
   function createRateLimiter(maxSubmissions, windowMs) {
     const history = new Map();
     return function canSubmit(bucket) {
@@ -108,6 +310,45 @@
     if (!el) return;
     el.textContent = sanitiseText(message, 280);
     el.className = 'status-banner ' + (isSuccess ? 'success' : 'error');
+  }
+
+  function clearStatus(elementId) {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    el.textContent = '';
+    el.className = 'status-banner';
+  }
+
+  function setFieldError(field, message) {
+    if (!field) return;
+    const errorId = field.getAttribute('data-error');
+    const hasError = Boolean(message);
+    field.setAttribute('aria-invalid', hasError ? 'true' : 'false');
+
+    if (errorId) {
+      const ids = (field.getAttribute('aria-describedby') || '')
+        .split(/\s+/)
+        .filter((id) => id && id !== errorId);
+      if (hasError) {
+        ids.push(errorId);
+      }
+      if (ids.length > 0) {
+        field.setAttribute('aria-describedby', ids.join(' '));
+      } else {
+        field.removeAttribute('aria-describedby');
+      }
+
+      const errorEl = document.getElementById(errorId);
+      if (errorEl) {
+        errorEl.textContent = hasError ? sanitiseText(message, 200) : '';
+        errorEl.hidden = !hasError;
+      }
+    }
+  }
+
+  function clearAllFieldErrors(form) {
+    const fields = form.querySelectorAll('input, select, textarea');
+    fields.forEach((field) => setFieldError(field, ''));
   }
 
   function renderShowcase(cityFilter) {
@@ -196,143 +437,308 @@
     renderShowcase('ALL');
     buttons.forEach((btn) => {
       btn.addEventListener('click', () => {
-        buttons.forEach((b) => b.classList.remove('active'));
+        buttons.forEach((b) => {
+          b.classList.remove('active');
+          b.setAttribute('aria-pressed', 'false');
+        });
         btn.classList.add('active');
+        btn.setAttribute('aria-pressed', 'true');
         renderShowcase(btn.getAttribute('data-city-filter') || 'ALL');
       });
     });
   }
 
-  function initTechForm() {
-    const form = document.getElementById('tech-application-form');
+  function wireFormSubmission(config) {
+    const form = document.getElementById(config.formId);
     if (!form) return;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const defaultBtnText = submitBtn ? submitBtn.textContent : 'Submit';
+    const fields = Array.from(form.querySelectorAll('input, select, textarea'));
+
+    fields.forEach((field) => {
+      field.addEventListener('blur', () => {
+        const hasValue = field.type === 'checkbox' ? field.checked : String(field.value || '').trim().length > 0;
+        if (!hasValue && field.getAttribute('aria-invalid') !== 'true') {
+          return;
+        }
+        const payload = config.readPayload(form);
+        const error = config.validateField(field.name, payload);
+        setFieldError(field, error);
+      });
+
+      field.addEventListener('input', () => {
+        if (field.getAttribute('aria-invalid') === 'true') {
+          const payload = config.readPayload(form);
+          const error = config.validateField(field.name, payload);
+          setFieldError(field, error);
+        }
+      });
+
+      field.addEventListener('change', () => {
+        if (field.getAttribute('aria-invalid') === 'true' || field.type === 'checkbox' || field.tagName === 'SELECT') {
+          const payload = config.readPayload(form);
+          const error = config.validateField(field.name, payload);
+          setFieldError(field, error);
+        }
+      });
+    });
+
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
-      if (!canSubmitForm('tech')) {
-        showStatus('tech-form-status', 'Rate limit reached. Please wait a minute before submitting again.', false);
+      if (submitBtn && submitBtn.disabled) {
         return;
       }
 
-      const data = new FormData(form);
-      const payload = {
-        fullName: sanitiseText(data.get('fullName'), 120),
-        instagramHandle: sanitiseText(data.get('instagramHandle'), 80),
-        email: sanitiseText(data.get('email'), 160),
-        phone: sanitiseText(data.get('phone'), 32),
-        city: sanitiseText(data.get('city'), 10),
-        venueType: sanitiseText(data.get('venueType'), 64),
-        venueName: sanitiseText(data.get('venueName'), 140),
-        venueAddress: sanitiseText(data.get('venueAddress'), 240),
-        specialty: sanitiseText(data.get('specialty'), 140),
-        basePriceRangeZar: sanitiseText(data.get('basePriceRangeZar'), 40),
-        popiaConsent: Boolean(data.get('popiaConsent')),
-      };
+      clearStatus(config.statusId);
+      const payload = config.readPayload(form);
+      let firstInvalidField = null;
+      let firstErrorMessage = '';
 
-      if (!payload.popiaConsent) {
-        showStatus('tech-form-status', 'Please accept the POPIA privacy and commercial venue terms.', false);
+      fields.forEach((field) => {
+        const error = config.validateField(field.name, payload);
+        setFieldError(field, error);
+        if (error && !firstInvalidField) {
+          firstInvalidField = field;
+          firstErrorMessage = error;
+        }
+      });
+
+      if (firstInvalidField) {
+        showStatus(config.statusId, firstErrorMessage, false);
+        if (typeof firstInvalidField.focus === 'function') {
+          firstInvalidField.focus();
+        }
         return;
       }
-      if (hasResidentialTerm(payload.venueAddress) || hasResidentialTerm(payload.venueName)) {
-        showStatus('tech-form-status', 'Strict Venue-Only Policy: residential house calls are not permitted.', false);
+
+      if (!canSubmitForm(config.rateLimitKey)) {
+        showStatus(
+          config.statusId,
+          'Rate limit reached. Please wait a minute before submitting again.',
+          false
+        );
         return;
       }
-      if (payload.fullName.length < 2 || !payload.email.includes('@')) {
-        showStatus('tech-form-status', 'Please enter your full name and a valid email address.', false);
-        return;
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+        submitBtn.textContent = 'Submitting...';
       }
 
       try {
-        await postJsonSafe('/submitTechApplication', payload);
+        await postJsonSafe(config.endpoint, payload);
         form.reset();
-        showStatus('tech-form-status', 'Application received for ' + payload.city + '. Aqeelah or Rio will review your commercial venue details shortly.', true);
+        clearAllFieldErrors(form);
+        showStatus(config.statusId, config.onSuccessMessage(payload), true);
       } catch (err) {
-        showStatus('tech-form-status', err.message || 'Could not reach the server. Please check your connection and try again.', false);
+        showStatus(
+          config.statusId,
+          err && err.message
+            ? err.message
+            : 'Could not reach the server. Please check your connection and try again.',
+          false
+        );
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.removeAttribute('aria-busy');
+          submitBtn.textContent = defaultBtnText;
+        }
       }
+    });
+  }
+
+  function readTechPayload(form) {
+    const data = new FormData(form);
+    return {
+      fullName: sanitiseText(data.get('fullName'), 120),
+      instagramHandle: sanitiseText(data.get('instagramHandle'), 80),
+      email: sanitiseText(data.get('email'), 160),
+      phone: sanitiseText(data.get('phone'), 32),
+      city: sanitiseText(data.get('city'), 10),
+      venueType: sanitiseText(data.get('venueType'), 64),
+      venueName: sanitiseText(data.get('venueName'), 140),
+      venueAddress: sanitiseText(data.get('venueAddress'), 240),
+      specialty: sanitiseText(data.get('specialty'), 140),
+      basePriceRangeZar: sanitiseText(data.get('basePriceRangeZar'), 40),
+      popiaConsent: Boolean(data.get('popiaConsent')),
+    };
+  }
+
+  function readSalonPayload(form) {
+    const data = new FormData(form);
+    const rawChairs = sanitiseText(String(data.get('availableChairs') ?? ''), 16);
+    const rawFee = sanitiseText(String(data.get('suggestedChairFeeZar') ?? ''), 16);
+    return {
+      salonName: sanitiseText(data.get('salonName'), 140),
+      ownerName: sanitiseText(data.get('ownerName'), 120),
+      email: sanitiseText(data.get('email'), 160),
+      phone: sanitiseText(data.get('phone'), 32),
+      city: sanitiseText(data.get('city'), 10),
+      suburb: sanitiseText(data.get('suburb'), 100),
+      streetAddress: sanitiseText(data.get('streetAddress'), 240),
+      availableChairs: rawChairs === '' ? NaN : Number(rawChairs),
+      suggestedChairFeeZar: rawFee === '' ? NaN : Number(rawFee),
+      quietDaysWindow: sanitiseText(data.get('quietDaysWindow'), 120),
+      popiaConsent: Boolean(data.get('popiaConsent')),
+    };
+  }
+
+  function readWaitlistPayload(form) {
+    const data = new FormData(form);
+    return {
+      firstName: sanitiseText(data.get('firstName'), 80),
+      city: sanitiseText(data.get('city'), 10),
+      email: sanitiseText(data.get('email'), 160),
+      preferredLook: sanitiseText(data.get('preferredLook') || 'BIAB & Micro French', 120),
+      popiaConsent: Boolean(data.get('popiaConsent')),
+    };
+  }
+
+  function initTechForm() {
+    wireFormSubmission({
+      formId: 'tech-application-form',
+      statusId: 'tech-form-status',
+      endpoint: '/submitTechApplication',
+      rateLimitKey: 'tech',
+      readPayload: readTechPayload,
+      validateField: validateTechField,
+      onSuccessMessage: (payload) =>
+        'Application received for ' +
+        payload.city +
+        '. Aqeelah or Rio will review your commercial venue details shortly.',
     });
   }
 
   function initSalonForm() {
-    const form = document.getElementById('salon-application-form');
-    if (!form) return;
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!canSubmitForm('salon')) {
-        showStatus('salon-form-status', 'Rate limit reached. Please wait a minute before submitting again.', false);
-        return;
-      }
-
-      const data = new FormData(form);
-      const payload = {
-        salonName: sanitiseText(data.get('salonName'), 140),
-        ownerName: sanitiseText(data.get('ownerName'), 120),
-        email: sanitiseText(data.get('email'), 160),
-        phone: sanitiseText(data.get('phone'), 32),
-        city: sanitiseText(data.get('city'), 10),
-        suburb: sanitiseText(data.get('suburb'), 100),
-        streetAddress: sanitiseText(data.get('streetAddress'), 240),
-        availableChairs: Number(data.get('availableChairs') || 1),
-        suggestedChairFeeZar: Number(data.get('suggestedChairFeeZar') || 0),
-        quietDaysWindow: sanitiseText(data.get('quietDaysWindow'), 120),
-        popiaConsent: Boolean(data.get('popiaConsent')),
-      };
-
-      if (!payload.popiaConsent) {
-        showStatus('salon-form-status', 'Please accept the POPIA verification terms.', false);
-        return;
-      }
-      if (hasResidentialTerm(payload.streetAddress)) {
-        showStatus('salon-form-status', 'Only commercial salon premises can list Empty Chairs.', false);
-        return;
-      }
-
-      try {
-        await postJsonSafe('/submitSalonApplication', payload);
-        form.reset();
-        showStatus('salon-form-status', 'Empty Chair listing submitted for ' + payload.city + '. Our team will verify your salon stations.', true);
-      } catch (err) {
-        showStatus('salon-form-status', err.message || 'Could not reach the server. Please check your connection and try again.', false);
-      }
+    wireFormSubmission({
+      formId: 'salon-application-form',
+      statusId: 'salon-form-status',
+      endpoint: '/submitSalonApplication',
+      rateLimitKey: 'salon',
+      readPayload: readSalonPayload,
+      validateField: validateSalonField,
+      onSuccessMessage: (payload) =>
+        'Empty Chair listing submitted for ' +
+        payload.city +
+        '. Our team will verify your salon stations.',
     });
   }
 
   function initWaitlistForm() {
-    const form = document.getElementById('waitlist-form');
-    if (!form) return;
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!canSubmitForm('waitlist')) {
-        showStatus('waitlist-form-status', 'Rate limit reached. Please wait a minute before trying again.', false);
-        return;
-      }
-
-      const data = new FormData(form);
-      const payload = {
-        firstName: sanitiseText(data.get('firstName'), 80),
-        city: sanitiseText(data.get('city'), 10),
-        email: sanitiseText(data.get('email'), 160),
-        preferredLook: sanitiseText(data.get('preferredLook'), 120),
-        popiaConsent: Boolean(data.get('popiaConsent')),
-      };
-
-      if (!payload.popiaConsent || payload.firstName.length < 2 || !payload.email.includes('@')) {
-        showStatus('waitlist-form-status', 'Please enter your name, valid email, and POPIA consent.', false);
-        return;
-      }
-
-      try {
-        await postJsonSafe('/submitWaitlistClaim', payload);
-        form.reset();
-        showStatus('waitlist-form-status', 'You are on the ' + payload.city + ' waitlist! Use voucher GLOSSIT_FOUNDING_50 at checkout.', true);
-      } catch (err) {
-        showStatus('waitlist-form-status', err.message || 'Could not reach the server. Please check your connection and try again.', false);
-      }
+    wireFormSubmission({
+      formId: 'waitlist-form',
+      statusId: 'waitlist-form-status',
+      endpoint: '/submitWaitlistClaim',
+      rateLimitKey: 'waitlist',
+      readPayload: readWaitlistPayload,
+      validateField: validateWaitlistField,
+      onSuccessMessage: (payload) =>
+        'You are on the ' +
+        payload.city +
+        ' waitlist! Use voucher GLOSSIT_FOUNDING_50 at checkout.',
     });
   }
 
+  function initMobileNav() {
+    const header = document.querySelector('.site-header');
+    const toggleBtn = document.getElementById('nav-toggle');
+    const navList = document.getElementById('primary-nav-list');
+    if (!header || !toggleBtn || !navList) return;
+
+    header.classList.add('nav-ready');
+
+    function setNavOpen(open, options) {
+      const opts = options || {};
+      header.classList.toggle('nav-open', open);
+      toggleBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      toggleBtn.setAttribute(
+        'aria-label',
+        open ? 'Close navigation menu' : 'Open navigation menu'
+      );
+      if (open) {
+        const firstLink = navList.querySelector('a');
+        if (firstLink && typeof firstLink.focus === 'function') {
+          firstLink.focus();
+        }
+      } else if (opts.restoreFocus && typeof toggleBtn.focus === 'function') {
+        toggleBtn.focus();
+      }
+    }
+
+    toggleBtn.addEventListener('click', () => {
+      const isOpen = header.classList.contains('nav-open');
+      setNavOpen(!isOpen);
+    });
+
+    navList.addEventListener('click', (event) => {
+      if (event.target && event.target.closest('a')) {
+        setNavOpen(false);
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && header.classList.contains('nav-open')) {
+        setNavOpen(false, { restoreFocus: true });
+      }
+    });
+
+    document.addEventListener('click', (event) => {
+      if (
+        header.classList.contains('nav-open') &&
+        event.target &&
+        !header.contains(event.target)
+      ) {
+        setNavOpen(false);
+      }
+    });
+
+    if (typeof window.matchMedia === 'function') {
+      const desktopQuery = window.matchMedia('(min-width: 881px)');
+      const handleViewportChange = (mqEvent) => {
+        if (mqEvent.matches && header.classList.contains('nav-open')) {
+          setNavOpen(false);
+        }
+      };
+      if (typeof desktopQuery.addEventListener === 'function') {
+        desktopQuery.addEventListener('change', handleViewportChange);
+      } else if (typeof desktopQuery.addListener === 'function') {
+        desktopQuery.addListener(handleViewportChange);
+      }
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    initMobileNav();
     initShowcaseFilters();
     initTechForm();
     initSalonForm();
     initWaitlistForm();
   });
+
+  const api = {
+    MIN_BASE_PRICE_ZAR,
+    sanitiseText,
+    hasResidentialTerm,
+    isValidEmail,
+    normaliseSaPhone,
+    isValidSaPhone,
+    validateBasePriceRange,
+    validateTechField,
+    validateSalonField,
+    validateWaitlistField,
+    initMobileNav,
+    initShowcaseFilters,
+    initTechForm,
+    initSalonForm,
+    initWaitlistForm,
+  };
+
+  if (typeof globalThis !== 'undefined') {
+    globalThis.__GLOSSIT_PUBLIC__ = api;
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
 })();
