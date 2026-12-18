@@ -7,6 +7,8 @@ import 'package:abe_app/features/auth/presentation/screens/welcome_auth_screen.d
 import 'package:abe_app/features/legal/data/legal_documents_copy.dart';
 import 'package:abe_app/features/legal/presentation/screens/legal_document_screen.dart';
 import 'package:abe_app/features/profile/presentation/screens/account_profile_screen.dart';
+import 'package:abe_app/features/salon_partner/presentation/screens/salon_partner_portal_screen.dart';
+import 'package:abe_app/features/venue/domain/models/commercial_venue.dart';
 
 void main() {
   group('POPIA Legal Placeholders & Account Deletion (Milestone A4)', () {
@@ -16,6 +18,7 @@ void main() {
       expect(LegalDocumentsCopy.jurisdictionNotice.trim(), isNotEmpty);
       expect(LegalDocumentsCopy.privacyPolicySections, isNotEmpty);
       expect(LegalDocumentsCopy.termsOfServiceSections, isNotEmpty);
+      expect(LegalDocumentsCopy.partnerSalonAddendumSections, isNotEmpty);
 
       final allCopy = <String>[
         LegalDocumentsCopy.draftNoticeBanner,
@@ -28,6 +31,8 @@ void main() {
           s.$1,
           s.$2,
         ],
+        for (final s in LegalDocumentsCopy.partnerSalonAddendumSections)
+          ...<String>[s.$1, s.$2],
       ].join('\n');
 
       expect(allCopy.contains('\u2014'), isFalse);
@@ -35,9 +40,12 @@ void main() {
       expect(allCopy.toLowerCase().contains('@abe.co.za'), isFalse);
       expect(allCopy.contains('tokenisation'), isTrue);
       expect(allCopy.contains('randomised'), isTrue);
+      expect(allCopy.contains('Sterilisation'), isTrue);
+      expect(allCopy.contains('sanitiser'), isTrue);
     });
 
-    testWidgets('LegalDocumentScreen renders draft banner for Privacy & Terms',
+    testWidgets(
+        'LegalDocumentScreen renders draft banner for Privacy, Terms, and Partner Salon Addendum',
         (tester) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -63,6 +71,20 @@ void main() {
 
       expect(find.byKey(const Key('legal_draft_placeholder_banner')), findsOneWidget);
       expect(find.textContaining('Terms of Service'), findsWidgets);
+      expect(find.textContaining('Visual Contract'), findsNothing);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AbeTheme.lightTheme,
+          home: const LegalDocumentScreen(
+            documentType: LegalDocumentType.partnerSalonAddendum,
+          ),
+        ),
+      );
+
+      expect(find.byKey(const Key('legal_draft_placeholder_banner')), findsOneWidget);
+      expect(find.textContaining('Partner Salon Addendum'), findsWidgets);
+      expect(find.textContaining('Commercial Venue & Lease Permission'), findsOneWidget);
       expect(find.textContaining('Visual Contract'), findsNothing);
     });
 
@@ -275,6 +297,73 @@ void main() {
         isFalse,
       );
       expect(savedExtras!.any((e) => e.id == 'mod_soak_off'), isTrue);
+    });
+
+    testWidgets(
+        'Partner Salon addendum links open LegalDocumentScreen from Profile and SalonSettingsScreen',
+        (tester) async {
+      final venue = CommercialVenue(
+        id: 'venue_cpt_claremont_02',
+        name: 'Cavendish Lane Nail Bar',
+        city: 'CPT',
+        suburb: 'Claremont',
+        address: '14 Cavendish Street, Claremont, Cape Town',
+        type: CommercialVenueType.partnerSalon,
+        isVerified: true,
+        hourlyChairRateCents: 8000,
+        addendumAccepted: true,
+        receptionCheckInReady: true,
+        bankDetailsVerified: true,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AbeTheme.lightTheme,
+          home: AccountProfileScreen(
+            userFullName: 'Cavendish Owner',
+            userEmail: 'owner@cavendishnails.co.za',
+            activeCityFilter: 'CPT',
+            activeRole: AbeAppRole.salonPartner,
+            previewMode: false,
+            salonVenue: venue,
+            onCityChanged: (_) {},
+            onRoleSelected: (_) {},
+            onOpenAuth: () {},
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('profile_menu_salon_payout_addendum')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('salon_view_addendum_link')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Commercial Venue & Lease Permission'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      final workspace = SalonWorkspaceState()..syncFromVenue(venue);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: AbeTheme.lightTheme,
+          home: SalonSettingsScreen(
+            workspace: workspace,
+            liveVenue: venue,
+            onWorkspaceChanged: () {},
+            onOpenAuth: () {},
+          ),
+        ),
+      );
+
+      final portalLink = find.byKey(const Key('salon_portal_view_addendum_link'));
+      await tester.ensureVisible(portalLink);
+      await tester.tap(portalLink);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Weekly Thursday Peach EFT Payouts'), findsOneWidget);
     });
   });
 }

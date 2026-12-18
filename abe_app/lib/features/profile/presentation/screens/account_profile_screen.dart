@@ -798,6 +798,26 @@ class _AccountProfileScreenState extends State<AccountProfileScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
+                TextButton.icon(
+                  key: const Key('salon_view_addendum_link'),
+                  onPressed: () {
+                    final navigator = Navigator.of(context);
+                    Navigator.of(sheetContext).pop();
+                    navigator.push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const LegalDocumentScreen(
+                          documentType: LegalDocumentType.partnerSalonAddendum,
+                        ),
+                      ),
+                    );
+                  },
+                  style: TextButton.styleFrom(
+                    foregroundColor: BrandConfig.roseDark,
+                  ),
+                  icon: const Icon(Icons.description_outlined, size: 18),
+                  label: const Text('Read 1-Page Partner Salon Addendum'),
+                ),
+                const SizedBox(height: 8),
                 OutlinedButton(
                   onPressed: () => Navigator.of(sheetContext).pop(),
                   child: const Text('Done'),

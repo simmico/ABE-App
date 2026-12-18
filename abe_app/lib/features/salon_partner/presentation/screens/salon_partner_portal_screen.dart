@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/config/brand_config.dart';
 import '../../../../core/services/firebase_backend_service.dart';
+import '../../../legal/presentation/screens/legal_document_screen.dart';
 import '../../../venue/domain/models/commercial_venue.dart';
 import '../../../wallet/domain/models/wallet_ledger_models.dart';
 import '../../../wallet/domain/services/wallet_and_ledger_service.dart';
@@ -1519,6 +1520,27 @@ class _SalonSettingsScreenState extends State<SalonSettingsScreen> {
                     style: textTheme.bodySmall?.copyWith(
                       color: BrandConfig.textMuted,
                     ),
+                  ),
+                  const SizedBox(height: 6),
+                  TextButton.icon(
+                    key: const Key('salon_portal_view_addendum_link'),
+                    onPressed: () {
+                      Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const LegalDocumentScreen(
+                            documentType: LegalDocumentType.partnerSalonAddendum,
+                          ),
+                        ),
+                      );
+                    },
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 32),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: BrandConfig.roseDark,
+                    ),
+                    icon: const Icon(Icons.description_outlined, size: 16),
+                    label: const Text('View 1-Page Partner Salon Addendum'),
                   ),
                 ],
               ),

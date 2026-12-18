@@ -3,18 +3,20 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/config/brand_config.dart';
 import '../../data/legal_documents_copy.dart';
 
-/// Legal document categories available from Auth and Profile screens.
+/// Legal document categories available across Auth, Profile, and Partner Salon screens.
 enum LegalDocumentType {
   privacyPolicy('Privacy Policy (POPIA)'),
-  termsOfService('Terms of Service');
+  termsOfService('Terms of Service'),
+  partnerSalonAddendum('Partner Salon Addendum');
 
   const LegalDocumentType(this.title);
 
   final String title;
 }
 
-/// Draft placeholder screen for South African POPIA Privacy Policy and
-/// Terms of Service, clearly marked as pending legal review prior to launch.
+/// Draft placeholder screen for South African POPIA Privacy Policy, Terms of
+/// Service, and the 1-page Partner Salon Addendum, clearly marked as pending
+/// legal review prior to launch.
 class LegalDocumentScreen extends StatelessWidget {
   const LegalDocumentScreen({
     super.key,
@@ -26,9 +28,14 @@ class LegalDocumentScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final sections = documentType == LegalDocumentType.privacyPolicy
-        ? LegalDocumentsCopy.privacyPolicySections
-        : LegalDocumentsCopy.termsOfServiceSections;
+    final sections = switch (documentType) {
+      LegalDocumentType.privacyPolicy =>
+        LegalDocumentsCopy.privacyPolicySections,
+      LegalDocumentType.termsOfService =>
+        LegalDocumentsCopy.termsOfServiceSections,
+      LegalDocumentType.partnerSalonAddendum =>
+        LegalDocumentsCopy.partnerSalonAddendumSections,
+    };
 
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
