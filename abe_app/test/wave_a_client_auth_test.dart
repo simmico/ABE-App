@@ -145,6 +145,7 @@ void main() {
               userFullName: 'Nadia Jacobs',
               userEmail: 'nadia@glossit.co.za',
               initialRole: AbeUacGroupId.tech,
+              showRoleSelector: true,
               availableVenues: venues,
               onPartnerVenueIdsSelected: (ids) => capturedPartnerIds = ids,
               onCompleted: ({
@@ -193,6 +194,35 @@ void main() {
           ),
           <String>['venue_jhb_live_1'],
         );
+      },
+    );
+
+    testWidgets(
+      'RoleCityOnboardingScreen hides duplicate role selector by default after registration',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AbeTheme.lightTheme,
+            home: RoleCityOnboardingScreen(
+              userFullName: 'Zanele Ndlovu',
+              userEmail: 'zanele@example.co.za',
+              initialRole: AbeUacGroupId.client,
+              onCompleted: ({
+                required selectedCity,
+                required selectedRole,
+                commercialVenueName,
+                selectedPartnerVenues = const <String>[],
+              }) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('onboarding_city_cpt')), findsOneWidget);
+        expect(find.byKey(const Key('onboarding_city_jhb')), findsOneWidget);
+        expect(find.byKey(const Key('onboarding_role_client')), findsNothing);
+        expect(find.byKey(const Key('onboarding_role_tech')), findsNothing);
+        expect(find.byKey(const Key('onboarding_role_salon')), findsNothing);
       },
     );
   });

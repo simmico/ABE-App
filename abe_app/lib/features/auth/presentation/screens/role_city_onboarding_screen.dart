@@ -17,6 +17,7 @@ class RoleCityOnboardingScreen extends StatefulWidget {
     required this.userFullName,
     required this.userEmail,
     this.initialRole = AbeUacGroupId.client,
+    this.showRoleSelector = false,
     this.availableVenues,
     this.onPartnerVenueIdsSelected,
     required this.onCompleted,
@@ -25,6 +26,10 @@ class RoleCityOnboardingScreen extends StatefulWidget {
   final String userFullName;
   final String userEmail;
   final AbeUacGroupId initialRole;
+
+  /// Shows the role picker on this screen (disabled by default because users
+  /// already choose their account type on [WelcomeAuthScreen]).
+  final bool showRoleSelector;
   final List<CommercialVenue>? availableVenues;
   final ValueChanged<List<String>>? onPartnerVenueIdsSelected;
 
@@ -196,7 +201,11 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
     return Scaffold(
       backgroundColor: BrandConfig.bgCream,
       appBar: AppBar(
-        title: const Text('Select City & Role'),
+        title: Text(
+          widget.showRoleSelector
+              ? 'Select City & Role'
+              : (_requiresVenueSetup ? 'Finish Studio Setup' : 'Choose Your City'),
+        ),
       ),
       body: SafeArea(
         child: Center(
@@ -213,12 +222,18 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Choose your city and how you will use Glossit.',
+                    widget.showRoleSelector
+                        ? 'Choose your city and how you will use Glossit.'
+                        : (_requiresVenueSetup
+                            ? 'Choose your city and confirm your commercial venue details.'
+                            : 'Choose your city to discover verified nail artists near you.'),
                     style: textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    '1. Choose Your City',
+                    (widget.showRoleSelector || _requiresVenueSetup)
+                        ? '1. Choose Your City'
+                        : 'Choose Your City',
                     style: textTheme.titleMedium,
                   ),
                   const SizedBox(height: 12),
@@ -247,50 +262,52 @@ class _RoleCityOnboardingScreenState extends State<RoleCityOnboardingScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 24),
-                  Text(
-                    '2. Confirm Your Account Type',
-                    style: textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 12),
-                  _RoleOptionTile(
-                    key: const Key('onboarding_role_client'),
-                    title: 'I want to get my nails done',
-                    description:
-                        'Browse fixed-price nail portfolios, add optional soak-off or extra length, and book instant slots at verified salons.',
-                    icon: Icons.spa_outlined,
-                    isSelected: _selectedRole == AbeUacGroupId.client,
-                    onTap: () => setState(() {
-                      _selectedRole = AbeUacGroupId.client;
-                      _venueError = null;
-                    }),
-                  ),
-                  const SizedBox(height: 10),
-                  _RoleOptionTile(
-                    key: const Key('onboarding_role_tech'),
-                    title: "I'm a nail tech",
-                    description:
-                        'Post your nail portfolio with fixed pricing, work from your own studio or book Empty Chairs at partner salons, and get protected payouts.',
-                    icon: Icons.brush_outlined,
-                    isSelected: _selectedRole == AbeUacGroupId.tech,
-                    onTap: () => setState(() {
-                      _selectedRole = AbeUacGroupId.tech;
-                      _venueError = null;
-                    }),
-                  ),
-                  const SizedBox(height: 10),
-                  _RoleOptionTile(
-                    key: const Key('onboarding_role_salon'),
-                    title: 'I own a nail bar or salon',
-                    description:
-                        'Use our free synced chair calendar for your own clients and earn a chair-use rate per 30 minutes (capped at 35% of look price) when vetted Glossit techs book your quiet hours.',
-                    icon: Icons.storefront_outlined,
-                    isSelected: _selectedRole == AbeUacGroupId.salonPartner,
-                    onTap: () => setState(() {
-                      _selectedRole = AbeUacGroupId.salonPartner;
-                      _venueError = null;
-                    }),
-                  ),
+                  if (widget.showRoleSelector) ...<Widget>[
+                    const SizedBox(height: 24),
+                    Text(
+                      '2. Confirm Your Account Type',
+                      style: textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    _RoleOptionTile(
+                      key: const Key('onboarding_role_client'),
+                      title: 'I want to get my nails done',
+                      description:
+                          'Browse fixed-price nail portfolios, add optional soak-off or extra length, and book instant slots at verified salons.',
+                      icon: Icons.spa_outlined,
+                      isSelected: _selectedRole == AbeUacGroupId.client,
+                      onTap: () => setState(() {
+                        _selectedRole = AbeUacGroupId.client;
+                        _venueError = null;
+                      }),
+                    ),
+                    const SizedBox(height: 10),
+                    _RoleOptionTile(
+                      key: const Key('onboarding_role_tech'),
+                      title: "I'm a nail tech",
+                      description:
+                          'Post your nail portfolio with fixed pricing, work from your own studio or book Empty Chairs at partner salons, and get protected payouts.',
+                      icon: Icons.brush_outlined,
+                      isSelected: _selectedRole == AbeUacGroupId.tech,
+                      onTap: () => setState(() {
+                        _selectedRole = AbeUacGroupId.tech;
+                        _venueError = null;
+                      }),
+                    ),
+                    const SizedBox(height: 10),
+                    _RoleOptionTile(
+                      key: const Key('onboarding_role_salon'),
+                      title: 'I own a nail bar or salon',
+                      description:
+                          'Use our free synced chair calendar for your own clients and earn a chair-use rate per 30 minutes (capped at 35% of look price) when vetted Glossit techs book your quiet hours.',
+                      icon: Icons.storefront_outlined,
+                      isSelected: _selectedRole == AbeUacGroupId.salonPartner,
+                      onTap: () => setState(() {
+                        _selectedRole = AbeUacGroupId.salonPartner;
+                        _venueError = null;
+                      }),
+                    ),
+                  ],
                   if (_requiresVenueSetup) ...<Widget>[
                     const SizedBox(height: 20),
                     _buildVenueSetupCard(textTheme),
