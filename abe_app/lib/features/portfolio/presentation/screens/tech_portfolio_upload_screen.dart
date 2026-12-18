@@ -43,6 +43,7 @@ class TechPortfolioUploadScreen extends StatefulWidget {
     this.techTierBadge = TechTierBadge.certifiedPro,
     this.initialCity = 'CPT',
     this.availableVenues,
+    this.allowDemoVenueFallback = true,
     this.defaultExtras,
     this.repository,
     this.onContractPublished,
@@ -59,6 +60,7 @@ class TechPortfolioUploadScreen extends StatefulWidget {
   final TechTierBadge techTierBadge;
   final String initialCity;
   final List<CommercialVenue>? availableVenues;
+  final bool allowDemoVenueFallback;
   final List<TechExtraOption>? defaultExtras;
   final VisualContractRepository? repository;
   final void Function(VisualContractItem createdContract)? onContractPublished;
@@ -233,7 +235,7 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
   String? _pickedPhotoSourceLabel;
   bool _isUploadingPhoto = false;
   late String _selectedCity;
-  late CommercialVenue _selectedVenue;
+  CommercialVenue? _selectedVenue;
   bool _confirmedOwnWork = false;
   String? _validationErrorMessage;
   String? _successBannerMessage;
@@ -251,6 +253,7 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repository != widget.repository ||
         oldWidget.availableVenues != widget.availableVenues ||
+        oldWidget.allowDemoVenueFallback != widget.allowDemoVenueFallback ||
         oldWidget.initialCity != widget.initialCity ||
         oldWidget.defaultExtras != widget.defaultExtras) {
       setState(() {
@@ -266,9 +269,11 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
             ? widget.availableVenues!
             : ((repoVenues != null && repoVenues.isNotEmpty)
                 ? repoVenues
-                : TechPortfolioUploadScreen.defaultVerifiedVenues());
+                : (widget.allowDemoVenueFallback
+                    ? TechPortfolioUploadScreen.defaultVerifiedVenues()
+                    : const <CommercialVenue>[]));
     _venues = resolvedVenues.where((v) => v.isVerified).toList(growable: false);
-    if (_venues.isEmpty) {
+    if (_venues.isEmpty && widget.allowDemoVenueFallback) {
       _venues = TechPortfolioUploadScreen.defaultVerifiedVenues();
     }
     _repository = widget.repository ??
@@ -277,15 +282,19 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
     if (isInitial || !_venues.any((v) => v.city == _selectedCity)) {
       _selectedCity = widget.initialCity.toUpperCase() == 'JHB' ? 'JHB' : 'CPT';
     }
-    if (isInitial || !_venues.any((v) => v.id == _selectedVenue.id)) {
+    if (_venues.isEmpty) {
+      _selectedVenue = null;
+    } else if (isInitial ||
+        _selectedVenue == null ||
+        !_venues.any((v) => v.id == _selectedVenue!.id)) {
       _selectedVenue = _venues.firstWhere(
         (v) => v.city == _selectedCity && v.isVerified,
         orElse: () => _venues.first,
       );
-      _selectedCity = _selectedVenue.city;
+      _selectedCity = _selectedVenue!.city;
     } else {
       _selectedVenue = _venues.firstWhere(
-        (v) => v.id == _selectedVenue.id,
+        (v) => v.id == _selectedVenue!.id,
         orElse: () => _venues.first,
       );
     }
@@ -407,10 +416,12 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
   }
 
   int _estimatePartnerChairFeeCents(int durationMinutes) {
-    if (_selectedVenue.type != CommercialVenueType.partnerSalon) return 0;
+    final venue = _selectedVenue;
+    if (venue == null || venue.type != CommercialVenueType.partnerSalon) {
+      return 0;
+    }
     final billedHalfHourBlocks = (durationMinutes + 29) ~/ 30;
-    return ((billedHalfHourBlocks * _selectedVenue.hourlyChairRateCents) / 2)
-        .round();
+    return ((billedHalfHourBlocks * venue.hourlyChairRateCents) / 2).round();
   }
 
   void _startEditingLook(VisualContractItem look) {
@@ -554,7 +565,8 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
       return;
     }
 
-    if (!_selectedVenue.isVerified) {
+    final selectedVenue = _selectedVenue;
+    if (selectedVenue == null || !selectedVenue.isVerified) {
       setState(() {
         _validationErrorMessage =
             'Every nail look must link to a verified commercial studio or partner salon.';
@@ -562,7 +574,7 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
       return;
     }
 
-    if (_selectedVenue.type == CommercialVenueType.partnerSalon) {
+    if (selectedVenue.type == CommercialVenueType.partnerSalon) {
       final chairFeeCents = _estimatePartnerChairFeeCents(parsedDuration);
       if (!BookingCalculatorService.isChairFeeCompliant(
         parsedPrice * 100,
@@ -625,7 +637,7 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
           title: rawTitle,
           basePriceZar: parsedPrice,
           baseDurationMinutes: parsedDuration,
-          venueId: _selectedVenue.id,
+          venueId: selectedVenue.id,
           styleCategory: rawStyle.isNotEmpty ? rawStyle : 'Custom Nail Set',
           allowedModifiers: selectedModifiers,
         );
@@ -638,7 +650,7 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
           title: rawTitle,
           basePriceZar: parsedPrice,
           baseDurationMinutes: parsedDuration,
-          venueId: _selectedVenue.id,
+          venueId: selectedVenue.id,
           styleCategory: rawStyle.isNotEmpty ? rawStyle : 'Custom Nail Set',
           allowedModifiers: selectedModifiers,
         );
@@ -1078,8 +1090,9 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
     required int previewPrice,
     required int previewDuration,
   }) {
+    final selectedVenue = _selectedVenue;
     final isPartnerSalon =
-        _selectedVenue.type == CommercialVenueType.partnerSalon;
+        selectedVenue?.type == CommercialVenueType.partnerSalon;
     final estimatedChairFeeCents =
         _estimatePartnerChairFeeCents(previewDuration);
     final isChairFeeCompliant = !isPartnerSalon ||
@@ -1165,66 +1178,85 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          DropdownButtonFormField<String>(
-            key: const Key('portfolio_venue_dropdown'),
-            initialValue: _selectedVenue.id,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Commercial Studio / Partner Salon',
-            ),
-            items: _venues
-                .map(
-                  (venue) => DropdownMenuItem<String>(
-                    value: venue.id,
-                    child: Text(
-                      '${venue.name} (${venue.city})',
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                )
-                .toList(),
-            onChanged: (venueId) {
-              if (venueId == null) return;
-              final next = _venues.where((v) => v.id == venueId).firstOrNull;
-              if (next == null) return;
-              setState(() {
-                _selectedVenue = next;
-                _selectedCity = next.city;
-                _validationErrorMessage = null;
-              });
-            },
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: <Widget>[
-              Container(
-                key: const Key('portfolio_venue_type_badge'),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: isPartnerSalon
-                      ? BrandConfig.champagneSoft
-                      : BrandConfig.blushSoft,
-                  borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
-                  border: Border.all(
-                    color: isPartnerSalon
-                        ? BrandConfig.champagne
-                        : BrandConfig.borderWarm,
-                  ),
-                ),
-                child: Text(
-                  '${_selectedVenue.type.label} • ${_selectedVenue.city}',
-                  style: textTheme.labelSmall?.copyWith(
-                    color: BrandConfig.espresso,
-                    fontWeight: FontWeight.w700,
-                  ),
+          if (_venues.isEmpty || selectedVenue == null)
+            Container(
+              key: const Key('portfolio_no_verified_venues_notice'),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: BrandConfig.blushSoft,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: BrandConfig.borderWarm),
+              ),
+              child: Text(
+                'No verified commercial studios or partner salons are live yet. Ask Glossit Ops to verify your studio in the Admin Console before publishing looks.',
+                style: textTheme.bodySmall?.copyWith(
+                  color: BrandConfig.espresso,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-            ],
-          ),
-          if (isPartnerSalon) ...<Widget>[
+            )
+          else ...<Widget>[
+            DropdownButtonFormField<String>(
+              key: const Key('portfolio_venue_dropdown'),
+              initialValue: selectedVenue.id,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Commercial Studio / Partner Salon',
+              ),
+              items: _venues
+                  .map(
+                    (venue) => DropdownMenuItem<String>(
+                      value: venue.id,
+                      child: Text(
+                        '${venue.name} (${venue.city})',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (venueId) {
+                if (venueId == null) return;
+                final next = _venues.where((v) => v.id == venueId).firstOrNull;
+                if (next == null) return;
+                setState(() {
+                  _selectedVenue = next;
+                  _selectedCity = next.city;
+                  _validationErrorMessage = null;
+                });
+              },
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: <Widget>[
+                Container(
+                  key: const Key('portfolio_venue_type_badge'),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: isPartnerSalon
+                        ? BrandConfig.champagneSoft
+                        : BrandConfig.blushSoft,
+                    borderRadius: BorderRadius.circular(BrandConfig.pillRadius),
+                    border: Border.all(
+                      color: isPartnerSalon
+                          ? BrandConfig.champagne
+                          : BrandConfig.borderWarm,
+                    ),
+                  ),
+                  child: Text(
+                    '${selectedVenue.type.label} • ${selectedVenue.city}',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: BrandConfig.espresso,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (isPartnerSalon && selectedVenue != null) ...<Widget>[
             const SizedBox(height: 10),
             Container(
               key: const Key('portfolio_chair_fee_preview'),
@@ -1242,7 +1274,7 @@ class _TechPortfolioUploadScreenState extends State<TechPortfolioUploadScreen> {
               ),
               child: Text(
                 isChairFeeCompliant
-                    ? 'Partner Salon chair-fee estimate: R${(estimatedChairFeeCents / 100).round()} ($chairFeePct% of look price, within 35% cap at R${_selectedVenue.halfHourChairRateZar}/30 min).'
+                    ? 'Partner Salon chair-fee estimate: R${(estimatedChairFeeCents / 100).round()} ($chairFeePct% of look price, within 35% cap at R${selectedVenue.halfHourChairRateZar}/30 min).'
                     : 'Chair fee estimate R${(estimatedChairFeeCents / 100).round()} ($chairFeePct%) exceeds the 35% Partner Salon cap. Raise base price to at least R$minCompliantZar.',
                 style: textTheme.bodySmall?.copyWith(
                   color: BrandConfig.espresso,

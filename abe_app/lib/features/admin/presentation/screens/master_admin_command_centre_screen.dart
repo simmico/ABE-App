@@ -34,6 +34,7 @@ class MasterAdminCommandCentreScreen extends StatelessWidget {
     this.onSetCouponActive,
     this.onResolveDispute,
     this.onAuditLog,
+    this.onSignOut,
     this.appBarActions,
   });
 
@@ -66,6 +67,7 @@ class MasterAdminCommandCentreScreen extends StatelessWidget {
     required String bookingStatus,
   })? onResolveDispute;
   final Future<void> Function(StaffAuditLog log)? onAuditLog;
+  final VoidCallback? onSignOut;
   final List<Widget>? appBarActions;
 
   @override
@@ -86,6 +88,7 @@ class MasterAdminCommandCentreScreen extends StatelessWidget {
       onSetCouponActive: onSetCouponActive,
       onResolveDispute: onResolveDispute,
       onAuditLog: onAuditLog,
+      onSignOut: onSignOut,
       appBarActions: appBarActions,
     );
   }

@@ -71,6 +71,7 @@ class AdminShellScaffold extends StatefulWidget {
     this.onSetCouponActive,
     this.onResolveDispute,
     this.onAuditLog,
+    this.onSignOut,
     this.appBarActions,
   });
 
@@ -102,6 +103,7 @@ class AdminShellScaffold extends StatefulWidget {
     required String bookingStatus,
   })? onResolveDispute;
   final Future<void> Function(StaffAuditLog log)? onAuditLog;
+  final VoidCallback? onSignOut;
   final List<Widget>? appBarActions;
 
   @override
@@ -484,7 +486,19 @@ class _AdminShellScaffoldState extends State<AdminShellScaffold> {
               activeWorkspace.label,
               overflow: TextOverflow.ellipsis,
             ),
-            actions: widget.appBarActions,
+            actions: <Widget>[
+              if (widget.appBarActions != null) ...widget.appBarActions!,
+              if (widget.onSignOut != null)
+                IconButton(
+                  key: const Key('admin_sign_out_button'),
+                  tooltip: 'Sign Out',
+                  icon: const Icon(
+                    Icons.logout_rounded,
+                    color: BrandConfig.espresso,
+                  ),
+                  onPressed: widget.onSignOut,
+                ),
+            ],
           ),
           body: SafeArea(
             child: Column(
@@ -790,6 +804,18 @@ class _AdminShellScaffoldState extends State<AdminShellScaffold> {
                 ),
               ],
               if (widget.appBarActions != null) ...widget.appBarActions!,
+              if (widget.onSignOut != null) ...<Widget>[
+                const SizedBox(width: 6),
+                IconButton(
+                  key: const Key('admin_sign_out_button'),
+                  tooltip: 'Sign Out',
+                  icon: const Icon(
+                    Icons.logout_rounded,
+                    color: BrandConfig.espresso,
+                  ),
+                  onPressed: widget.onSignOut,
+                ),
+              ],
             ],
           ),
           if (compact) ...<Widget>[

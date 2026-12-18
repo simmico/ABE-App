@@ -20,7 +20,11 @@ void main() {
     'AbeApp Client shell navigates Nail Artists Near You -> Look Detail -> Profile -> Auth',
     (WidgetTester tester) async {
       await tester.pumpWidget(
-        const AbeApp(previewMode: false, allowDevSwitcher: true),
+        const AbeApp(
+          previewMode: false,
+          allowDevSwitcher: true,
+          bypassAuthForTesting: true,
+        ),
       );
 
       expect(find.text('Glossit'), findsOneWidget);
@@ -77,7 +81,11 @@ void main() {
       });
 
       await tester.pumpWidget(
-        const AbeApp(previewMode: false, allowDevSwitcher: true),
+        const AbeApp(
+          previewMode: false,
+          allowDevSwitcher: true,
+          bypassAuthForTesting: true,
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -131,6 +139,7 @@ void main() {
       expect(find.byType(AdminShellScaffold), findsOneWidget);
       expect(find.byKey(const Key('admin_nav_rail')), findsNothing);
       expect(find.byKey(const Key('admin_bottom_nav')), findsNothing);
+      expect(find.byKey(const Key('admin_sign_out_button')), findsOneWidget);
       expect(find.text('Disputes'), findsWidgets);
     },
   );
@@ -139,7 +148,11 @@ void main() {
     'AbeApp Founder Preview Mode hides Partner Salon and Admin roles',
     (WidgetTester tester) async {
       await tester.pumpWidget(
-        const AbeApp(previewMode: true, allowDevSwitcher: true),
+        const AbeApp(
+          previewMode: true,
+          allowDevSwitcher: true,
+          bypassAuthForTesting: true,
+        ),
       );
       await tester.pumpAndSettle();
 
@@ -155,11 +168,14 @@ void main() {
   );
 
   testWidgets(
-    'AbeApp hides dev role switcher when ALLOW_DEV_SWITCHER is false',
+    'AbeApp lands on WelcomeAuthScreen by default with no guest browse or dev switcher',
     (WidgetTester tester) async {
       await tester.pumpWidget(const AbeApp());
       await tester.pumpAndSettle();
 
+      expect(find.text('Create Account'), findsOneWidget);
+      expect(find.text('Sign In'), findsOneWidget);
+      expect(find.byKey(const Key('auth_browse_feed_button')), findsNothing);
       expect(find.byKey(const Key('dev_switch_view_button')), findsNothing);
     },
   );

@@ -82,6 +82,10 @@ class FirebaseBackendService {
 
   User? get currentUser => _auth?.currentUser;
 
+  /// Emits Firebase Auth session changes (empty when running offline tests).
+  Stream<User?> get authStateChanges =>
+      _auth?.authStateChanges() ?? const Stream<User?>.empty();
+
   /// Initialises Firebase for Web/Android/iOS. Safe to call multiple times.
   Future<bool> initialise({AbeEnvironmentConfig? environment}) async {
     if (!(_initialised && Firebase.apps.isNotEmpty)) {
@@ -97,6 +101,16 @@ class FirebaseBackendService {
     }
     if (environment != null && environment.useFirebaseEmulators) {
       await _connectEmulators(environment);
+    }
+    if (kIsWeb && isReady) {
+      try {
+        await FirebaseAuth.instance
+            .authStateChanges()
+            .first
+            .timeout(const Duration(seconds: 2));
+      } catch (_) {
+        // Proceed cleanly if web persistence restore times out.
+      }
     }
     return true;
   }
@@ -1275,7 +1289,10 @@ class FirebaseBackendService {
     };
   }
 
-  /// Reads `app_config/runtime_flags.useDemoSeedFallback` (defaults to `true`).
+  /// Reads `app_config/runtime_flags.useDemoSeedFallback`.
+  ///
+  /// Defaults to `false` against live Cloud Firestore so production never
+  /// silently leaks demo seed fixtures; returns `true` only when offline (`_db == null`).
   Future<bool> loadGlobalDemoFallback() async {
     final db = _db;
     if (db == null) return true;
@@ -1283,10 +1300,10 @@ class FirebaseBackendService {
       final snap =
           await db.collection('app_config').doc('runtime_flags').get();
       final data = snap.data();
-      if (!snap.exists || data == null) return true;
-      return (data['useDemoSeedFallback'] as bool?) ?? true;
+      if (!snap.exists || data == null) return false;
+      return (data['useDemoSeedFallback'] as bool?) ?? false;
     } catch (_) {
-      return true;
+      return false;
     }
   }
 

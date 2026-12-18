@@ -359,7 +359,11 @@ void registerAbeLifecycleE2eTests() {
       'AbeApp M6 shell keeps checkout confirmation PIN visible until View My Bookings and routes dashboard appointment tap to Start Lock',
       (WidgetTester tester) async {
         await tester.pumpWidget(
-          const AbeApp(previewMode: false, allowDevSwitcher: true),
+          const AbeApp(
+            previewMode: false,
+            allowDevSwitcher: true,
+            bypassAuthForTesting: true,
+          ),
         );
         await tester.pumpAndSettle();
 

@@ -153,7 +153,11 @@ class AbeEnvironmentConfig {
     bool? useFirebaseEmulatorsOverride,
     bool? allowDevSwitcherOverride,
   }) {
-    const rawEnv = String.fromEnvironment('ABE_ENV', defaultValue: 'dev');
+    const rawAbeEnv = String.fromEnvironment('ABE_ENV', defaultValue: '');
+    const rawAppEnv = String.fromEnvironment('APP_ENV', defaultValue: '');
+    final rawEnv = rawAbeEnv.isNotEmpty
+        ? rawAbeEnv
+        : (rawAppEnv.isNotEmpty ? rawAppEnv : 'dev');
     const rawUseEmulators = bool.fromEnvironment(
       'USE_FIREBASE_EMULATORS',
       defaultValue: false,

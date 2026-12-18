@@ -14,7 +14,7 @@ class WelcomeAuthScreen extends StatefulWidget {
   const WelcomeAuthScreen({
     super.key,
     required this.onAuthenticated,
-    required this.onBrowseFeedDirectly,
+    this.onBrowseFeedDirectly,
     this.submitAuthOverride,
     this.enableAppleSso,
     this.googleSignInOverride,
@@ -28,7 +28,7 @@ class WelcomeAuthScreen extends StatefulWidget {
     required AbeUacGroupId selectedRole,
   }) onAuthenticated;
 
-  final VoidCallback onBrowseFeedDirectly;
+  final VoidCallback? onBrowseFeedDirectly;
   final Future<FirebaseAuthResult> Function({
     required bool isRegisterMode,
     required String fullName,
@@ -576,17 +576,22 @@ class _WelcomeAuthScreenState extends State<WelcomeAuthScreen> {
                               label: const Text('Continue with Apple'),
                             ),
                           ],
-                          const SizedBox(height: 12),
-                          OutlinedButton.icon(
-                            key: const Key('auth_browse_feed_button'),
-                            onPressed: _isSubmitting
-                                ? null
-                                : widget.onBrowseFeedDirectly,
-                            icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                            label: const Text(
-                              'Browse Nail Portfolios (CPT & JHB)',
+                          if (widget.onBrowseFeedDirectly != null) ...<Widget>[
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              key: const Key('auth_browse_feed_button'),
+                              onPressed: _isSubmitting
+                                  ? null
+                                  : widget.onBrowseFeedDirectly,
+                              icon: const Icon(
+                                Icons.auto_awesome_outlined,
+                                size: 18,
+                              ),
+                              label: const Text(
+                                'Browse Nail Portfolios (CPT & JHB)',
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),

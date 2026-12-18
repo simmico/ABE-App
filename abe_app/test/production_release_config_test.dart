@@ -216,10 +216,13 @@ void main() {
       );
     });
 
-    testWidgets('AbeApp hides dev_switch_view_button by default and strictly in prod',
+    testWidgets(
+        'AbeApp enforces WelcomeAuthScreen login gate and hides dev switcher by default and strictly in prod',
         (WidgetTester tester) async {
       await tester.pumpWidget(const AbeApp());
       await tester.pumpAndSettle();
+      expect(find.text('Create Account'), findsOneWidget);
+      expect(find.byKey(const Key('auth_browse_feed_button')), findsNothing);
       expect(find.byKey(const Key('dev_switch_view_button')), findsNothing);
 
       final prodConfig = AbeEnvironmentConfig.fromDartDefines(
@@ -231,9 +234,12 @@ void main() {
         AbeApp(
           envConfigOverride: prodConfig,
           allowDevSwitcher: true,
+          bypassAuthForTesting: true,
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text('Create Account'), findsOneWidget);
+      expect(find.byKey(const Key('auth_browse_feed_button')), findsNothing);
       expect(find.byKey(const Key('dev_switch_view_button')), findsNothing);
     });
   });

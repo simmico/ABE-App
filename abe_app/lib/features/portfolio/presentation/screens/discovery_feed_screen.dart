@@ -998,7 +998,7 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
             else if (artists.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: _buildEmptyState(textTheme),
+                child: _buildEmptyState(textTheme, cityLabel),
               )
             else
               SliverPadding(
@@ -1029,7 +1029,7 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
     );
   }
 
-  Widget _buildEmptyState(TextTheme textTheme) {
+  Widget _buildEmptyState(TextTheme textTheme, String cityLabel) {
     final bool hasPriceFilter = _priceFilter != _ExplorePriceFilter.all;
     return Center(
       child: Padding(
@@ -1040,7 +1040,7 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
             Icon(
               hasPriceFilter
                   ? Icons.filter_alt_off_outlined
-                  : Icons.location_off_outlined,
+                  : Icons.spa_outlined,
               size: 44,
               color: BrandConfig.rosePrimary,
             ),
@@ -1048,7 +1048,7 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
             Text(
               hasPriceFilter
                   ? 'No looks available at ${_priceFilter.label}'
-                  : 'No nail artists found nearby',
+                  : 'No verified nail looks in $cityLabel yet',
               textAlign: TextAlign.center,
               style: textTheme.headlineMedium,
             ),
@@ -1056,7 +1056,7 @@ class _DiscoveryFeedScreenState extends State<DiscoveryFeedScreen> {
             Text(
               hasPriceFilter
                   ? 'Clear the active price filter to browse all verified nail looks in your city.'
-                  : 'You can change your preferred city anytime in Profile -> Settings.',
+                  : 'New Cape Town and Johannesburg artists are onboarding soon. You can switch your preferred city anytime in Profile -> Settings.',
               textAlign: TextAlign.center,
               style: textTheme.bodyMedium,
             ),

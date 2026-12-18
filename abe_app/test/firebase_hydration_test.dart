@@ -182,7 +182,9 @@ void main() {
     });
 
     testWidgets('Dev switcher toggles Demo Seed Fallback cleanly', (tester) async {
-      await tester.pumpWidget(const AbeApp(allowDevSwitcher: true));
+      await tester.pumpWidget(
+        const AbeApp(allowDevSwitcher: true, bypassAuthForTesting: true),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('dev_switch_view_button')));
