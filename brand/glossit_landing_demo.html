@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Glossit | Booked Nail Looks in CPT &amp; JHB (Preview)</title>
+  <script>document.documentElement.classList.add('js');</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg-cream: #FAF6F5;
+      --surface-card: #FFFFFF;
+      --blush-soft: #F5E6E8;
+      --rose-primary: #C87D87;
+      --rose-dark: #A65E68;
+      --champagne: #B89278;
+      --espresso: #2B2123;
+      --text-muted: #6E5A5D;
+      --border-warm: #EADCD9;
+      --sage-success: #5E8C76;
+      --radius-card: 10px;
+      --radius-large: 12px;
+      --radius-input: 8px;
+      --radius-pill: 999px;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-cream);
+      color: var(--espresso);
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: clip;
+    }
+
+    h1, h2, h3, .editorial {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.02;
+      margin: 0;
+    }
+
+    h1 em, h2 em {
+      font-style: italic;
+      font-weight: 600;
+      color: var(--rose-dark);
+    }
+
+    p { margin: 0; }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; cursor: pointer; }
+
+    :focus-visible {
+      outline: 2px solid var(--rose-dark);
+      outline-offset: 2px;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    .container {
+      width: min(1160px, 100% - clamp(2rem, 6vw, 5rem));
+      margin-inline: auto;
+    }
+
+    /* ---------- Header Navigation ---------- */
+    .site-nav {
+      border-bottom: 1px solid var(--border-warm);
+      background: var(--bg-cream);
+      position: relative;
+      z-index: 20;
+    }
+
+    .site-nav__inner {
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .wordmark-logo {
+      font-family: 'Alex Brush', cursive;
+      font-size: 2.15rem;
+      line-height: 1;
+      color: var(--espresso);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1.5rem;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--text-muted);
+    }
+
+    .nav-links a:hover { color: var(--espresso); }
+
+    @media (max-width: 767px) {
+      .nav-links li:not(:last-child) { display: none; }
+    }
+
+    /* ---------- Shared Controls & Labels ---------- */
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--champagne);
+    }
+
+    .eyebrow::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--rose-primary);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      padding: 0.78rem 1.35rem;
+      border-radius: var(--radius-input);
+      font-size: 0.88rem;
+      font-weight: 600;
+      border: 1px solid transparent;
+      transition: background 200ms var(--ease-out), border-color 200ms var(--ease-out), color 200ms var(--ease-out);
+    }
+
+    .btn-primary {
+      background: var(--rose-primary);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover { background: var(--rose-dark); }
+
+    .btn-secondary {
+      background: var(--surface-card);
+      color: var(--espresso);
+      border-color: var(--border-warm);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--rose-primary);
+      background: var(--blush-soft);
+    }
+
+    .btn-dark {
+      background: var(--espresso);
+      color: var(--bg-cream);
+    }
+
+    .btn-dark:hover { background: var(--rose-dark); }
+
+    .pill-group {
+      display: inline-flex;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
+
+    .pill-btn {
+      padding: 0.42rem 0.9rem;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-warm);
+      background: var(--surface-card);
+      color: var(--text-muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      transition: background 180ms var(--ease-out), color 180ms var(--ease-out), border-color 180ms var(--ease-out);
+    }
+
+    .pill-btn:hover { border-color: var(--rose-primary); color: var(--espresso); }
+    .pill-btn.is-active { background: var(--espresso); color: var(--bg-cream); border-color: var(--espresso); }
+
+    /* ============================================================
+       SCROLL MOMENT 1: CENTRE LOOKBOOK STACK -> FAN OUT HERO
+       ============================================================ */
+    .hero-stage {
+      position: relative;
+      height: 210svh;
+      background: var(--blush-soft);
+      border-bottom: 1px solid var(--border-warm);
+    }
+
+    .hero-stage__pin {
+      position: sticky;
+      top: 0;
+      height: 100svh;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 44%, #FFFFFF 0%, #FAF6F5 48%, #F5E6E8 100%);
+    }
+
+    .hero-top-mark {
+      position: absolute;
+      top: 4.5vh;
+      left: 0;
+      right: 0;
+      z-index: 7;
+      text-align: center;
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+
+    .hero-top-mark .brand-script {
+      font-family: 'Alex Brush', cursive;
+      font-size: clamp(2.5rem, 5.5vw, 4.4rem);
+      color: var(--espresso);
+      line-height: 1;
+      display: block;
+    }
+
+    .hero-top-mark .brand-sub {
+      font-size: 0.66rem;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--champagne);
+      margin-top: 0.25rem;
+      display: block;
+    }
+
+    .lookbook-card {
+      position: absolute;
+      margin: 0;
+      top: 50%;
+      left: 50%;
+      width: clamp(165px, 18vw, 250px);
+      aspect-ratio: 4 / 5;
+      margin-left: calc(clamp(165px, 18vw, 250px) / -2);
+      margin-top: calc((clamp(165px, 18vw, 250px) * 1.25) / -2);
+      background: var(--surface-card);
+      border: 1px solid var(--border-warm);
+      border-radius: var(--radius-card);
+      padding: 6px;
+      overflow: hidden;
+      will-change: transform, opacity;
+      pointer-events: none;
+    }
+
+    .lookbook-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 6px;
+      display: block;
+    }
+
+    .lookbook-card figcaption {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      background: rgba(250, 246, 245, 0.92);
+      border: 1px solid var(--border-warm);
+      border-radius: 4px;
+      padding: 0.2rem 0.5rem;
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--espresso);
+    }
+
+    .hero-center-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0 1.25rem;
+      pointer-events: none;
+    }
+
+    .hero-copy {
+      max-width: min(560px, 90vw);
+      pointer-events: auto;
+      will-change: transform, opacity, filter;
+    }
+
+    .hero-copy h1 {
+      font-size: clamp(2.4rem, 5.4vw, 4.5rem);
+      color: var(--espresso);
+      line-height: 0.98;
+      margin-top: 0.65rem;
+    }
+
+    .hero-copy p {
+      margin: 0.9rem auto 0;
+      font-size: 0.96rem;
+      color: var(--text-muted);
+      max-width: 42ch;
+    }
+
+    .hero-copy .btn-row {
+      margin-top: 1.45rem;
+    }
+
+    @media (max-width: 820px) {
+      .hero-stage {
+        height: 195svh;
+      }
+
+      .lookbook-card {
+        width: min(35vw, 142px);
+        margin-left: calc(min(35vw, 142px) / -2);
+        margin-top: calc((min(35vw, 142px) * 1.25) / -2 + 2vh);
+      }
+
+      .lookbook-card figcaption {
+        display: none;
+      }
+
+      .hero-top-mark {
+        top: 3vh;
+        padding: 0 1rem;
+      }
+
+      .hero-top-mark .brand-sub {
+        letter-spacing: 0.16em;
+        font-size: 0.62rem;
+      }
+
+      .hero-copy {
+        background: rgba(250, 246, 245, 0.93);
+        border: 1px solid var(--border-warm);
+        border-radius: var(--radius-large);
+        padding: 1.3rem 1.15rem;
+        backdrop-filter: blur(6px);
+      }
+
+      .hero-copy h1 {
+        font-size: clamp(1.95rem, 7.5vw, 2.55rem);
+      }
+
+      .hero-copy p {
+        font-size: 0.88rem;
+        margin-top: 0.65rem;
+      }
+
+      .hero-copy .btn-row {
+        margin-top: 1.05rem;
+      }
+    }
+
+    /* ============================================================
+       QUIET SECTION 1: CPT & JHB EDITORIAL LOOK GALLERY
+       ============================================================ */
+    .section-pad {
+      padding: clamp(4rem, 8vw, 6.25rem) 0;
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1.5rem;
+      margin-bottom: 2.25rem;
+    }
+
+    .section-head h2 {
+      font-size: clamp(2.1rem, 4.2vw, 3.4rem);
+      margin-top: 0.5rem;
+    }
+
+    .section-sub {
+      color: var(--text-muted);
+      max-width: 52ch;
+      margin-top: 0.65rem;
+      font-size: 0.96rem;
+    }
+
+    .js [data-reveal] {
+      opacity: 0;
+      transform: translate3d(0, 22px, 0);
+      transition: opacity 0.75s var(--ease-out), transform 0.75s var(--ease-out);
+      transition-delay: calc(var(--i, 0) * 70ms);
+    }
+
+    .js [data-reveal].is-in { opacity: 1; transform: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .js [data-reveal] { opacity: 1; transform: none; transition: none; }
+    }
+
+    .look-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+
+    @media (max-width: 960px) { .look-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 580px) { .look-grid { grid-template-columns: 1fr; } }
+
+    .look-card {
+      background: var(--surface-card);
+      border: 1px solid var(--border-warm);
+      border-radius: var(--radius-card);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .look-card__media {
+      aspect-ratio: 4 / 5;
+      overflow: hidden;
+      position: relative;
+      background: var(--blush-soft);
+    }
+
+    .look-card__media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .look-card__badge {
+      position: absolute;
+      top: 0.75rem;
+      left: 0.75rem;
+      background: rgba(250, 246, 245, 0.92);
+      border: 1px solid var(--border-warm);
+      color: var(--espresso);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 0.25rem 0.55rem;
+      border-radius: 4px;
+    }
+
+    .look-card__body {
+      padding: 1rem 1.05rem 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      flex: 1;
+    }
+
+    .look-card__title {
+      font-family: 'Cormorant Garamond', Georgia, serif;
+      font-size: 1.32rem;
+      line-height: 1.15;
+      color: var(--espresso);
+    }
+
+    .look-card__meta {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .look-card__footer {
+      margin-top: auto;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--border-warm);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .look-card__price { font-size: 1.05rem; font-weight: 700; color: var(--espresso); }
+    .look-card__duration { font-size: 0.78rem; color: var(--text-muted); margin-left: 0.35rem; font-weight: 500; }
+    .look-card__cta { font-size: 0.8rem; font-weight: 600; color: var(--rose-dark); }
+
+    /* ============================================================
+       SCROLL MOMENT 2: SELF-DRAWING BOOKING PROTECTION PATH
+       ============================================================ */
+    .drawn-stage {
+      position: relative;
+      height: 240svh;
+      background: var(--surface-card);
+      border-top: 1px solid var(--border-warm);
+      border-bottom: 1px solid var(--border-warm);
+    }
+
+    @media (max-width: 767px) {
+      .drawn-stage {
+        height: 220svh;
+      }
+    }
+
+    .drawn-stage__pin {
+      position: sticky;
+      top: 0;
+      height: 100svh;
+      overflow: hidden;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      padding: clamp(2rem, 4.5vw, 3.5rem) clamp(1.25rem, 5vw, 4.5rem);
+      gap: 1.25rem;
+      max-width: 1220px;
+      margin-inline: auto;
+    }
+
+    .drawn-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1rem;
+    }
+
+    .drawn-top h2 {
+      font-size: clamp(1.9rem, 3.6vw, 3.1rem);
+      margin-top: 0.4rem;
+    }
+
+    .drawn-readout {
+      font-size: 0.74rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      font-weight: 700;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .drawn-readout strong {
+      color: var(--espresso);
+      font-size: 0.98rem;
+    }
+
+    .drawn-svg-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+    }
+
+    .drawn-svg-wrap svg {
+      width: 100%;
+      max-width: 1040px;
+      max-height: 44vh;
+      overflow: visible;
+    }
+
+    .drawn-bottom {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 1.25rem;
+      align-items: end;
+      background: var(--bg-cream);
+      border: 1px solid var(--border-warm);
+      border-radius: var(--radius-large);
+      padding: 1.25rem 1.5rem;
+    }
+
+    @media (max-width: 720px) {
+      .drawn-bottom {
+        grid-template-columns: 1fr;
+        padding: 1.1rem 1.15rem;
+      }
+    }
+
+    .drawn-step-title {
+      font-size: clamp(1.3rem, 2.2vw, 1.85rem);
+      color: var(--espresso);
+    }
+
+    .drawn-step-body {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      margin-top: 0.35rem;
+      max-width: 62ch;
+    }
+
+    .drawn-bars {
+      display: flex;
+      gap: 0.4rem;
+      align-items: center;
+    }
+
+    .drawn-bars span {
+      width: 2.1rem;
+      height: 3px;
+      border-radius: 2px;
+      background: var(--border-warm);
+      transition: background 220ms var(--ease-out);
+    }
+
+    .drawn-bars span.is-on {
+      background: var(--rose-primary);
+    }
+
+    /* ============================================================
+       QUIET SECTION 2: PATHWAYS + FITTED WORDMARK CLOSING BAND
+       ============================================================ */
+    .pathway-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.25rem;
+    }
+
+    @media (max-width: 860px) {
+      .pathway-grid { grid-template-columns: 1fr; }
+    }
+
+    .pathway-card {
+      background: var(--surface-card);
+      border: 1px solid var(--border-warm);
+      border-radius: var(--radius-large);
+      padding: 1.65rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+
+    .pathway-card__tag {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--champagne);
+    }
+
+    .pathway-card h3 { font-size: 1.6rem; }
+    .pathway-card p { font-size: 0.92rem; color: var(--text-muted); flex: 1; }
+
+    .signature-band {
+      background: var(--blush-soft);
+      border-top: 1px solid var(--border-warm);
+      border-bottom: 1px solid var(--border-warm);
+      padding: clamp(3.5rem, 8vw, 6rem) 0 clamp(2.5rem, 6vw, 4.5rem);
+      text-align: center;
+    }
+
+    .signature-band__eyebrow {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--champagne);
+      margin-bottom: 1rem;
+    }
+
+    .signature-band__fit {
+      width: min(1160px, 100% - clamp(2rem, 6vw, 5rem));
+      margin-inline: auto;
+      overflow: hidden;
+    }
+
+    .fit-wordmark {
+      display: inline-block;
+      white-space: nowrap;
+      font-family: 'Alex Brush', cursive;
+      color: var(--espresso);
+      line-height: 0.92;
+      font-weight: 400;
+    }
+
+    .signature-band__cta {
+      margin-top: 2rem;
+      display: flex;
+      justify-content: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .site-footer {
+      padding: 2rem 0 3rem;
+      color: var(--text-muted);
+      font-size: 0.82rem;
+    }
+
+    .site-footer__row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 1rem;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+  <header class="site-nav" id="top">
+    <div class="container site-nav__inner">
+      <a href="#top" class="wordmark-logo" aria-label="Glossit Home">Glossit</a>
+      <ul class="nav-links">
+        <li><a href="#showcase">Look Showcase</a></li>
+        <li><a href="#protection">How It Works</a></li>
+        <li><a href="#pathways">For Artists &amp; Salons</a></li>
+        <li><a href="#closing" class="btn btn-dark" style="padding: 0.5rem 1rem;">Log In</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main>
+    <!-- SCROLL MOMENT 1: CENTRE LOOKBOOK STACK -> FAN OUT HERO (NO BLANK CURTAIN) -->
+    <section class="hero-stage" id="hero-stage" aria-label="Glossit Booked Nail Look Hero">
+      <div class="hero-stage__pin">
+        <div class="hero-top-mark" id="hero-mark">
+          <span class="brand-script">Glossit</span>
+          <span class="brand-sub">CPT &amp; JHB Verified Nail Studios</span>
+        </div>
+
+        <figure class="lookbook-card" data-card="c1" style="z-index: 4;">
+          <img src="../abe_app/assets/sample_looks/nadia_biab_french.jpg" alt="Sculpted Almond BIAB and Micro French manicure" fetchpriority="high" />
+          <figcaption class="tabular">CPT · R450</figcaption>
+        </figure>
+        <figure class="lookbook-card" data-card="c2" style="z-index: 3;">
+          <img src="../abe_app/assets/sample_looks/nadia_chrome_stiletto.jpg" alt="Champagne Pearl Glazed Gel-X manicure" fetchpriority="high" />
+          <figcaption class="tabular">JHB · R520</figcaption>
+        </figure>
+        <figure class="lookbook-card" data-card="c3" style="z-index: 2;">
+          <img src="../abe_app/assets/sample_looks/thando_tortoiseshell.jpg" alt="Amber Tortoiseshell and Nude BIAB nail set" />
+          <figcaption class="tabular">JHB · R480</figcaption>
+        </figure>
+        <figure class="lookbook-card" data-card="c4" style="z-index: 1;">
+          <img src="../abe_app/assets/sample_looks/amina_gold_foil.jpg" alt="Deep Espresso and 24k Gold Leaf Gel manicure" />
+          <figcaption class="tabular">JHB · R460</figcaption>
+        </figure>
+
+        <div class="hero-center-overlay">
+          <div class="hero-copy" id="hero-copy" style="opacity: 0;">
+            <span class="eyebrow">Upfront ZAR Pricing · From R250</span>
+            <h1>Verified nail <em>looks</em>,<br />booked in seconds.</h1>
+            <p>Fixed price, exact duration, verified commercial studios only, and zero residential house calls.</p>
+            <div class="btn-row">
+              <a href="#showcase" class="btn btn-primary">Browse Looks</a>
+              <a href="#closing" class="btn btn-secondary">Join Waitlist</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- QUIET SECTION 1: CPT & JHB EDITORIAL LOOK GALLERY -->
+    <section class="section-pad" id="showcase">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <div>
+            <span class="eyebrow">CPT &amp; JHB Catalogue</span>
+            <h2>Fixed-price booked nail looks</h2>
+            <p class="section-sub">Every portfolio photo on Glossit is a booked nail look: upfront ZAR pricing from R250, exact chair duration, and verified commercial studios.</p>
+          </div>
+          <div class="pill-group" role="group" aria-label="Filter looks by city" id="city-filter">
+            <button type="button" class="pill-btn is-active" data-city="ALL">All Cities</button>
+            <button type="button" class="pill-btn" data-city="CPT">Cape Town (CPT)</button>
+            <button type="button" class="pill-btn" data-city="JHB">Johannesburg (JHB)</button>
+          </div>
+        </div>
+        <div class="look-grid" id="look-grid"></div>
+      </div>
+    </section>
+
+    <!-- SCROLL MOMENT 2: SELF-DRAWING BOOKING PROTECTION PATH -->
+    <section class="drawn-stage" id="protection" aria-labelledby="protection-title">
+      <div class="drawn-stage__pin">
+        <div class="drawn-top">
+          <div>
+            <span class="eyebrow">Client &amp; Artist Protection</span>
+            <h2 id="protection-title">Four steps that protect every booking</h2>
+          </div>
+          <div class="drawn-readout tabular" aria-live="off">
+            <span>Protection Check</span>
+            <strong id="drawn-counter">01 / 04</strong>
+          </div>
+        </div>
+
+        <div class="drawn-svg-wrap">
+          <svg viewBox="0 0 1000 260" role="img" aria-label="Four-step Glossit booking protection path.">
+            <g fill="none" stroke="#EADCD9" stroke-width="2" stroke-dasharray="4 7">
+              <path d="M 60 190 C 145 70, 225 70, 310 150" />
+              <path d="M 310 150 C 395 230, 485 220, 560 120" />
+              <path d="M 560 120 C 635 30, 725 45, 790 145" />
+              <path d="M 790 145 C 845 215, 900 185, 945 95" />
+            </g>
+            <g class="drawn-legs" fill="none" stroke-width="3" stroke-linecap="round">
+              <path pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1" stroke="#B89278" d="M 60 190 C 145 70, 225 70, 310 150" />
+              <path pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1" stroke="#C87D87" d="M 310 150 C 395 230, 485 220, 560 120" />
+              <path pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1" stroke="#A65E68" d="M 560 120 C 635 30, 725 45, 790 145" />
+              <path pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1" stroke="#5E8C76" d="M 790 145 C 845 215, 900 185, 945 95" />
+            </g>
+            <g fill="#FAF6F5" stroke="#2B2123" stroke-width="2">
+              <circle cx="60" cy="190" r="6" />
+              <circle cx="310" cy="150" r="6" />
+              <circle cx="560" cy="120" r="6" />
+              <circle cx="790" cy="145" r="6" />
+              <circle cx="945" cy="95" r="6" />
+            </g>
+            <g font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="700" fill="#6E5A5D" letter-spacing="1.4">
+              <text x="60" y="220" text-anchor="middle">R250+ LOOK</text>
+              <text x="310" y="182" text-anchor="middle">VERIFIED STUDIO</text>
+              <text x="560" y="152" text-anchor="middle">4-DIGIT PIN</text>
+              <text x="790" y="178" text-anchor="middle">LIVE CAMERA</text>
+              <text x="945" y="75" text-anchor="middle">PEACH PAYOUT</text>
+            </g>
+            <g id="drawn-rider" transform="translate(60 190)">
+              <circle r="13" fill="#C87D87" opacity="0.22" />
+              <circle r="5.5" fill="#2B2123" />
+            </g>
+          </svg>
+        </div>
+
+        <div class="drawn-bottom">
+          <div aria-live="polite">
+            <h3 class="drawn-step-title" id="drawn-title">01. Exact Look Pricing from R250</h3>
+            <p class="drawn-step-body" id="drawn-body">Every look listing locks in its base ZAR price, exact chair duration, and optional add-on switches before checkout.</p>
+          </div>
+          <div class="drawn-bars" id="drawn-bars" aria-hidden="true">
+            <span class="is-on"></span>
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- QUIET SECTION 2: CLIENTS, ARTISTS, PARTNER SALONS -->
+    <section class="section-pad" id="pathways">
+      <div class="container">
+        <div class="section-head" data-reveal>
+          <div>
+            <span class="eyebrow">Choose Your Glossit Experience</span>
+            <h2>Built for clients, artists, and partner salons</h2>
+            <p class="section-sub">Use Glossit straight from your browser, or join our founding community in Cape Town and Johannesburg.</p>
+          </div>
+        </div>
+        <div class="pathway-grid">
+          <article class="pathway-card" data-reveal style="--i: 0">
+            <span class="pathway-card__tag">For Clients</span>
+            <h3>Book by look, not guesswork</h3>
+            <p>Browse verified nail looks with exact ZAR pricing, customise add-ons, and check out in seconds with Peach Payments and closed-loop Glossit Wallet protection.</p>
+            <a href="#protection" class="btn btn-secondary">See How It Works</a>
+          </article>
+          <article class="pathway-card" data-reveal style="--i: 1">
+            <span class="pathway-card__tag">For Nail Artists</span>
+            <h3>0% fee on your first 3 bookings</h3>
+            <p>Keep 100% of your look price on your first 3 Founding Artist bookings (15% thereafter), with weekly Thursday Peach EFT payouts and Empty Chair access.</p>
+            <a href="#closing" class="btn btn-secondary">Apply as Nail Artist</a>
+          </article>
+          <article class="pathway-card" data-reveal style="--i: 2">
+            <span class="pathway-card__tag">For Partner Salons</span>
+            <h3>Monetise quiet mid-week chairs</h3>
+            <p>List off-peak Tuesday to Thursday nail stations at R30 to R48 per 30 minutes (35% look cap) while keeping 100% of direct upsells to visiting clients.</p>
+            <a href="#closing" class="btn btn-secondary">List Empty Chairs</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- CLOSING FITTED SIGNATURE BAND -->
+    <section class="signature-band" id="closing">
+      <p class="signature-band__eyebrow">Verified Beauty Studios · Cape Town &amp; Johannesburg</p>
+      <div class="signature-band__fit">
+        <span class="fit-wordmark" id="fit-wordmark">Glossit</span>
+      </div>
+      <div class="signature-band__cta">
+        <a href="#top" class="btn btn-dark">Log In on Desktop</a>
+        <a href="#top" class="btn btn-secondary">Join Launch Waitlist</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container site-footer__row">
+      <span>&copy; 2026 Glossit. Cape Town &amp; Johannesburg, South Africa.</span>
+      <span>Payments settled via Peach Payments (Growth Plan).</span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const clamp = (v, min = 0, max = 1) => Math.min(max, Math.max(min, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const range = (v, a, b) => clamp((v - a) / (b - a));
+      const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      function pinProgress(el) {
+        const rect = el.getBoundingClientRect();
+        const vh = Math.max(1, window.innerHeight);
+        return { p: clamp(-rect.top / Math.max(1, rect.height - vh)), rect, vh };
+      }
+
+      /* ---------- 6 Real Editorial Nail Look Photographs ---------- */
+      const LOOKS = [
+        {
+          id: 'vc_cpt_01',
+          title: 'Sculpted Almond BIAB & Micro French',
+          techName: 'Nadia Jacobs',
+          tierLabel: 'Certified Pro',
+          city: 'CPT',
+          venueName: 'Atelier Rose Studio, Sea Point',
+          priceZar: 450,
+          durationMins: 90,
+          image: '../abe_app/assets/sample_looks/nadia_biab_french.jpg',
+          alt: 'Sculpted almond BIAB manicure with delicate micro French tips on warm linen',
+        },
+        {
+          id: 'vc_jhb_01',
+          title: 'Champagne Pearl Glazed Gel-X',
+          techName: 'Lerato Khumalo',
+          tierLabel: 'Certified Pro',
+          city: 'JHB',
+          venueName: 'House of Alabaster, Rosebank',
+          priceZar: 520,
+          durationMins: 105,
+          image: '../abe_app/assets/sample_looks/nadia_chrome_stiletto.jpg',
+          alt: 'Champagne pearl glazed chrome almond nails holding a ceramic mug in morning light',
+        },
+        {
+          id: 'vc_cpt_02',
+          title: 'Soft Blush Baby Boomer Gel Overlay',
+          techName: 'Amina Abrahams',
+          tierLabel: 'Verified Tech',
+          city: 'CPT',
+          venueName: 'Cavendish Lane Nail Bar, Claremont',
+          priceZar: 390,
+          durationMins: 75,
+          image: '../abe_app/assets/sample_looks/amina_blush_ombre.jpg',
+          alt: 'Soft blush baby boomer ombre gel manicure resting on natural linen',
+        },
+        {
+          id: 'vc_jhb_02',
+          title: 'Amber Tortoiseshell & Nude BIAB Set',
+          techName: 'Thando Mokoena',
+          tierLabel: 'Verified Tech',
+          city: 'JHB',
+          venueName: 'Champagne Beauty Collective, Bryanston',
+          priceZar: 480,
+          durationMins: 95,
+          image: '../abe_app/assets/sample_looks/thando_tortoiseshell.jpg',
+          alt: 'Amber tortoiseshell accent nails paired with glossy nude almond gel',
+        },
+        {
+          id: 'vc_jhb_03',
+          title: 'Deep Espresso & 24k Gold Leaf Gel',
+          techName: 'Zanele Dlamini',
+          tierLabel: 'Certified Pro',
+          city: 'JHB',
+          venueName: 'Studio Sandton, Melrose Arch',
+          priceZar: 460,
+          durationMins: 85,
+          image: '../abe_app/assets/sample_looks/amina_gold_foil.jpg',
+          alt: 'Deep espresso gel manicure with delicate gold leaf accents on travertine stone',
+        },
+        {
+          id: 'vc_cpt_03',
+          title: 'Sheer Rose Natural BIAB Manicure',
+          techName: 'Claire van der Merwe',
+          tierLabel: 'Verified Tech',
+          city: 'CPT',
+          venueName: 'Kloof Street Nail Atelier, Gardens',
+          priceZar: 340,
+          durationMins: 60,
+          image: '../abe_app/assets/sample_looks/nadia_sheer_rose.jpg',
+          alt: 'Clean sheer rose builder gel manicure resting on sunlit travertine',
+        },
+      ];
+
+      const DRAWN_STEPS = [
+        {
+          title: '01. Exact Look Pricing from R250',
+          body: 'Every look listing locks in its base ZAR price, exact chair duration, and optional add-on switches before checkout.',
+        },
+        {
+          title: '02. Verified Commercial Studios Only',
+          body: 'Every booking takes place at a verified salon or Empty Chair partner studio in Cape Town or Johannesburg. Zero house calls.',
+        },
+        {
+          title: '03. Biometric + 4-Digit Client Start PIN',
+          body: 'An appointment only starts after the artist passes biometric verification and enters your private 4-digit start PIN.',
+        },
+        {
+          title: '04. Live In-App Photo & Weekly Peach Payouts',
+          body: 'Completion requires a live in-app camera photo (gallery disabled), settling cleanly via Peach Payments into a 3-line ledger.',
+        },
+      ];
+
+      /* ---------- Reveals Observer (patterns/reveals.md) ---------- */
+      let revealIO = null;
+      function observeReveals(root = document) {
+        const targets = root.querySelectorAll('[data-reveal]:not(.is-in)');
+        if (!('IntersectionObserver' in window) || reducedMotion) {
+          targets.forEach((el) => el.classList.add('is-in'));
+          return;
+        }
+        if (!revealIO) {
+          revealIO = new IntersectionObserver(
+            (entries) => {
+              entries.forEach((entry) => {
+                if (!entry.isIntersecting) return;
+                entry.target.classList.add('is-in');
+                revealIO.unobserve(entry.target);
+              });
+            },
+            { rootMargin: '0px 0px -8% 0px' }
+          );
+        }
+        targets.forEach((el) => revealIO.observe(el));
+      }
+
+      /* ---------- Gallery Renderer ---------- */
+      function renderGallery(city) {
+        const grid = document.getElementById('look-grid');
+        const filtered = city === 'ALL' ? LOOKS : LOOKS.filter((l) => l.city === city);
+        grid.innerHTML = filtered
+          .map(
+            (look, i) => `
+              <article class="look-card" data-reveal style="--i: ${i}">
+                <div class="look-card__media">
+                  <img src="${look.image}" alt="${look.alt}" loading="lazy" decoding="async" />
+                  <span class="look-card__badge">${look.city} · ${look.tierLabel}</span>
+                </div>
+                <div class="look-card__body">
+                  <h3 class="look-card__title">${look.title}</h3>
+                  <p class="look-card__meta">${look.techName} · ${look.venueName}</p>
+                  <div class="look-card__footer">
+                    <div>
+                      <span class="look-card__price tabular">R${look.priceZar}</span>
+                      <span class="look-card__duration tabular">${look.durationMins} mins</span>
+                    </div>
+                    <span class="look-card__cta">Book look &rarr;</span>
+                  </div>
+                </div>
+              </article>
+            `
+          )
+          .join('');
+        observeReveals(grid);
+      }
+
+      document.querySelectorAll('#city-filter .pill-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#city-filter .pill-btn').forEach((b) => b.classList.remove('is-active'));
+          btn.classList.add('is-active');
+          renderGallery(btn.getAttribute('data-city'));
+        });
+      });
+
+      /* ---------- Fitted Wordmark (patterns/type.md) ---------- */
+      function fitWordmark(el) {
+        if (!el || !el.parentElement) return;
+        const parent = el.parentElement;
+        const probe = 100;
+        const fit = () => {
+          if (parent.clientWidth === 0) return;
+          el.style.fontSize = `${probe}px`;
+          const natural = el.offsetWidth;
+          if (natural > 0) {
+            el.style.fontSize = `${Math.min(260, (probe * (parent.clientWidth * 0.92)) / natural)}px`;
+          }
+        };
+        fit();
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+        if ('ResizeObserver' in window) new ResizeObserver(fit).observe(parent);
+      }
+
+      /* ---------- Scroll Moment 1: Lookbook Fan-Out Hero (Holds cleanly, zero blank curtain) ---------- */
+      const heroStage = document.getElementById('hero-stage');
+      const heroMark = document.getElementById('hero-mark');
+      const heroCopy = document.getElementById('hero-copy');
+      const heroCards = {
+        c1: heroStage.querySelector('[data-card="c1"]'),
+        c2: heroStage.querySelector('[data-card="c2"]'),
+        c3: heroStage.querySelector('[data-card="c3"]'),
+        c4: heroStage.querySelector('[data-card="c4"]'),
+      };
+
+      function updateHero() {
+        const { p, rect, vh } = pinProgress(heroStage);
+        if (rect.bottom < 0 || rect.top > vh + 100) return;
+
+        const isMob = window.innerWidth < 820;
+        const fan = easeOutCubic(range(p, 0.04, 0.62));
+        const sx = isMob ? 36 : 33;
+        const sy = isMob ? 33 : 22;
+
+        const map = {
+          c1: { x: -sx, y: -sy, r0: -6, r1: -2 },
+          c2: { x: sx,  y: -sy, r0: 5,  r1: 2 },
+          c3: { x: -sx * 0.94, y: sy, r0: -3, r1: -1.5 },
+          c4: { x: sx * 0.94,  y: sy, r0: 2.5, r1: 1.5 },
+        };
+
+        Object.entries(map).forEach(([key, cfg]) => {
+          const el = heroCards[key];
+          if (!el) return;
+          const x = lerp(0, cfg.x, fan);
+          const y = lerp(0, cfg.y, fan);
+          const rot = lerp(cfg.r0, cfg.r1, fan);
+          const sc = lerp(1, isMob ? 0.8 : 0.94, fan);
+          el.style.transform = `translate3d(${x}vw, ${y}vh, 0) rotate(${rot}deg) scale(${sc})`;
+          el.style.opacity = String(isMob ? lerp(1, 0.88, fan) : 1);
+        });
+
+        const mOut = range(p, 0.12, 0.34);
+        heroMark.style.opacity = String(1 - mOut);
+        heroMark.style.transform = `translate3d(0, ${-mOut * 6}vh, 0)`;
+
+        const cIn = easeOutCubic(range(p, isMob ? 0.36 : 0.28, 0.64));
+        heroCopy.style.opacity = String(cIn);
+        heroCopy.style.transform = `translate3d(0, ${lerp(3, 0, cIn)}vh, 0)`;
+        heroCopy.style.filter = !reducedMotion && cIn < 0.99 ? `blur(${(1 - cIn) * 4}px)` : '';
+      }
+
+      /* ---------- Scroll Moment 2: Self-Drawing Protection Path ---------- */
+      const drawnStage = document.getElementById('protection');
+      const drawnLegs = [...drawnStage.querySelectorAll('.drawn-legs path')];
+      const drawnRider = document.getElementById('drawn-rider');
+      const drawnCounter = document.getElementById('drawn-counter');
+      const drawnTitle = document.getElementById('drawn-title');
+      const drawnBody = document.getElementById('drawn-body');
+      const drawnBars = [...document.querySelectorAll('#drawn-bars span')];
+      let lastDrawnStep = -1;
+
+      function updateDrawn() {
+        const { p, rect, vh } = pinProgress(drawnStage);
+        if (rect.bottom < 0 || rect.top > vh + 100) return;
+
+        const u = range(p, 0.05, 0.92) * drawnLegs.length;
+        const active = clamp(Math.floor(u), 0, drawnLegs.length - 1);
+
+        drawnLegs.forEach((path, i) => {
+          const k = easeOutCubic(clamp(u - i));
+          path.style.strokeDashoffset = String(1 - k);
+          if (i === active && drawnRider) {
+            const pt = path.getPointAtLength(path.getTotalLength() * k);
+            drawnRider.setAttribute('transform', `translate(${pt.x} ${pt.y})`);
+          }
+        });
+
+        if (active !== lastDrawnStep) {
+          lastDrawnStep = active;
+          drawnCounter.textContent = `${String(active + 1).padStart(2, '0')} / 04`;
+          drawnTitle.textContent = DRAWN_STEPS[active].title;
+          drawnBody.textContent = DRAWN_STEPS[active].body;
+          drawnBars.forEach((b, idx) => b.classList.toggle('is-on', idx <= active));
+        }
+      }
+
+      /* ---------- Single rAF Scroll Loop ---------- */
+      function tick() {
+        updateHero();
+        updateDrawn();
+        window.requestAnimationFrame(tick);
+      }
+
+      /* ---------- Boot ---------- */
+      renderGallery('ALL');
+      observeReveals(document);
+      fitWordmark(document.getElementById('fit-wordmark'));
+      window.requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

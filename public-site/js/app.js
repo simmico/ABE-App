@@ -2,7 +2,9 @@
   'use strict';
 
   const API_BASE = 'https://africa-south1-abe-beauty-sa-6cc5a.cloudfunctions.net';
+  const WEB_APP_URL = 'https://abe-beauty-sa-6cc5a.web.app';
   const MIN_BASE_PRICE_ZAR = 250;
+  const MAX_CHAIR_FEE_RATIO = 0.35;
   const EMAIL_PATTERN = /^[^\s@<>]{1,64}@[^\s@<>]{1,128}\.[A-Za-z]{2,24}$/;
   const SA_PHONE_PATTERN = /^(\+27|0)[1-9][0-9]{8}$/;
   const LAUNCH_CITIES = new Set(['CPT', 'JHB']);
@@ -29,16 +31,20 @@
       venueName: 'Atelier Rose Studio, Sea Point',
       priceZar: 450,
       durationMins: 90,
+      image: '/assets/looks/nadia_biab_french.jpg',
+      alt: 'Sculpted almond BIAB manicure with delicate micro French tips on warm linen',
     },
     {
       id: 'vc_jhb_01',
-      title: 'Champagne Glazed Gel-X Extensions',
+      title: 'Champagne Pearl Glazed Gel-X',
       techName: 'Lerato Khumalo',
       tierLabel: 'Certified Pro ★',
       city: 'JHB',
       venueName: 'House of Alabaster, Rosebank',
       priceZar: 520,
       durationMins: 105,
+      image: '/assets/looks/nadia_chrome_stiletto.jpg',
+      alt: 'Champagne pearl glazed chrome almond nails holding a ceramic mug in morning light',
     },
     {
       id: 'vc_cpt_02',
@@ -49,16 +55,44 @@
       venueName: 'Cavendish Lane Nail Bar, Claremont',
       priceZar: 390,
       durationMins: 75,
+      image: '/assets/looks/amina_blush_ombre.jpg',
+      alt: 'Soft blush baby boomer ombre gel manicure resting on natural linen',
     },
     {
       id: 'vc_jhb_02',
-      title: 'Espresso & Gold Foil Tortoiseshell Set',
+      title: 'Amber Tortoiseshell & Nude BIAB Set',
       techName: 'Thando Mokoena',
       tierLabel: 'Verified Tech',
       city: 'JHB',
       venueName: 'Champagne Beauty Collective, Bryanston',
       priceZar: 480,
       durationMins: 95,
+      image: '/assets/looks/thando_tortoiseshell.jpg',
+      alt: 'Amber tortoiseshell accent nails paired with glossy nude almond gel',
+    },
+    {
+      id: 'vc_jhb_03',
+      title: 'Deep Espresso & 24k Gold Leaf Gel',
+      techName: 'Zanele Dlamini',
+      tierLabel: 'Certified Pro ★',
+      city: 'JHB',
+      venueName: 'Studio Sandton, Melrose Arch',
+      priceZar: 460,
+      durationMins: 85,
+      image: '/assets/looks/amina_gold_foil.jpg',
+      alt: 'Deep espresso gel manicure with delicate gold leaf accents on travertine stone',
+    },
+    {
+      id: 'vc_cpt_03',
+      title: 'Sheer Rose Natural BIAB Manicure',
+      techName: 'Claire van der Merwe',
+      tierLabel: 'Verified Tech',
+      city: 'CPT',
+      venueName: 'Kloof Street Nail Atelier, Gardens',
+      priceZar: 340,
+      durationMins: 60,
+      image: '/assets/looks/nadia_sheer_rose.jpg',
+      alt: 'Clean sheer rose builder gel manicure resting on sunlit travertine',
     },
   ];
 
@@ -370,25 +404,20 @@
       const media = document.createElement('div');
       media.className = 'contract-media';
 
+      if (item.image) {
+        const img = document.createElement('img');
+        img.className = 'contract-photo';
+        img.setAttribute('src', item.image);
+        img.setAttribute('alt', item.alt || item.title);
+        img.setAttribute('loading', 'lazy');
+        img.setAttribute('decoding', 'async');
+        media.appendChild(img);
+      }
+
       const badge = document.createElement('span');
       badge.className = 'tier-badge';
-      badge.textContent = item.tierLabel;
-
-      const stamp = document.createElement('div');
-      stamp.className = 'price-duration-stamp';
-
-      const price = document.createElement('span');
-      price.className = 'price-stamp';
-      price.textContent = 'R' + String(item.priceZar);
-
-      const duration = document.createElement('span');
-      duration.className = 'duration-stamp';
-      duration.textContent = String(item.durationMins) + ' mins';
-
-      stamp.appendChild(price);
-      stamp.appendChild(duration);
+      badge.textContent = item.city + ' · ' + item.tierLabel;
       media.appendChild(badge);
-      media.appendChild(stamp);
 
       const body = document.createElement('div');
       body.className = 'contract-body';
@@ -399,15 +428,34 @@
 
       const meta = document.createElement('p');
       meta.className = 'contract-meta';
-      meta.textContent = item.techName + ' • ' + item.city;
+      meta.textContent = item.techName + ' · ' + item.venueName;
 
-      const venue = document.createElement('span');
-      venue.className = 'venue-tag';
-      venue.textContent = 'Verified Venue: ' + item.venueName;
+      const footer = document.createElement('div');
+      footer.className = 'contract-footer';
+
+      const priceGroup = document.createElement('div');
+      const price = document.createElement('span');
+      price.className = 'price-stamp tabular';
+      price.textContent = 'R' + String(item.priceZar);
+
+      const duration = document.createElement('span');
+      duration.className = 'duration-stamp tabular';
+      duration.textContent = String(item.durationMins) + ' mins';
+
+      priceGroup.appendChild(price);
+      priceGroup.appendChild(duration);
+
+      const cta = document.createElement('a');
+      cta.className = 'contract-cta';
+      cta.setAttribute('href', WEB_APP_URL + '/?mode=login');
+      cta.textContent = 'Book look →';
+
+      footer.appendChild(priceGroup);
+      footer.appendChild(cta);
 
       body.appendChild(title);
       body.appendChild(meta);
-      body.appendChild(venue);
+      body.appendChild(footer);
 
       card.appendChild(media);
       card.appendChild(body);
@@ -637,7 +685,7 @@
       onSuccessMessage: (payload) =>
         'You are on the ' +
         payload.city +
-        ' waitlist! Use voucher GLOSSIT_FOUNDING_50 at checkout.',
+        ' launch waitlist! We will notify you as soon as bookings open.',
     });
   }
 
@@ -709,16 +757,140 @@
     }
   }
 
+  function calculateSalonChairEstimate(input) {
+    const chairs = Math.min(50, Math.max(1, Math.round(Number(input.chairs) || 1)));
+    const bookingsPerChairPerWeek = Math.min(
+      40,
+      Math.max(1, Math.round(Number(input.bookingsPerChairPerWeek) || 1))
+    );
+    const durationMins = Math.min(
+      240,
+      Math.max(30, Math.round(Number(input.durationMins) || 90))
+    );
+    const ratePer30MinZar = Math.min(
+      500,
+      Math.max(0, Math.round(Number(input.ratePer30MinZar) || 0))
+    );
+    const sampleLookPriceZar = Math.max(
+      MIN_BASE_PRICE_ZAR,
+      Math.round(Number(input.sampleLookPriceZar) || 450)
+    );
+
+    const blocks = Math.max(1, Math.ceil(durationMins / 30));
+    const rawChairFeeZar = blocks * ratePer30MinZar;
+    const maxAllowedChairFeeZar = Math.floor(
+      sampleLookPriceZar * MAX_CHAIR_FEE_RATIO
+    );
+    const isCapCompliant = rawChairFeeZar <= maxAllowedChairFeeZar;
+    const effectiveChairFeeZar = Math.min(rawChairFeeZar, maxAllowedChairFeeZar);
+    const weeklyBookings = chairs * bookingsPerChairPerWeek;
+    const weeklyRevenueZar = weeklyBookings * effectiveChairFeeZar;
+    const monthlyRevenueZar = Math.round(weeklyRevenueZar * 4.33);
+
+    return {
+      chairs,
+      bookingsPerChairPerWeek,
+      durationMins,
+      blocks,
+      ratePer30MinZar,
+      sampleLookPriceZar,
+      rawChairFeeZar,
+      maxAllowedChairFeeZar,
+      effectiveChairFeeZar,
+      isCapCompliant,
+      weeklyBookings,
+      weeklyRevenueZar,
+      monthlyRevenueZar,
+    };
+  }
+
+  function initSalonCalculator() {
+    const chairsInput = document.getElementById('calc-chairs');
+    const bookingsInput = document.getElementById('calc-bookings');
+    const durationInput = document.getElementById('calc-duration');
+    const rateInput = document.getElementById('calc-rate');
+    const lookPriceInput = document.getElementById('calc-look-price');
+    const perBookingEl = document.getElementById('calc-per-booking');
+    const weeklyEl = document.getElementById('calc-weekly');
+    const monthlyEl = document.getElementById('calc-monthly');
+    const capStatusEl = document.getElementById('calc-cap-status');
+
+    if (
+      !chairsInput ||
+      !bookingsInput ||
+      !durationInput ||
+      !rateInput ||
+      !lookPriceInput ||
+      !perBookingEl ||
+      !weeklyEl ||
+      !monthlyEl ||
+      !capStatusEl
+    ) {
+      return;
+    }
+
+    function updateCalculator() {
+      const estimate = calculateSalonChairEstimate({
+        chairs: chairsInput.value,
+        bookingsPerChairPerWeek: bookingsInput.value,
+        durationMins: durationInput.value,
+        ratePer30MinZar: rateInput.value,
+        sampleLookPriceZar: lookPriceInput.value,
+      });
+
+      perBookingEl.textContent =
+        'R' + String(estimate.effectiveChairFeeZar) + ' (' + String(estimate.blocks) + ' x 30-min blocks)';
+      weeklyEl.textContent = 'R' + estimate.weeklyRevenueZar.toLocaleString('en-ZA');
+      monthlyEl.textContent = 'R' + estimate.monthlyRevenueZar.toLocaleString('en-ZA');
+
+      if (estimate.isCapCompliant) {
+        capStatusEl.className = 'calc-cap-badge';
+        capStatusEl.textContent =
+          '35% cap compliant: R' +
+          String(estimate.rawChairFeeZar) +
+          ' is within the R' +
+          String(estimate.maxAllowedChairFeeZar) +
+          ' cap on a R' +
+          String(estimate.sampleLookPriceZar) +
+          ' look.';
+      } else {
+        capStatusEl.className = 'calc-cap-badge warn';
+        capStatusEl.textContent =
+          'Capped at 35% of look price: R' +
+          String(estimate.rawChairFeeZar) +
+          ' exceeds R' +
+          String(estimate.maxAllowedChairFeeZar) +
+          ' on a R' +
+          String(estimate.sampleLookPriceZar) +
+          ' look. Estimates use the R' +
+          String(estimate.effectiveChairFeeZar) +
+          ' cap.';
+      }
+    }
+
+    [chairsInput, bookingsInput, durationInput, rateInput, lookPriceInput].forEach(
+      (field) => {
+        field.addEventListener('input', updateCalculator);
+        field.addEventListener('change', updateCalculator);
+      }
+    );
+
+    updateCalculator();
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     initMobileNav();
     initShowcaseFilters();
+    initSalonCalculator();
     initTechForm();
     initSalonForm();
     initWaitlistForm();
   });
 
   const api = {
+    WEB_APP_URL,
     MIN_BASE_PRICE_ZAR,
+    MAX_CHAIR_FEE_RATIO,
     sanitiseText,
     hasResidentialTerm,
     isValidEmail,
@@ -728,8 +900,10 @@
     validateTechField,
     validateSalonField,
     validateWaitlistField,
+    calculateSalonChairEstimate,
     initMobileNav,
     initShowcaseFilters,
+    initSalonCalculator,
     initTechForm,
     initSalonForm,
     initWaitlistForm,

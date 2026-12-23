@@ -6,7 +6,7 @@
   <title>Glossit | Booked Nail Looks in CPT &amp; JHB</title>
   <meta
     name="description"
-    content="Book the exact nail look you love with upfront ZAR pricing, exact duration, verified Cape Town and Johannesburg commercial venues, and zero house calls."
+    content="Book the exact nail look you love with upfront ZAR pricing from R250, exact duration, verified Cape Town and Johannesburg commercial studios, and zero house calls."
   />
   <meta property="og:title" content="Glossit | Booked Nail Look Marketplace" />
   <meta
@@ -19,16 +19,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="/css/styles.css" />
 </head>
-<body>
+<body class="landing-page">
   <a class="skip-link" href="#main-content">Skip to main content</a>
   <header class="site-header" id="top">
     <div class="container nav-bar">
-      <a class="brand-mark" href="#top" aria-label="Glossit Home">
+      <a class="brand-mark" href="/" aria-current="page" aria-label="Glossit Home">
         <span class="brand-monogram" aria-hidden="true">G</span>
         <span class="brand-wordmark">Glossit</span>
       </a>
@@ -49,63 +49,67 @@
       </button>
       <nav class="site-nav" aria-label="Primary">
         <ul id="primary-nav-list" class="nav-links">
-          <li><a href="#showcase">Nail Looks</a></li>
-          <li><a href="#tech-application">Apply as Tech</a></li>
-          <li><a href="#salon-application">List Empty Chairs</a></li>
-          <li><a href="#waitlist">Waitlist &amp; App</a></li>
-          <li><a href="#policies">Policies</a></li>
+          <li><a href="/how-it-works">How It Works</a></li>
+          <li><a href="/artists">For Artists</a></li>
+          <li><a href="/salons">For Salons</a></li>
+          <li><a href="/join">Get Started</a></li>
+          <li><a class="nav-app-cta" href="https://abe-beauty-sa-6cc5a.web.app/?mode=login">Log In</a></li>
         </ul>
       </nav>
     </div>
   </header>
 
   <main id="main-content" tabindex="-1">
-    <section class="hero">
-      <div class="container hero-grid">
-        <div>
-          <span class="eyebrow-pill">Cape Town (CPT) &amp; Johannesburg (JHB) Launch</span>
-          <h1>Book the exact nail look you love, with zero guesswork.</h1>
-          <p class="hero-copy">
-            Every portfolio photo on Glossit is a booked nail look: a fixed ZAR price (from R250), an exact appointment duration, and a verified commercial studio or partner salon chair. No residential house calls. No 20-minute WhatsApp back-and-forth.
-          </p>
-          <div class="cta-row">
-            <a class="btn btn-primary" href="#showcase">Explore CPT &amp; JHB Looks</a>
-            <a class="btn btn-secondary" href="#tech-application">Apply as Founding Tech</a>
-          </div>
+    <!-- Scroll Moment 1: Centre Lookbook Stack -> Fan Out Hero -->
+    <section class="hero-stage" id="hero-stage" aria-label="Glossit Booked Nail Look Hero">
+      <div class="hero-stage__pin">
+        <div class="hero-top-mark" id="hero-mark">
+          <span class="brand-script">Glossit</span>
+          <span class="brand-sub">Cape Town (CPT) &amp; Johannesburg (JHB) Verified Studios</span>
         </div>
 
-        <aside class="trust-panel" aria-label="Glossit Safety and Payment Guarantees">
-          <h2 class="trust-heading">
-            Built for Client &amp; Tech Protection
-          </h2>
-          <p class="trust-subcopy">
-            Founded by Aqeelah (Cape Town) and Rio (Johannesburg).
-          </p>
-          <ul class="trust-list">
-            <li>
-              <strong>Strict Venue-Only Policy</strong>
-              Every appointment takes place at a verified commercial studio or partner salon. Residential house calls are strictly blocked.
-            </li>
-            <li>
-              <strong>4-Digit Start PIN &amp; Live Camera Lock</strong>
-              Your tech verifies biometrics plus your private 4-digit PIN to begin, and captures a live in-app photo when finished.
-            </li>
-            <li>
-              <strong>South African ZAR Checkout</strong>
-              Pay upfront via Peach Payments (Growth Plan): Debit or Credit Card, Instant EFT (Pay by Bank), Apple Pay, Google Pay, or Capitec Pay.
-            </li>
-          </ul>
-        </aside>
+        <figure class="lookbook-card lookbook-card--1" data-card="c1">
+          <img src="/assets/looks/nadia_biab_french.jpg" alt="Sculpted Almond BIAB and Micro French manicure" fetchpriority="high" />
+          <figcaption class="tabular">CPT · R450</figcaption>
+        </figure>
+        <figure class="lookbook-card lookbook-card--2" data-card="c2">
+          <img src="/assets/looks/nadia_chrome_stiletto.jpg" alt="Champagne Pearl Glazed Gel-X manicure" fetchpriority="high" />
+          <figcaption class="tabular">JHB · R520</figcaption>
+        </figure>
+        <figure class="lookbook-card lookbook-card--3" data-card="c3">
+          <img src="/assets/looks/thando_tortoiseshell.jpg" alt="Amber Tortoiseshell and Nude BIAB nail set" />
+          <figcaption class="tabular">JHB · R480</figcaption>
+        </figure>
+        <figure class="lookbook-card lookbook-card--4" data-card="c4">
+          <img src="/assets/looks/amina_gold_foil.jpg" alt="Deep Espresso and 24k Gold Leaf Gel manicure" />
+          <figcaption class="tabular">JHB · R460</figcaption>
+        </figure>
+
+        <div class="hero-centre-overlay">
+          <div class="hero-copy-stage" id="hero-copy">
+            <span class="landing-eyebrow">Upfront ZAR Pricing · From R250</span>
+            <h1>Verified nail <em>looks</em>,<br />booked in seconds.</h1>
+            <p>
+              Fixed ZAR price, exact appointment duration, verified commercial studios in Cape Town (CPT) and Johannesburg (JHB), and zero residential house calls.
+            </p>
+            <div class="cta-row cta-row--centred">
+              <a class="btn btn-primary" href="https://abe-beauty-sa-6cc5a.web.app/?mode=login">Log In</a>
+              <a class="btn btn-secondary" href="/join">Download App &amp; Waitlist</a>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
+    <!-- Quiet Section 1: CPT & JHB Nail Look Showcase -->
     <section class="section" id="showcase">
       <div class="container">
-        <div class="section-header">
+        <div class="section-header" data-reveal>
           <div>
-            <h2>Live CPT &amp; JHB Nail Look Showcase</h2>
+            <span class="landing-eyebrow">CPT &amp; JHB Catalogue</span>
+            <h2>Fixed-price booked nail looks</h2>
             <p class="section-subtitle">
-              Transparent pricing in Rands, exact chair durations, and verified salon locations.
+              Every portfolio photo on Glossit is a booked nail look: upfront ZAR pricing from R250, exact chair durations, and verified salon locations.
             </p>
           </div>
           <div class="filter-pills" role="group" aria-label="Filter looks by launch city">
@@ -114,270 +118,177 @@
             <button type="button" class="pill-btn" data-city-filter="JHB" aria-pressed="false">Johannesburg (JHB)</button>
           </div>
         </div>
-        <div id="showcase-grid" class="showcase-grid" aria-live="polite"></div>
+        <div id="showcase-grid" class="showcase-grid showcase-grid--editorial" aria-live="polite"></div>
       </div>
     </section>
 
-    <section class="section" id="onboarding">
-      <div class="container forms-grid">
-        <article class="form-card" id="tech-application" aria-labelledby="tech-application-heading">
-          <h3 id="tech-application-heading">Apply as a Founding Nail Tech</h3>
-          <p class="section-subtitle">
-            Keep your studio standards high with upfront bookings, R250+ minimum look pricing, and weekly Thursday ZAR payouts.
-          </p>
-          <form id="tech-application-form" class="field-grid" aria-labelledby="tech-application-heading" novalidate>
-            <div class="field">
-              <label for="tech-full-name">Full Name</label>
-              <input id="tech-full-name" name="fullName" type="text" maxlength="120" autocomplete="name" required placeholder="e.g. Nadia Jacobs" data-error="tech-full-name-error" aria-invalid="false" />
-              <span id="tech-full-name-error" class="field-error" hidden></span>
-            </div>
-            <div class="field-row-2">
-              <div class="field">
-                <label for="tech-ig">Instagram or TikTok Handle</label>
-                <input id="tech-ig" name="instagramHandle" type="text" maxlength="80" autocapitalize="none" spellcheck="false" required placeholder="@nadia_biab_cpt" data-error="tech-ig-error" aria-invalid="false" />
-                <span id="tech-ig-error" class="field-error" hidden></span>
-              </div>
-              <div class="field">
-                <label for="tech-city">Launch City</label>
-                <select id="tech-city" name="city" required data-error="tech-city-error" aria-invalid="false">
-                  <option value="CPT">Cape Town (CPT)</option>
-                  <option value="JHB">Johannesburg (JHB)</option>
-                </select>
-                <span id="tech-city-error" class="field-error" hidden></span>
-              </div>
-            </div>
-            <div class="field-row-2">
-              <div class="field">
-                <label for="tech-email">Email Address</label>
-                <input id="tech-email" name="email" type="email" maxlength="160" autocomplete="email" autocapitalize="none" spellcheck="false" required placeholder="nadia@example.co.za" data-error="tech-email-error" aria-invalid="false" />
-                <span id="tech-email-error" class="field-error" hidden></span>
-              </div>
-              <div class="field">
-                <label for="tech-phone">South African Mobile</label>
-                <input id="tech-phone" name="phone" type="tel" maxlength="32" autocomplete="tel" required placeholder="082 000 0000" data-error="tech-phone-error" aria-invalid="false" />
-                <span id="tech-phone-error" class="field-error" hidden></span>
-              </div>
-            </div>
-            <div class="field-row-2">
-              <div class="field">
-                <label for="tech-venue-type">Commercial Venue Type</label>
-                <select id="tech-venue-type" name="venueType" required data-error="tech-venue-type-error" aria-invalid="false">
-                  <option value="verified_studio">My Commercial Studio / Rented Suite</option>
-                  <option value="partner_salon_chair">Need Partner Salon Empty Chair</option>
-                </select>
-                <span id="tech-venue-type-error" class="field-error" hidden></span>
-              </div>
-              <div class="field">
-                <label for="tech-price-range">Typical Base Price (ZAR, min R250)</label>
-                <input id="tech-price-range" name="basePriceRangeZar" type="text" maxlength="40" required placeholder="R380 - R650" aria-describedby="tech-price-hint" data-error="tech-price-range-error" aria-invalid="false" />
-                <span id="tech-price-hint" class="field-hint">Catalogue look floor is R250 minimum.</span>
-                <span id="tech-price-range-error" class="field-error" hidden></span>
-              </div>
-            </div>
-            <div class="field">
-              <label for="tech-venue-name">Commercial Studio / Salon Name</label>
-              <input id="tech-venue-name" name="venueName" type="text" maxlength="140" required placeholder="e.g. Atelier Rose Studio" data-error="tech-venue-name-error" aria-invalid="false" />
-              <span id="tech-venue-name-error" class="field-error" hidden></span>
-            </div>
-            <div class="field">
-              <label for="tech-venue-address">Commercial Street Address (No Residential Home Visits)</label>
-              <input id="tech-venue-address" name="venueAddress" type="text" maxlength="240" autocomplete="street-address" required placeholder="e.g. 118 Regent Road, Sea Point, Cape Town" data-error="tech-venue-address-error" aria-invalid="false" />
-              <span id="tech-venue-address-error" class="field-error" hidden></span>
-            </div>
-            <div class="field">
-              <label for="tech-specialty">Signature Nail Sets</label>
-              <input id="tech-specialty" name="specialty" type="text" maxlength="140" required placeholder="Structured BIAB, Gel-X, Micro French" data-error="tech-specialty-error" aria-invalid="false" />
-              <span id="tech-specialty-error" class="field-error" hidden></span>
-            </div>
-            <div class="field">
-              <label class="checkbox-row">
-                <input id="tech-popia" name="popiaConsent" type="checkbox" required data-error="tech-popia-error" aria-invalid="false" />
-                <span>I consent to Glossit processing my application under POPIA and confirm I work strictly from a commercial venue (no house calls).</span>
-              </label>
-              <span id="tech-popia-error" class="field-error" hidden></span>
-            </div>
-            <button class="btn btn-primary" type="submit">Submit Founding Tech Application</button>
-            <div id="tech-form-status" class="status-banner" role="status" aria-live="polite"></div>
-          </form>
-        </article>
-
-        <article class="form-card" id="salon-application" aria-labelledby="salon-application-heading">
-          <h3 id="salon-application-heading">List Your Salon's Empty Chairs</h3>
-          <p class="section-subtitle">
-            Turn quiet Tuesday to Thursday nail stations into guaranteed chair fees priced per 30 minutes (35% of look price cap; host salons keep 100% of direct upsells).
-          </p>
-          <form id="salon-application-form" class="field-grid" aria-labelledby="salon-application-heading" novalidate>
-            <div class="field-row-2">
-              <div class="field">
-                <label for="salon-name">Salon Business Name</label>
-                <input id="salon-name" name="salonName" type="text" maxlength="140" autocomplete="organization" required placeholder="e.g. Alabaster Nail Bar" data-error="salon-name-error" aria-invalid="false" />
-                <span id="salon-name-error" class="field-error" hidden></span>
-              </div>
-              <div class="field">
-                <label for="salon-owner">Owner / Manager Name</label>
-                <input id="salon-owner" name="ownerName" type="text" maxlength="120" autocomplete="name" required placeholder="e.g. Carla Louw" data-error="salon-owner-error" aria-invalid="false" />
-                <span id="salon-owner-error" class="field-error" hidden></span>
-              </div>
-            </div>
-            <div class="field-row-2">
-              <div class="field">
-                <label for="salon-email">Work Email</label>
-                <input id="salon-email" name="email" type="email" maxlength="160" autocomplete="email" autocapitalize="none" spellcheck="false" required placeholder="carla@alabasternails.co.za" data-error="salon-email-error" aria-invalid="false" />
-                <span id="salon-email-error" class="field-error" hidden></span>
-              </div>
-              <div class="field">
-                <label for="salon-phone">Salon Contact Number</label>
-                <input id="salon-phone" name="phone" type="tel" maxlength="32" autocomplete="tel" required placeholder="021 000 0000" data-error="salon-phone-error" aria-invalid="false" />
-                <span id="salon-phone-error" class="field-error" hidden></span>
-              </div>
-            </div>
-            <div class="field-row-2">
-              <div class="field">
-                <label for="salon-city">Launch City</label>
-                <select id="salon-city" name="city" required data-error="salon-city-error" aria-invalid="false">
-                  <option value="CPT">Cape Town (CPT)</option>
-                  <option value="JHB">Johannesburg (JHB)</option>
-                </select>
-                <span id="salon-city-error" class="field-error" hidden></span>
-              </div>
-              <div class="field">
-                <label for="salon-suburb">Suburb</label>
-                <input id="salon-suburb" name="suburb" type="text" maxlength="100" required placeholder="e.g. Claremont / Rosebank" data-error="salon-suburb-error" aria-invalid="false" />
-                <span id="salon-suburb-error" class="field-error" hidden></span>
-              </div>
-            </div>
-            <div class="field">
-              <label for="salon-address">Commercial Street Address</label>
-              <input id="salon-address" name="streetAddress" type="text" maxlength="240" autocomplete="street-address" required placeholder="e.g. 42 Vineyard Road, Claremont" data-error="salon-address-error" aria-invalid="false" />
-              <span id="salon-address-error" class="field-error" hidden></span>
-            </div>
-            <div class="field-row-2">
-              <div class="field">
-                <label for="salon-chairs">Spare Nail Stations</label>
-                <input id="salon-chairs" name="availableChairs" type="number" min="1" max="50" step="1" value="2" required data-error="salon-chairs-error" aria-invalid="false" />
-                <span id="salon-chairs-error" class="field-error" hidden></span>
-              </div>
-              <div class="field">
-                <label for="salon-fee">Chair-Use Rate (ZAR per 30 min)</label>
-                <input id="salon-fee" name="suggestedChairFeeZar" type="number" min="0" max="500" step="1" value="35" required aria-describedby="salon-fee-hint" data-error="salon-fee-error" aria-invalid="false" />
-                <span id="salon-fee-hint" class="field-hint">R30-R48 per 30 min recommended guide (e.g. 90-min booking = 3 blocks; 35% of look price cap).</span>
-                <span id="salon-fee-error" class="field-error" hidden></span>
-              </div>
-            </div>
-            <div class="field">
-              <label for="salon-hours">Quiet Mid-Week Hours</label>
-              <input id="salon-hours" name="quietDaysWindow" type="text" maxlength="120" required placeholder="e.g. Tue - Thu, 09:30 - 14:30" data-error="salon-hours-error" aria-invalid="false" />
-              <span id="salon-hours-error" class="field-error" hidden></span>
-            </div>
-            <div class="field">
-              <label class="checkbox-row">
-                <input id="salon-popia" name="popiaConsent" type="checkbox" required data-error="salon-popia-error" aria-invalid="false" />
-                <span>I consent to Glossit verifying my commercial salon premises under POPIA for Empty Chair partner listings.</span>
-              </label>
-              <span id="salon-popia-error" class="field-error" hidden></span>
-            </div>
-            <button class="btn btn-primary" type="submit">List Empty Chairs</button>
-            <div id="salon-form-status" class="status-banner" role="status" aria-live="polite"></div>
-          </form>
-        </article>
-      </div>
-    </section>
-
-    <section class="section" id="waitlist">
-      <div class="container waitlist-box">
-        <div>
-          <span class="eyebrow-pill">Founding Client Launch Credit</span>
-          <h2 class="waitlist-heading" id="waitlist-heading">
-            Claim your R50 Launch Voucher &amp; Download the App
-          </h2>
-          <p class="section-subtitle">
-            Join the Cape Town and Johannesburg launch list to unlock code <strong>GLOSSIT_FOUNDING_50</strong> towards your first booked nail look on iOS or Android.
-          </p>
-          <div class="app-badges">
-            <a class="store-pill" href="#waitlist" aria-label="iOS App Store waitlist early access for Cape Town and Johannesburg">iOS App Store (Waitlist Early Access)</a>
-            <a class="store-pill" href="#waitlist" aria-label="Google Play Android waitlist early access for Cape Town and Johannesburg">Google Play (Waitlist Early Access)</a>
-          </div>
-        </div>
-
-        <form id="waitlist-form" class="field-grid" aria-labelledby="waitlist-heading" novalidate>
-          <div class="field-row-2">
-            <div class="field">
-              <label for="waitlist-name">First Name</label>
-              <input id="waitlist-name" name="firstName" type="text" maxlength="80" autocomplete="given-name" required placeholder="e.g. Zara" data-error="waitlist-name-error" aria-invalid="false" />
-              <span id="waitlist-name-error" class="field-error" hidden></span>
-            </div>
-            <div class="field">
-              <label for="waitlist-city">Your City</label>
-              <select id="waitlist-city" name="city" required data-error="waitlist-city-error" aria-invalid="false">
-                <option value="CPT">Cape Town (CPT)</option>
-                <option value="JHB">Johannesburg (JHB)</option>
-              </select>
-              <span id="waitlist-city-error" class="field-error" hidden></span>
-            </div>
-          </div>
-          <div class="field">
-            <label for="waitlist-email">Email Address</label>
-            <input id="waitlist-email" name="email" type="email" maxlength="160" autocomplete="email" autocapitalize="none" spellcheck="false" required placeholder="zara@example.co.za" data-error="waitlist-email-error" aria-invalid="false" />
-            <span id="waitlist-email-error" class="field-error" hidden></span>
-          </div>
-          <div class="field">
-            <label for="waitlist-look">Favourite Nail Style</label>
-            <input id="waitlist-look" name="preferredLook" type="text" maxlength="120" value="BIAB &amp; Micro French" />
-          </div>
-          <div class="field">
-            <label class="checkbox-row">
-              <input id="waitlist-popia" name="popiaConsent" type="checkbox" required data-error="waitlist-popia-error" aria-invalid="false" />
-              <span>I agree to receive launch updates and my R50 Glossit voucher in line with POPIA.</span>
-            </label>
-            <span id="waitlist-popia-error" class="field-error" hidden></span>
-          </div>
-          <button class="btn btn-primary" type="submit">Claim R50 Waitlist Voucher</button>
-          <div id="waitlist-form-status" class="status-banner" role="status" aria-live="polite"></div>
-        </form>
-      </div>
-    </section>
-
-    <section class="section" id="policies">
-      <div class="container">
-        <div class="section-header">
+    <!-- Scroll Moment 2: Self-Drawing Booking Protection Path -->
+    <section class="drawn-stage" id="protection" aria-labelledby="protection-title">
+      <div class="drawn-stage__pin">
+        <div class="drawn-top">
           <div>
-            <h2>Cancellation, Refund &amp; POPIA Policies</h2>
+            <span class="landing-eyebrow">Client &amp; Artist Protection</span>
+            <h2 id="protection-title">Four steps that protect every booking</h2>
+          </div>
+          <div class="drawn-readout tabular" aria-live="off">
+            <span>Protection Check</span>
+            <strong id="drawn-counter">01 / 04</strong>
+          </div>
+        </div>
+
+        <div class="drawn-svg-wrap">
+          <svg viewBox="0 0 1000 260" role="img" aria-label="Four-step Glossit booking protection path.">
+            <g fill="none" stroke="#EADCD9" stroke-width="2" stroke-dasharray="4 7">
+              <path d="M 60 190 C 145 70, 225 70, 310 150" />
+              <path d="M 310 150 C 395 230, 485 220, 560 120" />
+              <path d="M 560 120 C 635 30, 725 45, 790 145" />
+              <path d="M 790 145 C 845 215, 900 185, 945 95" />
+            </g>
+            <g class="drawn-legs" fill="none" stroke-width="3" stroke-linecap="round">
+              <path pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1" stroke="#B89278" d="M 60 190 C 145 70, 225 70, 310 150" />
+              <path pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1" stroke="#C87D87" d="M 310 150 C 395 230, 485 220, 560 120" />
+              <path pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1" stroke="#A65E68" d="M 560 120 C 635 30, 725 45, 790 145" />
+              <path pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1" stroke="#5E8C76" d="M 790 145 C 845 215, 900 185, 945 95" />
+            </g>
+            <g fill="#FAF6F5" stroke="#2B2123" stroke-width="2">
+              <circle cx="60" cy="190" r="6" />
+              <circle cx="310" cy="150" r="6" />
+              <circle cx="560" cy="120" r="6" />
+              <circle cx="790" cy="145" r="6" />
+              <circle cx="945" cy="95" r="6" />
+            </g>
+            <g font-family="Plus Jakarta Sans, sans-serif" font-size="11" font-weight="700" fill="#6E5A5D" letter-spacing="1.4">
+              <text x="60" y="220" text-anchor="middle">R250+ LOOK</text>
+              <text x="310" y="182" text-anchor="middle">VERIFIED STUDIO</text>
+              <text x="560" y="152" text-anchor="middle">4-DIGIT PIN</text>
+              <text x="790" y="178" text-anchor="middle">LIVE CAMERA</text>
+              <text x="945" y="75" text-anchor="middle">PEACH PAYOUT</text>
+            </g>
+            <g id="drawn-rider" transform="translate(60 190)">
+              <circle r="13" fill="#C87D87" opacity="0.22" />
+              <circle r="5.5" fill="#2B2123" />
+            </g>
+          </svg>
+        </div>
+
+        <div class="drawn-bottom">
+          <div aria-live="polite">
+            <h3 class="drawn-step-title" id="drawn-title">01. Exact Look Pricing from R250</h3>
+            <p class="drawn-step-body" id="drawn-body">
+              Every look listing locks in its base ZAR price, exact chair duration, and optional add-on switches before checkout.
+            </p>
+          </div>
+          <div class="drawn-bars" id="drawn-bars" aria-hidden="true">
+            <span class="is-on"></span>
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quiet Section 2: Pathways -->
+    <section class="section" id="pathways">
+      <div class="container">
+        <div class="section-header" data-reveal>
+          <div>
+            <span class="landing-eyebrow">Choose Your Glossit Experience</span>
+            <h2>Built for clients, artists, and partner salons</h2>
             <p class="section-subtitle">
-              Clear rules protecting clients, nail technicians, and partner salons across South Africa.
+              Use Glossit directly in your desktop or mobile browser, or join our founding community in Cape Town and Johannesburg.
             </p>
           </div>
         </div>
-        <div class="policy-grid">
-          <article class="policy-card">
-            <h3>Cancellation &amp; Wallet Refunds</h3>
+        <div class="pathway-grid">
+          <article class="pathway-card pathway-card--editorial" data-reveal>
+            <span class="pathway-card__tag">For Clients</span>
+            <h3>Book by look, not guesswork</h3>
             <p>
-              Client cancellations before the 15-minute no-show cutoff automatically credit 100% to the client's closed-loop Glossit Wallet (0% cancellation fee). Past the 15-minute cutoff, self-service refunds are blocked for Admin review. If a technician cancels, the client receives 100% Glossit Wallet credit plus a single-use apology voucher (GLOSSIT_CARE_*). Client Glossit Wallet balances are closed-loop and are applied automatically at checkout (non-withdrawable).
+              Browse verified nail looks with exact ZAR pricing, customise add-ons, and check out in seconds with Peach Payments (Growth Plan) and closed-loop Glossit Wallet protection.
             </p>
+            <a class="btn btn-secondary" href="/how-it-works">See How It Works</a>
           </article>
-          <article class="policy-card">
-            <h3>POPIA Privacy Compliance</h3>
+          <article class="pathway-card pathway-card--editorial" data-reveal>
+            <span class="pathway-card__tag">For Nail Artists</span>
+            <h3>0% fee on your first 3 bookings</h3>
             <p>
-              Personal information is collected strictly for booking verification, commercial venue safety checks, and payment settlement in accordance with the Protection of Personal Information Act (POPIA). Card details are tokenised via Peach Payments (Growth Plan) and licensed South African payment rails; raw card numbers are never stored by Glossit.
+              Keep 100% of your look price on your first 3 Founding Artist bookings (0% platform fee, 15% thereafter), with weekly Thursday Peach EFT payouts and Empty Chair access.
             </p>
+            <a class="btn btn-secondary" href="/artists">Apply as Nail Artist</a>
           </article>
-          <article class="policy-card">
-            <h3>Terms &amp; Merchant Support</h3>
+          <article class="pathway-card pathway-card--editorial" data-reveal>
+            <span class="pathway-card__tag">For Partner Salons</span>
+            <h3>Monetise quiet mid-week chairs</h3>
             <p>
-              All appointments take place at verified commercial studios or partner salons in Cape Town (CPT) and Johannesburg (JHB). For booking disputes, compliance, or merchant enquiries, contact <a href="mailto:support@glossit.co.za">support@glossit.co.za</a>.
+              Monetise quiet Tuesday to Thursday nail stations at R30 to R48 per 30 minutes (35% look cap) while keeping 100% of direct upsells to visiting clients.
             </p>
+            <a class="btn btn-secondary" href="/salons">List Empty Chairs</a>
           </article>
         </div>
+      </div>
+    </section>
+
+    <!-- Closing Signature Band -->
+    <section class="signature-band" id="closing">
+      <p class="signature-band__eyebrow">Verified Beauty Studios · Cape Town &amp; Johannesburg</p>
+      <div class="signature-band__fit">
+        <span class="fit-wordmark" id="fit-wordmark">Glossit</span>
+      </div>
+      <div class="signature-band__cta">
+        <a class="btn btn-primary" href="https://abe-beauty-sa-6cc5a.web.app/?mode=login">Log In on Desktop</a>
+        <a class="btn btn-secondary" href="/join">Join the Launch Waitlist</a>
       </div>
     </section>
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-flex">
-      <span>&copy; 2026 Glossit. Cape Town &amp; Johannesburg, South Africa.</span>
-      <span>Support: <a href="mailto:support@glossit.co.za">support@glossit.co.za</a></span>
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <a class="brand-mark" href="/" aria-label="Glossit Home">
+            <span class="brand-monogram" aria-hidden="true">G</span>
+            <span class="brand-wordmark">Glossit</span>
+          </a>
+          <p class="trust-subcopy">
+            Verified commercial nail studios and partner salon chairs in Cape Town (CPT) and Johannesburg (JHB).
+          </p>
+        </div>
+        <div class="footer-col">
+          <h3>Explore</h3>
+          <ul class="footer-links">
+            <li><a href="/">Home</a></li>
+            <li><a href="/how-it-works">How It Works</a></li>
+            <li><a href="/join">Waitlist &amp; App</a></li>
+            <li><a href="https://abe-beauty-sa-6cc5a.web.app/?mode=login">Log In</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Partners</h3>
+          <ul class="footer-links">
+            <li><a href="/artists">For Nail Artists</a></li>
+            <li><a href="/salons">For Partner Salons</a></li>
+            <li><a href="https://abe-beauty-sa-6cc5a.web.app/?mode=login">Partner Log In</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h3>Legal &amp; Support</h3>
+          <ul class="footer-links">
+            <li><a href="/privacy">POPIA Privacy Policy</a></li>
+            <li><a href="/terms">Terms of Service</a></li>
+            <li><a href="/salon-addendum">Partner Salon Addendum</a></li>
+            <li><a href="mailto:support@glossit.co.za">support@glossit.co.za</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-flex">
+        <span>&copy; 2026 Glossit. Cape Town &amp; Johannesburg, South Africa.</span>
+        <span>Payments settled via Peach Payments (Growth Plan).</span>
+      </div>
     </div>
   </footer>
 
-  <script src="js/app.js" defer></script>
+  <script src="/js/app.js" defer></script>
+  <script src="/js/landing.js" defer></script>
 </body>
 </html>
